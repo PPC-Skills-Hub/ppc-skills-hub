@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""
+Zápisy do Google Ads s poistkami
+================================
+
+ÚČEL
+    Spoločný základ pre skripty, ktoré menia účet. Pravidlá z CLAUDE.md tu platia
+    v kóde:
+      - náhľad (validate_only) je predvolený, zapisuje sa až s --apply; Google zápis overí v oboch prípadoch,
+      - maska update obsahuje presne zadané polia, aj s hodnotou False / 0 / "" (field_mask() ich vynecháva,
+        zápis potom „prejde“ a nič nezmení: svetloshop_cz 23. 9. 2026),
+      - odstránenie len s allow_remove=True (predvolene sa pozastavuje),
+      - nová kampaň len so stavom PAUSED (zapína sa po overení, CLAUDE.md a rozbeh B0),
+      - zmena rozpočtu nad BUDGET_JUMP_PCT a cieľa tROAS/tCPA nad TARGET_JUMP_PCT len s allow_large=True,
+      - zmena toho, na čo optimalizuje Smart Bidding (konverzné akcie a ciele, iná stratégia, zrušenie cieľa), len
+        s allow_bidding_change=True,
+      - pred zápisom prečíta pôvodné hodnoty, po zápise ich overí spätným čítaním,
+      - každý zápis pridá riadok do operations/api-zapisy/<klient>.csv (pred, po, overené). Archív zmien má len
+        kampane a rozpočty, tu sú naše zápisy na všetkých úrovniach; denná kontrola z neho pozná vlastnú zmenu
+        konverzných akcií.
+    Poistka chráni pred omylom v skripte (preklep v sume, pole navyše, odstránenie namiesto pozastavenia), nie
+    pred vedomým rozhodnutím: allow_* sa zapína len pre zmenu, ktorú používateľ schválil, a ostáva v skripte ako záznam.
+
+POUŽITIE
+    import sys; sys.path.insert(0, "scripts")
+    from ads_write import WriteRun
+
+    run = WriteRun.from_args("novostav", "1000353514", "PMax rozpočet 8 → 10 €/deň")   # číta --apply
+    run.execute([
+        run.update("campaign_budget", "customers/1000353514/campaignBudgets/123", {"amount_micros": 10_000_000}),
+        run.update("conversion_action", "customers/1000353514/conversionActions/7", {"primary_for_goal": False}),
+        run.create("customer_negative_criterion", {"placement.url": "bebesong.com"}),
+    ])
+
+    Enum stačí zadať názvom ({"status": "PAUSED"}). Zložitý create (RSA, assety) si skript poskladá sám cez
+    run.client.get_type("MutateOperation") a pošle do execute(); poistky a log platia aj preň. Účet pod iným MCC:
+    WriteRun(..., login_customer_id="1000804825").
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import enum
+import json
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LOG_DIR = ROOT / "operations" / "api-zapisy"
+LOG_FIELDS = ["cas", "skript", "ucet", "ucel", "zdroj", "operacia", "resource_name", "nazov", "pred", "po", "overene"]
+LOG_TEXT_MAX = 2000
+
+BUDGET_JUMP_PCT = 20     # playbook bidding-strategy-selector: rozpočet najviac +20 % naraz; presne 20 % prejde
+TARGET_JUMP_PCT = 20     # playbook bidding-strategy-selector: cieľ v krokoch 5–20 %
+PCT_EPS = 1e-6           # krok presne na hranici (napr. +20 %) nesmie spadnúť na zaokrúhlení desatinných čísel
+
+NAMED = {"campaign", "campaign_budget", "ad_group", "conversion_action", "asset_group", "bidding_strategy"}
+# Prvá časť cesty v kampani → typ stratégie (campaign.bidding_strategy_type)
+STRATEGY_FIELDS = {"maximize_conversions": "MAXIMIZE_CONVERSIONS",
+                   "maximize_conversion_value": "MAXIMIZE_CONVERSION_VALUE",
+                   "target_roas": "TARGET_ROAS", "target_cpa": "TARGET_CPA", "manual_cpc": "MANUAL_CPC",
+                   "target_spend": "TARGET_SPEND", "target_impression_share": "TARGET_IMPRESSION_SHARE",
+                   "manual_cpm": "MANUAL_CPM", "manual_cpv": "MANUAL_CPV", "bidding_strategy": "PORTFOLIO"}
+TARGET_LEAVES = {"target_roas", "target_cpa_micros"}
+CONV_GOAL_RESOURCES = {"customer_conversion_goal", "campaign_conversion_goal", "conversion_goal_campaign_config",
+                       "custom_conversion_goal"}
+CONV_ACTION_FIELDS = {"primary_for_goal", "status", "counting_type", "category", "include_in_conversions_metric"}
+
+
+# ----------------------------------------------------------------------------------------------- čisté pomocníky
+def plain(value):
+    """Hodnota do logu a na porovnanie: enum → názov, opakované pole → zoznam, správa → slovník."""
+    if isinstance(value, enum.Enum):
+        return value.name
+    if hasattr(value, "_pb") and hasattr(value._pb, "ListFields"):  # proto-plus správa v opakovanom poli
+        return plain(value._pb)
+    if hasattr(value, "ListFields"):  # protobuf správa
+        return {f.name: plain(v) for f, v in value.ListFields()}
+    # upb RepeatedCompositeContainer nemá __iter__ ako atribút (iteruje cez __getitem__), preto aj podľa názvu typu
+    if isinstance(value, (list, tuple)) or type(value).__name__.startswith("Repeated") or (
+            hasattr(value, "__iter__") and not isinstance(value, (str, bytes, dict)) and hasattr(value, "__len__")):
+        return [plain(v) for v in value]
+    return value
+
+
+def set_path(message, path: str, value) -> None:
+    """Nastaví vnorené pole (`maximize_conversion_value.target_roas`); enum aj názvom, opakované pole zoznamom."""
+    *parents, leaf = path.split(".")
+    for part in parents:
+        message = getattr(message, part)
+    current = getattr(message, leaf)
+    if isinstance(current, enum.Enum) and isinstance(value, str):
+        value = type(current)[value]
+    if isinstance(value, (list, tuple)):
+        del current[:]
+        current.extend(value)
+        return
+    setattr(message, leaf, value)
+
+
+def get_path(message, path: str):
+    for part in path.split("."):
+        message = getattr(message, part)
+    return plain(message)
+
+
+def _repeated(field) -> bool:
+    # protobuf 6 má is_repeated, staršie len label
+    flag = getattr(field, "is_repeated", None)
+    return flag if flag is not None else field.label == field.LABEL_REPEATED
+
+
+def flatten(pb, prefix: str = "") -> dict:
+    """Nastavené polia protobuf správy ako {cesta: hodnota} (pre create, kde maska nie je)."""
+    out = {}
+    for field, value in pb.ListFields():
+        path = f"{prefix}{field.name}"
+        if _repeated(field):
+            out[path] = [flatten(v) if field.type == field.TYPE_MESSAGE else v for v in value]
+        elif field.type == field.TYPE_MESSAGE:
+            out.update(flatten(value, path + "."))
+        elif field.type == field.TYPE_ENUM:
+            out[path] = field.enum_type.values_by_number[value].name
+        else:
+            out[path] = value
+    return out
+
+
+def describe(mop) -> dict:
+    """MutateOperation → {"resource", "kind", "resource_name", "fields"}; fields pri update len polia z masky."""
+    op_field = mop._pb.WhichOneof("operation")
+    if not op_field:
+        raise ValueError("Prázdna MutateOperation.")
+    resource = op_field[: -len("_operation")]
+    inner = getattr(mop, op_field)
+    kind = inner._pb.WhichOneof("operation")
+    if kind == "remove":
+        return {"resource": resource, "kind": kind, "resource_name": inner.remove, "fields": {}}
+    obj = getattr(inner, kind)
+    if kind == "update":
+        fields = {p: get_path(obj, p) for p in inner.update_mask.paths}
+    else:
+        fields = {k: v for k, v in flatten(obj._pb).items() if k != "resource_name"}
+    return {"resource": resource, "kind": kind, "resource_name": obj.resource_name, "fields": fields}
+
+
+def pct(new, old) -> float | None:
+    if isinstance(new, bool) or isinstance(old, bool):
+        return None
+    if not isinstance(new, (int, float)) or not isinstance(old, (int, float)) or not old:
+        return None
+    return (new - old) / old * 100
+
+
+def guard(infos: list[dict], current: dict, allow_remove: bool = False, allow_large: bool = False,
+          allow_bidding_change: bool = False) -> list[str]:
+    """Dôvody, prečo zápis zastaviť (prázdny zoznam = môže ísť). current: {resource_name: {cesta: hodnota}}."""
+    stop = []
+    for info in infos:
+        res, kind, rn, fields = info["resource"], info["kind"], info["resource_name"], info["fields"]
+        cur = current.get(rn, {})
+        label = f"{res} {cur.get('name') or rn}"
+        if kind == "remove":
+            if not allow_remove:
+                stop.append(f"Odstránenie {label}: predvolene pozastav (status PAUSED). Ak používateľ schválil "
+                            f"odstránenie, daj allow_remove=True.")
+            continue
+        if kind == "create":
+            if res == "campaign" and fields.get("status") != "PAUSED":
+                stop.append(f"Nová kampaň „{fields.get('name', '?')}“ musí vzniknúť so stavom PAUSED (CLAUDE.md, "
+                            f"rozbeh B0); zapni ju až po overení: update(…, {{'status': 'ENABLED'}}).")
+            continue
+        if not fields:
+            stop.append(f"Úprava {label} nemá v maske žiadne pole: zápis by nič nezmenil.")
+            continue
+
+        if res in CONV_GOAL_RESOURCES or (res == "conversion_action" and CONV_ACTION_FIELDS & set(fields)):
+            if not allow_bidding_change:
+                stop.append(f"Úprava {label} ({', '.join(sorted(fields))}) mení, na čo optimalizuje Smart Bidding. "
+                            f"Ak ju používateľ schválil, daj allow_bidding_change=True.")
+
+        if res == "campaign":
+            current_type = cur.get("bidding_strategy_type")
+            portfolio = cur.get("bidding_strategy")
+            for group in sorted({p.split(".")[0] for p in fields} & set(STRATEGY_FIELDS)):
+                if allow_bidding_change:
+                    break
+                if portfolio and group != "bidding_strategy":
+                    stop.append(f"{label}: kampaň je na portfóliovej stratégii, {group} ju prepne na vlastnú. Ak to "
+                                f"používateľ schválil, daj allow_bidding_change=True.")
+                elif current_type and (group == "bidding_strategy" or STRATEGY_FIELDS[group] != current_type):
+                    stop.append(f"{label}: zmena stratégie {current_type} → {STRATEGY_FIELDS[group]}. Ak ju používateľ "
+                                f"schválil, daj allow_bidding_change=True.")
+
+        for path, new in fields.items():
+            old = cur.get(path)
+            leaf = path.split(".")[-1]
+            if res == "campaign_budget" and leaf == "amount_micros":
+                change = pct(new, old)
+                if change is not None and abs(change) > BUDGET_JUMP_PCT + PCT_EPS and not allow_large:
+                    stop.append(f"{label}: rozpočet {old / 1e6:.2f} → {new / 1e6:.2f} ({change:+.0f} %), viac než "
+                                f"±{BUDGET_JUMP_PCT} %. Ak to používateľ schválil, daj allow_large=True.")
+            elif leaf in TARGET_LEAVES and res in ("campaign", "bidding_strategy"):
+                if not new and old and not allow_bidding_change:
+                    stop.append(f"{label}: {path} {old} → bez cieľa (stratégia bez cieľa ROAS/CPA). Ak to používateľ "
+                                f"schválil, daj allow_bidding_change=True.")
+                change = pct(new, old)
+                if new and change is not None and abs(change) > TARGET_JUMP_PCT + PCT_EPS and not allow_large:
+                    stop.append(f"{label}: {path} {old} → {new} ({change:+.0f} %), viac než ±{TARGET_JUMP_PCT} %. "
+                                f"Ak to používateľ schválil, daj allow_large=True.")
+            elif leaf in TARGET_LEAVES and res == "ad_group":
+                # Vlastný cieľ skupiny prebíja cieľ kampane (Svetloshop SK 11/2026: kampaň 450 %, skupina 520 %).
+                # Zrušený cieľ skupiny = skupina zdedí cieľ kampane, ktorý môže byť iný.
+                if not new and old and not allow_bidding_change:
+                    stop.append(f"{label}: {path} {old} → bez vlastného cieľa, skupina zdedí cieľ kampane. Over, "
+                                f"že je rovnaký (alebo ho mení ten istý beh); ak to používateľ schválil, daj "
+                                f"allow_bidding_change=True.")
+                change = pct(new, old)
+                if new and change is not None and abs(change) > TARGET_JUMP_PCT + PCT_EPS and not allow_large:
+                    stop.append(f"{label}: {path} {old} → {new} ({change:+.0f} %), viac než ±{TARGET_JUMP_PCT} %. "
+                                f"Ak to používateľ schválil, daj allow_large=True.")
+    return stop
+
+
+def same(a, b) -> bool:
+    if isinstance(a, float) or isinstance(b, float):
+        try:
+            return abs(float(a) - float(b)) <= 1e-6 * max(1.0, abs(float(a)))
+        except (TypeError, ValueError):
+            return False
+    # Zoznam správ (napr. Audience.dimensions) Google pri uložení preradí: porovnáva sa obsah bez poradia.
+    if isinstance(a, list) and isinstance(b, list) and a and all(isinstance(x, dict) for x in a + b):
+        key = lambda x: json.dumps(x, sort_keys=True, default=str)   # noqa: E731
+        return sorted(map(key, a)) == sorted(map(key, b))
+    return a == b
+
+
+def fmt(path: str, value) -> str:
+    if path.endswith("_micros") and isinstance(value, (int, float)):
+        return f"{value / 1e6:.2f}"
+    return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
+
+
+def plan_lines(infos: list[dict], current: dict) -> list[str]:
+    out = []
+    for info in infos:
+        res, kind, rn, fields = info["resource"], info["kind"], info["resource_name"], info["fields"]
+        cur = current.get(rn, {})
+        head = " ".join(x for x in (f"  {kind.upper():6}", res, cur.get("name") or fields.get("name") or rn) if x)
+        if kind == "update":
+            parts = []
+            for path, new in fields.items():
+                change = pct(new, cur.get(path))
+                parts.append(f"{path} {fmt(path, cur.get(path))} → {fmt(path, new)}"
+                             + (f" ({change:+.0f} %)" if change is not None else ""))
+            head += ": " + "; ".join(parts)
+        elif kind == "create":
+            shown = [f"{p}={fmt(p, v)}" for p, v in fields.items() if not isinstance(v, (list, dict))][:6]
+            head += (": " + ", ".join(shown)) if shown else ""
+        out.append(head)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ beh zápisu
+class WriteRun:
+    def __init__(self, client_key: str, customer_id: str, purpose: str, apply: bool = False,
+                 login_customer_id: str | None = None, allow_remove: bool = False, allow_large: bool = False,
+                 allow_bidding_change: bool = False, client=None, log_dir: Path = LOG_DIR):
+        self.client_key, self.customer_id, self.purpose, self.apply = client_key, customer_id.replace("-", ""), \
+            purpose, apply
+        self.allow = {"allow_remove": allow_remove, "allow_large": allow_large,
+                      "allow_bidding_change": allow_bidding_change}
+        self.log_dir = log_dir
+        self.client = client or self._client(login_customer_id or os.environ["GOOGLE_ADS_CUSTOMER_ID"])
+
+    @classmethod
+    def from_args(cls, client_key: str, customer_id: str, purpose: str, **kwargs) -> "WriteRun":
+        ap = argparse.ArgumentParser(description=purpose)
+        ap.add_argument("--apply", action="store_true", help="zapísať (bez neho len náhľad cez validate_only)")
+        args, _ = ap.parse_known_args()
+        return cls(client_key, customer_id, purpose, apply=args.apply, **kwargs)
+
+    @staticmethod
+    def _client(login_customer_id: str):
+        from google.ads.googleads.client import GoogleAdsClient
+        return GoogleAdsClient.load_from_dict({
+            "client_id": os.environ["GOOGLE_ADS_CLIENT_ID"],
+            "client_secret": os.environ["GOOGLE_ADS_CLIENT_SECRET"],
+            "refresh_token": os.environ["GOOGLE_ADS_REFRESH_TOKEN"],
+            "login_customer_id": login_customer_id.replace("-", ""),
+            "use_proto_plus": True,
+        })
+
+    # --- skladanie operácií
+    def _mop(self, resource: str):
+        mop = self.client.get_type("MutateOperation")
+        return mop, getattr(mop, f"{resource}_operation")
+
+    def update(self, resource: str, resource_name: str, fields: dict):
+        """Úprava s maskou presne zo zadaných ciest (aj False / 0 / "").
+
+        Hodnota None pole vymaže: cesta ide do masky, pole ostane nenastavené. Tak sa ruší napr. vlastný cieľ
+        skupiny (ad_group.target_roas); hodnotu 0 Google odmietne (RangeError TOO_LOW, Svetloshop SK 19. 11. 2026).
+        """
+        mop, op = self._mop(resource)
+        op.update.resource_name = resource_name
+        for path, value in fields.items():
+            if value is not None:
+                set_path(op.update, path, value)
+        op.update_mask.paths.extend(fields)
+        return mop
+
+    def create(self, resource: str, fields: dict):
+        mop, op = self._mop(resource)
+        for path, value in fields.items():
+            set_path(op.create, path, value)
+        return mop
+
+    def remove(self, resource: str, resource_name: str):
+        mop, op = self._mop(resource)
+        op.remove = resource_name
+        return mop
+
+    # --- čítanie
+    def _search(self, query: str):
+        return self.client.get_service("GoogleAdsService").search(customer_id=self.customer_id, query=query)
+
+    def read(self, infos: list[dict]) -> dict:
+        """Dnešné hodnoty polí, ktoré sa menia: {resource_name: {cesta: hodnota, "name"?, "bidding_strategy_type"?}}."""
+        by_res: dict[str, dict[str, set]] = {}
+        for info in infos:
+            if info["kind"] == "create" or not info["resource_name"]:
+                continue
+            entry = by_res.setdefault(info["resource"], {"names": set(), "paths": set()})
+            entry["names"].add(info["resource_name"])
+            entry["paths"].update(info["fields"])
+        out: dict[str, dict] = {}
+        for res, entry in by_res.items():
+            paths = set(entry["paths"]) | ({"name"} if res in NAMED else set())
+            if res == "campaign" and any(p.split(".")[0] in STRATEGY_FIELDS for p in entry["paths"]):
+                paths |= {"bidding_strategy_type", "bidding_strategy"}
+            names = ", ".join(f"'{n}'" for n in sorted(entry["names"]))
+            select = ", ".join([f"{res}.resource_name"] + [f"{res}.{p}" for p in sorted(paths)])
+            for row in self._search(f"SELECT {select} FROM {res} WHERE {res}.resource_name IN ({names})"):
+                obj = getattr(row, res)
+                out[obj.resource_name] = {p: get_path(obj, p) for p in paths}
+        return out
+
+    def _exists(self, res: str, names: list[str]) -> dict[str, str | None]:
+        """{resource_name: stav alebo "" (zdroj bez stavu)}; chýbajúci zdroj v slovníku nie je."""
+        quoted = ", ".join(f"'{n}'" for n in names)
+        try:
+            rows = self._search(f"SELECT {res}.resource_name, {res}.status FROM {res} "
+                                f"WHERE {res}.resource_name IN ({quoted})")
+            return {getattr(r, res).resource_name: getattr(r, res).status.name for r in rows}
+        except Exception:  # zdroj bez poľa status
+            rows = self._search(f"SELECT {res}.resource_name FROM {res} WHERE {res}.resource_name IN ({quoted})")
+            return {getattr(r, res).resource_name: "" for r in rows}
+
+    # --- beh
+    def execute(self, ops: list) -> list[str]:
+        """Poistky → náhľad alebo zápis → overenie → log. Vracia resource names výsledkov (pri náhľade [])."""
+        infos = [describe(m) for m in ops]
+        current = self.read(infos)
+        stop = guard(infos, current, **self.allow)
+        print(f"{'ZÁPIS' if self.apply else 'NÁHĽAD'} — {self.purpose} (účet {self.customer_id}, {len(ops)} operácií)")
+        print("\n".join(plan_lines(infos, current)))
+        if stop:
+            sys.exit("\nZASTAVENÉ poistkou, nič nezapísané:\n" + "\n".join(f"  - {s}" for s in stop))
+
+        req = self.client.get_type("MutateGoogleAdsRequest")
+        req.customer_id = self.customer_id
+        req.mutate_operations.extend(ops)
+        req.validate_only = not self.apply
+        response = self.client.get_service("GoogleAdsService").mutate(request=req)
+        if not self.apply:
+            print("Náhľad OK (validate_only), nič nezapísané. Spusti s --apply.")
+            return []
+
+        results = []
+        for info, r in zip(infos, response.mutate_operation_responses):
+            field = r._pb.WhichOneof("response")
+            results.append(getattr(r, field).resource_name if field else info["resource_name"])
+        # Účet je od tejto chvíle zmenený. Výsledok ide na konzolu ešte pred overením a zápis do logu bez ohľadu
+        # na to, či overenie prebehne: inak by sa pri chybe čítania stratil záznam aj resource_name novej
+        # entity a opakované --apply by vytvorilo duplikát (audit 5. 11. 2026, nález 1).
+        print("Mutate prijatý: " + ", ".join(results))
+        verify_error = None
+        try:
+            problems = self.verify(infos, results)
+        except Exception as exc:   # overenie nedostupné ≠ overené; zápis sa neopakuje
+            problems, verify_error = [], f"{type(exc).__name__}: {exc}"
+        self.log(infos, results, current, problems, verify_error)
+        if verify_error:
+            sys.exit(f"\nOVERENIE NEPREBEHLO ({verify_error[:300]}). Zápis prebehol a je v logu ako neoverený; "
+                     "nespúšťaj znova --apply, over v účte:\n" + "\n".join(f"  - {r}" for r in results))
+        if problems:
+            sys.exit("\nOVERENIE NESEDÍ (zápis prebehol, over účet):\n" + "\n".join(f"  - {p}" for p in problems))
+        log = self.log_path()
+        print(f"Zapísané a overené spätným čítaním. Log: {log.relative_to(ROOT) if log.is_relative_to(ROOT) else log}")
+        return results
+
+    def verify(self, infos: list[dict], results: list[str]) -> list[str]:
+        problems = []
+        updates = [dict(i, resource_name=r) for i, r in zip(infos, results) if i["kind"] == "update"]
+        after = self.read(updates) if updates else {}
+        for info in updates:
+            got = after.get(info["resource_name"], {})
+            for path, want in info["fields"].items():
+                if not same(got.get(path), want):
+                    problems.append(f"{info['resource']} {info['resource_name']}: {path} je {got.get(path)}, "
+                                    f"čakal som {want}")
+        for res in {i["resource"] for i in infos if i["kind"] in ("create", "remove")}:
+            created = [r for i, r in zip(infos, results) if i["resource"] == res and i["kind"] == "create"]
+            removed = [i["resource_name"] for i in infos if i["resource"] == res and i["kind"] == "remove"]
+            found = self._exists(res, created + removed)
+            # Uzol stromu produktov (listing group) nahradený v tom istom behu dostane to isté ID: Google ho skladá
+            # z hodnoty uzla. Odstránený a nový zdroj sú potom jeden resource name a „stále existuje“ je správne
+            # (notebookbazar 4. 12. 2026: UNIT „notebook“ → SUBDIVISION „notebook“, falošná nezhoda zastavila beh).
+            reused = set(created) & set(removed)
+            problems += [f"{res} {n}: po vytvorení ho účet nevracia" for n in created if n not in found]
+            problems += [f"{res} {n}: po odstránení stále existuje" for n in removed
+                         if n not in reused and n in found and found[n] not in ("REMOVED",)]
+        return problems
+
+    def log_path(self) -> Path:
+        return self.log_dir / f"{self.client_key}.csv"
+
+    def log(self, infos: list[dict], results: list[str], current: dict, problems: list[str],
+            verify_error: str | None = None) -> None:
+        """Riadok za každú operáciu; overene = áno / nie / „neoverené: <dôvod>“ (čítanie po zápise zlyhalo)."""
+        path = self.log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        new_file = not path.exists()
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        script = Path(sys.argv[0]).name
+        with open(path, "a", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=LOG_FIELDS)
+            if new_file:
+                writer.writeheader()
+            for info, rn in zip(infos, results):
+                cur = current.get(info["resource_name"], {})
+                before = {p: cur.get(p) for p in info["fields"]} if info["kind"] == "update" else {}
+                bad = any(rn in p for p in problems)
+                writer.writerow({
+                    "cas": now, "skript": script, "ucet": self.customer_id, "ucel": self.purpose,
+                    "zdroj": info["resource"], "operacia": info["kind"], "resource_name": rn,
+                    "nazov": cur.get("name") or info["fields"].get("name", ""),
+                    "pred": json.dumps(before, ensure_ascii=False)[:LOG_TEXT_MAX],
+                    "po": json.dumps(info["fields"], ensure_ascii=False, default=str)[:LOG_TEXT_MAX],
+                    "overene": (f"neoverené: {verify_error}"[:LOG_TEXT_MAX] if verify_error
+                                else "nie" if bad else "áno"),
+                })

@@ -1,0 +1,57 @@
+# Prihlasovacie údaje a tajomstvá
+.env
+*.json.bak
+credentials.json
+client_secret*.json
+*service-account*.json
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Systémové a editorové súbory
+.DS_Store
+Thumbs.db
+.vscode/
+.claude/settings.local.json
+# Jednorazové povolenia príkazov z jednej session (texty commitov, termínov s menami klientov); tímové nastavenie tu nemáme.
+.claude/settings.json
+
+# Podklady od klientov a kreatíva sa NEVERZIONUJÚ — sú to veľké binárne súbory (PDF, XLSX,
+# obrázky, videá), ktoré do gitu nepatria. Zostávajú len lokálne, prípadne na Google Drive.
+# Prázdne .gitkeep sa sledujú, aby sa zachovala priečinková kostra klienta.
+clients/*/inputs/*
+!clients/*/inputs/.gitkeep
+clients/*/creatives/**
+!clients/*/creatives/**/.gitkeep
+
+# Výstupy dennej kontroly sú generované dáta (denne nový súbor + logy) — neverzionujú sa,
+# aby repozitár nezarastal šumom. Konfigurácia a launchd súbory v operations/ sledované sú.
+operations/daily-check/
+clients/*/reports/dailycheck/
+
+# Surové API snapshoty z auditov (MB JSON pri každom behu) sa neverzionujú, report z nich áno.
+# Malé zálohy pôvodného stavu pred zmenou (*_povodny-stav.json) v reports/data/ sa verzionujú ďalej.
+clients/*/reports/data/*_ppc-audit/
+
+# Poznámka: clients/*/reports/ sa ZÁMERNE verzionuje — audity a weekly checky sú to,
+# čo chceme mať zálohované. Repozitár preto musí zostať súkromný.
+
+# Medzery oproti konkurencii: surové slová domén z DataForSEO (desaťtisíce riadkov) sa neverzionujú.
+# Zvyšok behu (konkurenti, stránky na posúdenie, rozhodnutia, medzery) áno — je zaplatený a ručne posúdený.
+operations/competitor-gap/*/*/keywords_*.csv
+# Expanzia na nové trhy: surové nápady Keyword Plannera (desaťtisíce riadkov) sa dajú stiahnuť znova zadarmo.
+operations/market-expansion/*/keywords_*.csv
+# Stav priebežného ukladania patrí k neverzionovaným CSV (bez nich by kolega trh považoval za hotový).
+operations/market-expansion/*/keywords_*.seeds.json
+operations/market-expansion/*/keywords_*.tmp
+
+# Audity nástroja z iných session (Codex) — pracovné, neverzionujú sa.
+operations/audits/
+
+# Osobné nastavenie dennej kontroly (adresát e-mailov, vlastné e-maily). Vzor: operations/daily-check-local.example.json.
+operations/daily-check-local.json

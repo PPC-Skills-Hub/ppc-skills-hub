@@ -1,0 +1,23 @@
+# Voliteľný register ID klientov. Skopíruj ako operations/clients.yaml a doplň vlastné údaje.
+#
+# Nástroj ho nepotrebuje: GA4 a Merchant Center stačí zapísať do polí `ga4_property` a `merchant_id` účtu
+# v operations/daily-check-config.json (tie majú prednosť). Register sa hodí vtedy, keď má jeden klient viac trhov
+# s rôznymi ID, alebo keď chceš, aby `scripts/shift_suspects.py --gtm` vedel nájsť kontajner Google Tag Managera.
+#
+# Všetky ID nižšie sú vymyslené.
+
+svetloshop:
+  google_ads:
+    - {id: "1000000001", trh: sk}
+    - {id: "1000000003", trh: cz}
+  ga4: {sk: "123456789", cz: "223456789"}        # ID vlastnosti GA4 (číslo, nie measurement ID G-…)
+  merchant: {sk: "100000001", cz: "100000002"}   # ID Merchant Center
+  gtm: {sk: "GTM-XXXXXXX", cz: "GTM-XXXXXXXX"}    # verejné ID kontajnera
+  gtm_api:
+    GTM-XXXXXXX: "1000000009/100000001"          # accountId/containerId z adresy GTM
+    GTM-XXXXXXXX: "1000000009/100000002"
+
+klimaservis:
+  google_ads:
+    - {id: "1000000002"}
+  ga4: "323456789"

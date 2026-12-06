@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Denná kontrola Google Ads účtov o 9:00.
+
+  Inštalácia (z priečinka nástroja; prvý príkaz doplní do kópie skutočnú cestu namiesto /CESTA/K/ppc-skills-hub):
+      sed "s#/CESTA/K/ppc-skills-hub#$PWD#g" operations/launchd/com.ppcskillshub.daily-check.plist > ~/Library/LaunchAgents/com.ppcskillshub.daily-check.plist
+      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ppcskillshub.daily-check.plist
+
+  Vypnutie:
+      launchctl bootout gui/$(id -u)/com.ppcskillshub.daily-check
+
+  Spustiť hneď (test):
+      launchctl kickstart -k gui/$(id -u)/com.ppcskillshub.daily-check
+
+  Ak Mac o 9:00 spí, launchd úlohu spustí po prebudení. Ak je vypnutý, launchd termín vynechá;
+  preto RunAtLoad: úloha sa spustí aj po prihlásení a wrapper ju pustí, len ak je po 9:00
+  a dnes ešte nebežala (overené 15. 10. 2026, Mac zapnutý 9:07 = bez kontroly).
+
+  StartInterval 1800: úloha sa skúša aj každých 30 minút. Pri prebudení na pár sekúnd (zatvorené veko)
+  býva Mac bez siete (27. 10. 2026 = 0 z 11 účtov). Wrapper počká na internet a kontrolu pustí len raz
+  úspešne za deň, najviac na 3 pokusy; ostatné spustenia hneď skončia. V DarkWake (bez „Graphics“ v pmset -g
+  systemstate) wrapper kontrolu nespustí a pokus nezapočíta: Mac by zaspal uprostred volania API (14. 11. 2026).
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.ppcskillshub.daily-check</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/zsh</string>
+        <string>/CESTA/K/ppc-skills-hub/operations/launchd/daily-check.sh</string>
+    </array>
+
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>9</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+
+    <key>StartInterval</key>
+    <integer>1800</integer>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/CESTA/K/ppc-skills-hub/operations/daily-check/launchd-stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>/CESTA/K/ppc-skills-hub/operations/daily-check/launchd-stderr.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

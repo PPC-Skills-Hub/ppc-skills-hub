@@ -1,0 +1,144 @@
+{
+  "_comment": "Mesačný monitor kľúčových slov (scripts/keyword_monitor.py). Klient = kľúč z daily-check-config.json. geo/lang: krajina a jazyk pre Keyword Planner. site: web klienta ako zdroj nápadov. brand: časti slov, podľa ktorých sa slovo zaradí do témy „Značka“. themes: zoradený zoznam tém {name, any, all, not}; slovo dostane prvú tému, ktorej časť (bez diakritiky) obsahuje. Témy sa priraďujú až pri reporte, takže sa dajú upraviť a všetko sa prepočíta z uložených dát; staršie reporty ostanú v pôvodnom členení, preto ich meň s rozmyslom. Bez tém je všetko „Nezaradené“. defaults.roots: vlastné korene pre párovanie tvarov slov. Skript slová skracuje na pár znakov; slovo, ktoré začína niektorým z týchto reťazcov (bez diakritiky), dostane ten koreň, aby sa nespojili rôzne slová s rovnakým začiatkom (lampa a lampáš, nejlepší a nejlevnější). Dopĺňaj, keď v reporte uvidíš spojené dve rôzne slová. Klienti nižšie sú vymyslená ukážka: nahraď ich svojimi.",
+  "defaults": {
+    "min_volume": 10,
+    "max_ideas": 800,
+    "months": 48,
+    "term_days": 180,
+    "roots": [
+      "lampas",
+      "nejleps",
+      "nejlevn"
+    ]
+  },
+  "clients": {
+    "svetloshop": {
+      "geo": "SK",
+      "lang": "sk",
+      "site": "svetloshop.sk",
+      "brand": [
+        "svetloshop",
+        "svetlo shop"
+      ],
+      "themes": [
+        {
+          "name": "Žiarovky a LED zdroje",
+          "any": [
+            "ziarovk",
+            "led zdroj",
+            "led pas",
+            "led trubic"
+          ]
+        },
+        {
+          "name": "Vonkajšie osvetlenie",
+          "any": [
+            "vonkaj",
+            "exterier",
+            "zahradn",
+            "solarn",
+            "reflektor"
+          ]
+        },
+        {
+          "name": "Lustre a stropné svietidlá",
+          "any": [
+            "luster",
+            "lustr",
+            "stropn",
+            "zavesn"
+          ]
+        },
+        {
+          "name": "Lampy",
+          "any": [
+            "lamp"
+          ],
+          "not": [
+            "lampas"
+          ]
+        },
+        {
+          "name": "Detské svietidlá",
+          "all": [
+            "detsk"
+          ],
+          "any": [
+            "svietidl",
+            "lamp",
+            "svetl"
+          ]
+        },
+        {
+          "name": "Svietidlá všeobecne",
+          "any": [
+            "svietidl",
+            "osvetlen",
+            "svetl"
+          ]
+        }
+      ],
+      "ignore": [
+        "heureka",
+        "ikea",
+        "bazar"
+      ]
+    },
+    "klimaservis": {
+      "geo": "SK",
+      "lang": "sk",
+      "site": "klimaservis.sk",
+      "brand": [
+        "klimaservis",
+        "klima servis"
+      ],
+      "themes": [
+        {
+          "name": "Montáž klimatizácie",
+          "any": [
+            "montaz",
+            "instalaci"
+          ]
+        },
+        {
+          "name": "Servis a čistenie",
+          "any": [
+            "servis",
+            "cisten",
+            "dezinfekc",
+            "oprav",
+            "plnenie"
+          ]
+        },
+        {
+          "name": "Cena klimatizácie",
+          "any": [
+            "cena",
+            "cennik",
+            "kolko stoji"
+          ]
+        },
+        {
+          "name": "Tepelné čerpadlá",
+          "any": [
+            "tepeln"
+          ]
+        },
+        {
+          "name": "Klimatizácia všeobecne",
+          "any": [
+            "klimatiz",
+            "klima"
+          ]
+        }
+      ],
+      "ignore": [
+        "mobilna",
+        "do auta",
+        "autoklimatiz",
+        "navod",
+        "bazar"
+      ]
+    }
+  }
+}

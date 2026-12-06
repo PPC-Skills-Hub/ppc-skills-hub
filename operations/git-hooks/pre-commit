@@ -1,0 +1,20 @@
+#!/bin/sh
+# Pre-commit: zastaví commit, v ktorom je token, heslo alebo kľúč (scripts/secret_scan.py),
+# a commit so zmenou requirements.txt / requirements.lock, keď zámok nesedí (scripts/lock_requirements.py).
+# Zapína sa raz na každom počítači: git config core.hooksPath operations/git-hooks
+top="$(git rev-parse --show-toplevel)"
+# Python: najprv .venv nástroja (macOS/Linux, potom Windows), až potom python3 alebo python z PATH.
+# Na Windows býva `python3` len zástupca Microsoft Store, ktorý skončí chybou a zastavil by každý commit.
+if [ -x "$top/.venv/bin/python" ]; then
+    py="$top/.venv/bin/python"
+elif [ -x "$top/.venv/Scripts/python.exe" ]; then
+    py="$top/.venv/Scripts/python.exe"
+elif command -v python3 >/dev/null 2>&1 && python3 -c "" >/dev/null 2>&1; then
+    py="python3"
+else
+    py="python"
+fi
+"$py" "$top/scripts/secret_scan.py" --staged || exit 1
+if git diff --cached --name-only | grep -qE '^requirements\.(txt|lock)$'; then
+    "$py" "$top/scripts/lock_requirements.py" --check || exit 1
+fi

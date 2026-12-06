@@ -1,0 +1,332 @@
+"""Regresné testy spoločného modulu zápisov (scripts/ads_write.py, 31. 10. 2026).
+
+Poistky (odstránenie, kampaň PAUSED, skok rozpočtu a cieľa, zmena cieľa Smart Biddingu), maska aj s False / 0
+(svetloshop_cz 23. 9. 2026: primary_for_goal = False cez field_mask() „prešlo“ a nič nezmenilo), overenie spätným
+čítaním a log zápisov. Google Ads API nahrádza falošná služba, nič sa nikam neposiela:
+    .venv/bin/python -m unittest discover -s tests -v
+"""
+
+import csv
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+from types import SimpleNamespace as NS
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+from google.ads.googleads.client import GoogleAdsClient  # noqa: E402
+from google.oauth2.credentials import Credentials  # noqa: E402
+
+import ads_write as aw  # noqa: E402
+
+REAL = GoogleAdsClient(credentials=Credentials(token="x"), developer_token="x", use_proto_plus=True)
+BUDGET = "customers/123/campaignBudgets/1"
+CAMPAIGN = "customers/123/campaigns/1"
+ACTION = "customers/123/conversionActions/7"
+KEYWORD = "customers/123/adGroupCriteria/5~9"
+
+
+def set_ns(obj, path, value):
+    *parents, leaf = path.split(".")
+    for part in parents:
+        if not hasattr(obj, part):
+            setattr(obj, part, NS())
+        obj = getattr(obj, part)
+    setattr(obj, leaf, value)
+
+
+class FakeAds:
+    """Falošná GoogleAdsService: search číta zo slovníka, mutate ho mení (okrem validate_only)."""
+
+    def __init__(self, store: dict, drop_falsy: bool = False):
+        self.store, self.drop_falsy, self.requests, self.counter = store, drop_falsy, [], 100
+
+    def search(self, customer_id, query):
+        res = re.search(r"FROM (\w+)", query).group(1)
+        names = re.findall(r"'([^']+)'", query)
+        if f"{res}.status" in query and any("status" not in vars(self.store[n][1]) for n in names if n in self.store):
+            raise RuntimeError("status nie je pole tohto zdroja")
+        return [NS(**{res: obj}) for n in names if n in self.store for r, obj in [self.store[n]] if r == res]
+
+    def mutate(self, request):
+        self.requests.append(request)
+        response = REAL.get_type("MutateGoogleAdsResponse")
+        for mop in request.mutate_operations:
+            info = aw.describe(mop)
+            rn = info["resource_name"]
+            if not request.validate_only:
+                if info["kind"] == "update":
+                    for path, value in info["fields"].items():
+                        if not (self.drop_falsy and not value):   # stará chyba: field_mask() bez False / 0
+                            set_ns(self.store[rn][1], path, value)
+                elif info["kind"] == "create":
+                    self.counter += 1
+                    rn = f"customers/123/{info['resource']}s/{self.counter}"
+                    obj = NS(resource_name=rn)
+                    for path, value in info["fields"].items():
+                        set_ns(obj, path, value)
+                    self.store[rn] = (info["resource"], obj)
+                else:
+                    self.store.pop(rn)
+            r = REAL.get_type("MutateOperationResponse")
+            if not request.validate_only:
+                getattr(r, f"{info['resource']}_result").resource_name = rn
+            response.mutate_operation_responses.append(r)
+        return response
+
+
+class FakeClient:
+    def __init__(self, service):
+        self.service, self.enums = service, REAL.enums
+
+    def get_type(self, name):
+        return REAL.get_type(name)
+
+    def get_service(self, name):
+        return self.service
+
+
+def store() -> dict:
+    return {
+        BUDGET: ("campaign_budget", NS(resource_name=BUDGET, name="PMax prenájom", amount_micros=8_000_000)),
+        CAMPAIGN: ("campaign", NS(resource_name=CAMPAIGN, name="pmax_lead", status="ENABLED", bidding_strategy="",
+                                  bidding_strategy_type="MAXIMIZE_CONVERSION_VALUE",
+                                  maximize_conversion_value=NS(target_roas=4.5))),
+        ACTION: ("conversion_action", NS(resource_name=ACTION, name="Kliknutie na telefón", primary_for_goal=True,
+                                         status="ENABLED")),
+        KEYWORD: ("ad_group_criterion", NS(resource_name=KEYWORD, status="ENABLED")),
+    }
+
+
+class WriteRunTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data = store()
+        quiet = mock.patch("builtins.print")   # plán zápisu na konzolu tu netreba
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_(self, apply=True, drop_falsy=False, **allow):
+        self.ads = FakeAds(self.data, drop_falsy)
+        return aw.WriteRun("novostav", "123", "test", apply=apply, client=FakeClient(self.ads),
+                           log_dir=Path(self.tmp.name), **allow)
+
+    def log_rows(self):
+        path = Path(self.tmp.name) / "novostav.csv"
+        if not path.exists():
+            return []
+        with open(path, encoding="utf-8") as fh:
+            return list(csv.DictReader(fh))
+
+    def test_preview_sends_validate_only_and_changes_nothing(self):
+        run = self.run_(apply=False)
+        self.assertEqual(run.execute([run.update("campaign_budget", BUDGET, {"amount_micros": 9_600_000})]), [])
+        self.assertTrue(self.ads.requests[0].validate_only)
+        self.assertEqual(self.data[BUDGET][1].amount_micros, 8_000_000)
+        self.assertEqual(self.log_rows(), [])
+
+    def test_apply_budget_logs_before_after(self):
+        run = self.run_()
+        run.execute([run.update("campaign_budget", BUDGET, {"amount_micros": 9_600_000})])
+        self.assertEqual(self.data[BUDGET][1].amount_micros, 9_600_000)
+        row = self.log_rows()[0]
+        self.assertEqual((row["operacia"], row["nazov"], row["overene"]), ("update", "PMax prenájom", "áno"))
+        self.assertEqual(row["pred"], '{"amount_micros": 8000000}')
+
+    def test_budget_guard_is_20_percent(self):
+        """Poistka rozpočtu je 20 % (10. 11. 2026, predtým 30 %): +25 % zastaví, presne +20 % prejde."""
+        run = self.run_()
+        with self.assertRaises(SystemExit) as cm:
+            run.execute([run.update("campaign_budget", BUDGET, {"amount_micros": 10_000_000})])
+        self.assertIn("(+25 %), viac než ±20 %", str(cm.exception))
+        self.assertEqual(self.ads.requests, [])
+        run.execute([run.update("campaign_budget", BUDGET, {"amount_micros": 9_600_000})])
+        self.assertEqual(self.data[BUDGET][1].amount_micros, 9_600_000)
+
+    def test_budget_jump_stops_before_sending(self):
+        run = self.run_()
+        with self.assertRaises(SystemExit) as cm:
+            run.execute([run.update("campaign_budget", BUDGET, {"amount_micros": 14_000_000})])
+        self.assertIn("rozpočet 8.00 → 14.00 (+75 %)", str(cm.exception))
+        self.assertEqual(self.ads.requests, [])
+        run = self.run_(allow_large=True)
+        run.execute([run.update("campaign_budget", BUDGET, {"amount_micros": 14_000_000})])
+        self.assertEqual(self.data[BUDGET][1].amount_micros, 14_000_000)
+
+    def test_secondary_needs_bidding_flag_and_mask_keeps_false(self):
+        run = self.run_()
+        with self.assertRaises(SystemExit) as cm:
+            run.execute([run.update("conversion_action", ACTION, {"primary_for_goal": False})])
+        self.assertIn("na čo optimalizuje Smart Bidding", str(cm.exception))
+        run = self.run_(allow_bidding_change=True)
+        run.execute([run.update("conversion_action", ACTION, {"primary_for_goal": False})])
+        sent = self.ads.requests[0].mutate_operations[0].conversion_action_operation
+        self.assertEqual(list(sent.update_mask.paths), ["primary_for_goal"])
+        self.assertIs(self.data[ACTION][1].primary_for_goal, False)
+
+    def test_verify_catches_write_that_changed_nothing(self):
+        run = self.run_(drop_falsy=True, allow_bidding_change=True)
+        with self.assertRaises(SystemExit) as cm:
+            run.execute([run.update("conversion_action", ACTION, {"primary_for_goal": False})])
+        self.assertIn("OVERENIE NESEDÍ", str(cm.exception))
+        self.assertEqual(self.log_rows()[0]["overene"], "nie")
+
+    def test_failed_verify_read_still_logs_write_as_unverified(self):
+        """Audit 5. 11. 2026, nález 1: mutate prešiel (8 → 9), overovacie čítanie spadlo. Zápis sa musí
+        zalogovať ako neoverený s dôvodom a výsledok vypísať, nie stratiť (opakované --apply = duplikát)."""
+        run = self.run_()
+        ops = [run.update("campaign_budget", BUDGET, {"amount_micros": 9_000_000}),
+               run.create("customer_negative_criterion", {"placement.url": "bebesong.com"})]
+        original_search = self.ads.search
+        calls = {"n": 0}
+
+        def flaky_search(customer_id, query):   # 1. čítanie pred zápisom prejde, overenie po ňom nie
+            calls["n"] += 1
+            if calls["n"] > 1:
+                raise RuntimeError("UNAVAILABLE: dočasne nedostupné")
+            return original_search(customer_id, query)
+
+        self.ads.search = flaky_search
+        with self.assertRaises(SystemExit) as cm:
+            run.execute(ops)
+        self.assertEqual(self.data[BUDGET][1].amount_micros, 9_000_000)
+        msg = str(cm.exception)
+        self.assertIn("OVERENIE NEPREBEHLO", msg)
+        self.assertIn("nespúšťaj znova --apply", msg)
+        self.assertIn("customers/123/customer_negative_criterions/101", msg)   # nový zdroj nie je stratený
+        rows = self.log_rows()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({r["overene"] for r in rows}, {"neoverené: RuntimeError: UNAVAILABLE: dočasne nedostupné"})
+        self.assertEqual(rows[0]["pred"], '{"amount_micros": 8000000}')
+        self.assertEqual(rows[1]["resource_name"], "customers/123/customer_negative_criterions/101")
+
+    def test_remove_needs_flag_and_is_verified(self):
+        run = self.run_()
+        with self.assertRaises(SystemExit) as cm:
+            run.execute([run.remove("ad_group_criterion", KEYWORD)])
+        self.assertIn("predvolene pozastav", str(cm.exception))
+        run = self.run_(allow_remove=True)
+        run.execute([run.remove("ad_group_criterion", KEYWORD)])
+        self.assertNotIn(KEYWORD, self.data)
+
+    def test_replaced_listing_group_with_same_id_is_not_a_problem(self):
+        """notebookbazar 4. 12. 2026: UNIT nahradený SUBDIVISION s tou istou hodnotou dostane to isté ID; overenie
+        nesmie hlásiť „po odstránení stále existuje“."""
+        run = self.run_(allow_remove=True)
+        original = self.ads.mutate
+
+        def reuse(request):   # Google: nový uzol s hodnotou odstráneného má jeho resource name
+            response = original(request)
+            if not request.validate_only:
+                self.data[KEYWORD] = ("ad_group_criterion", NS(resource_name=KEYWORD, status="ENABLED"))
+                response.mutate_operation_responses[1].ad_group_criterion_result.resource_name = KEYWORD
+            return response
+
+        self.ads.mutate = reuse
+        results = run.execute([run.remove("ad_group_criterion", KEYWORD),
+                               run.create("ad_group_criterion", {"listing_group.type_": "SUBDIVISION"})])
+        self.assertEqual(results, [KEYWORD, KEYWORD])
+        self.assertEqual({r["overene"] for r in self.log_rows()}, {"áno"})
+
+    def test_create_campaign_must_be_paused(self):
+        run = self.run_()
+        with self.assertRaises(SystemExit) as cm:
+            run.execute([run.create("campaign", {"name": "nova", "status": "ENABLED"})])
+        self.assertIn("musí vzniknúť so stavom PAUSED", str(cm.exception))
+        results = run.execute([run.create("customer_negative_criterion", {"placement.url": "bebesong.com"})])
+        self.assertEqual(self.data[results[0]][1].placement.url, "bebesong.com")
+
+
+class GuardTest(unittest.TestCase):
+    CUR = {CAMPAIGN: {"name": "pmax", "bidding_strategy_type": "MAXIMIZE_CONVERSION_VALUE", "bidding_strategy": "",
+                      "maximize_conversion_value.target_roas": 4.5}}
+
+    def info(self, fields, res="campaign", rn=CAMPAIGN):
+        return [{"resource": res, "kind": "update", "resource_name": rn, "fields": fields}]
+
+    def test_target_step(self):
+        self.assertEqual(aw.guard(self.info({"maximize_conversion_value.target_roas": 5.0}), self.CUR), [])
+        self.assertIn("+33 %", aw.guard(self.info({"maximize_conversion_value.target_roas": 6.0}), self.CUR)[0])
+
+    def test_removing_target_is_bidding_change(self):
+        stop = aw.guard(self.info({"maximize_conversion_value.target_roas": 0.0}), self.CUR)
+        self.assertIn("bez cieľa", stop[0])
+        self.assertEqual(aw.guard(self.info({"maximize_conversion_value.target_roas": 0.0}), self.CUR,
+                                  allow_bidding_change=True), [])
+
+    def test_ad_group_target_guard(self):
+        # Svetloshop SK 19. 11. 2026: cieľ skupiny prebíjal cieľ kampane; zrušenie = skupina zdedí cieľ kampane.
+        ag = "customers/123/adGroups/9"
+        cur = {ag: {"name": "Vnútorné žiarovky", "target_roas": 5.2}}
+        stop = aw.guard(self.info({"target_roas": 0.0}, res="ad_group", rn=ag), cur)
+        self.assertIn("zdedí cieľ kampane", stop[0])
+        self.assertEqual(aw.guard(self.info({"target_roas": 0.0}, res="ad_group", rn=ag), cur,
+                                  allow_bidding_change=True), [])
+        self.assertIn("+35 %", aw.guard(self.info({"target_roas": 7.0}, res="ad_group", rn=ag), cur)[0])
+        self.assertEqual(aw.guard(self.info({"target_roas": 5.5}, res="ad_group", rn=ag), cur), [])
+
+    def test_update_none_clears_field_via_mask(self):
+        # Hodnotu 0 Google pri ad_group.target_roas odmietne (TOO_LOW); vymazanie = cesta v maske bez hodnoty.
+        run = aw.WriteRun("x", "123", "test", client=FakeClient(FakeAds({})), log_dir=Path(tempfile.gettempdir()))
+        op = run.update("ad_group", "customers/123/adGroups/9", {"target_roas": None}).ad_group_operation
+        self.assertEqual(list(op.update_mask.paths), ["target_roas"])
+        self.assertNotIn("target_roas", op.update)
+
+    def test_strategy_switch_and_portfolio(self):
+        stop = aw.guard(self.info({"maximize_conversions.target_cpa_micros": 20_000_000}), self.CUR)
+        self.assertIn("MAXIMIZE_CONVERSION_VALUE → MAXIMIZE_CONVERSIONS", stop[0])
+        cur = {CAMPAIGN: self.CUR[CAMPAIGN] | {"bidding_strategy": "customers/123/biddingStrategies/4"}}
+        stop = aw.guard(self.info({"maximize_conversion_value.target_roas": 4.5}), cur)
+        self.assertIn("portfóliovej stratégii", stop[0])
+
+    def test_status_and_name_changes_pass(self):
+        self.assertEqual(aw.guard(self.info({"status": "PAUSED", "name": "x"}), self.CUR), [])
+        self.assertEqual(aw.guard(self.info({"name": "Telefón"}, "conversion_action", ACTION), {}), [])
+
+    def test_empty_mask_stops(self):
+        self.assertIn("žiadne pole", aw.guard(self.info({}), self.CUR)[0])
+
+    def test_plan_shows_money_and_bool_without_percent(self):
+        lines = aw.plan_lines([{"resource": "campaign_budget", "kind": "update", "resource_name": BUDGET,
+                                "fields": {"amount_micros": 10_000_000}},
+                               {"resource": "conversion_action", "kind": "update", "resource_name": ACTION,
+                                "fields": {"primary_for_goal": False}}],
+                              {BUDGET: {"name": "PMax", "amount_micros": 8_000_000},
+                               ACTION: {"name": "Tel", "primary_for_goal": True}})
+        self.assertEqual(lines[0], "  UPDATE campaign_budget PMax: amount_micros 8.00 → 10.00 (+25 %)")
+        self.assertEqual(lines[1], "  UPDATE conversion_action Tel: primary_for_goal True → False")
+
+    def test_repeated_message_field_is_plain(self):
+        # Svetloshop SK 2. 11. 2026: Audience.dimensions (opakované proto-plus správy) padalo v náhľade na JSON.
+        mop = REAL.get_type("MutateOperation")
+        op = mop.audience_operation
+        op.update.resource_name = "customers/123/audiences/9"
+        dim = REAL.get_type("AudienceDimension")
+        seg = REAL.get_type("AgeSegment")
+        seg.min_age, seg.max_age = 18, 64
+        dim.age.age_ranges.append(seg)
+        dim.age.include_undetermined = True
+        op.update.dimensions.append(dim)
+        op.update_mask.paths.append("dimensions")
+        info = aw.describe(mop)
+        self.assertEqual(info["fields"]["dimensions"],
+                         [{"age": {"age_ranges": [{"min_age": 18, "max_age": 64}], "include_undetermined": True}}])
+        self.assertIn("dimensions", aw.plan_lines([info], {})[0])
+
+    def test_same_ignores_order_of_message_list(self):
+        # Google uložil vek pred segment; overenie hlásilo nezhodu, hoci obsah sedel (Svetloshop SK 2. 11. 2026).
+        seg = {"audience_segments": {"segments": [{"user_list": {"user_list": "x"}}]}}
+        age = {"age": {"age_ranges": [{"min_age": 18, "max_age": 64}], "include_undetermined": True}}
+        self.assertTrue(aw.same([age, seg], [seg, age]))
+        self.assertFalse(aw.same([age], [seg, age]))
+        self.assertFalse(aw.same(["a", "b"], ["b", "a"]))     # obyčajné zoznamy ostávajú s poradím
+
+
+if __name__ == "__main__":
+    unittest.main()

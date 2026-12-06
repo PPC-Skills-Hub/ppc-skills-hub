@@ -1,0 +1,79 @@
+{
+  "_comment": "Konfigurácia denného checku (scripts/daily_check.py). Účty sa pridávajú a odoberajú tu, skript sa nemení. campaign_prefix je voliteľný — ak je uvedený, sledujú sa len kampane s daným prefixom v názve. Pozastavené/ukončené účty sa odtiaľto vyraďujú; späť stačí pridať riadok. Pole metric (value = e-shop, hodnotí sa cez hodnotu konverzií a ROAS; conv = lead gen, cez počet konverzií a cenu za konverziu) číta budget_advisor.py, change_impact.py, search_structure.py a keyword_monitor.py; bez neho skripty metriku odhadujú z dát a vo výstupe to uvedú. Pole skip_checks (voliteľné): typy nálezov, ktoré sa pri účte nehlásia, napr. [\"CONV_DROP\"] pri awareness účte bez konverzného cieľa (OSVETA). Pole conv_shift_pair (voliteľné): [\"akcia A\", \"akcia B\"], dve konverzné akcie, ktoré merajú to isté (tag v Ads a nákup z GA4), potvrdené používateľom; CONV_SHIFT ich potom hlási ako posun v meraní. Bez poľa páruje dve najväčšie akcie s rovnakou kategóriou a nález je podozrenie. Pole target_age (voliteľné): cieľový vek podľa časti názvu kampane, [{\"match\": \"detske-svietidla\", \"age\": \"25-44\"}], prvé pravidlo, ktoré sedí, \"*\" pre zvyšok účtu; číta ho scripts/target_age.py (audience_review.py, display_video_review.py), zdroj cieľovky je v briefe. Pole ga4_property (voliteľné): ID GA4 vlastnosti webu účtu; CONV_DROP potom povie, či pokles vidí aj GA4, krok lievika s najväčším prepadom a rozdiel mobil / počítač. Účty nižšie sú vymyslená ukážka (e-shop a lead gen): nahraď ich svojimi.",
+  "accounts": [
+    {
+      "client": "svetloshop",
+      "name": "Svetloshop SK",
+      "customer_id": "1000000001",
+      "login_customer_id": "1234567890",
+      "metric": "value",
+      "margin": 0.4,
+      "value_vat": 1.23,
+      "ga4_property": "123456789",
+      "merchant_id": "100000001",
+      "target_age": [
+        {
+          "match": "detske-svietidla",
+          "age": "25-44"
+        }
+      ]
+    },
+    {
+      "client": "klimaservis",
+      "name": "Klimaservis",
+      "customer_id": "1000000002",
+      "login_customer_id": "1234567890",
+      "metric": "conv",
+      "ga4_property": "123456789"
+    }
+  ],
+  "_comment_our_emails": "our_emails: Google účty tímu, ktorých zápisy cez API denná kontrola nehlási ako cudzie zmeny (EXTERNAL). Kolegu sem pridaj (spoločný zoznam), alebo do our_emails v jeho daily-check-local.json. automation_host: LocalHostName počítača (scutil --get LocalHostName), na ktorom smú bežať automatické behy z launchd (denná kontrola, archív zmien, ceny, monitor slov); inde spúšťač skončí bez behu, aby dva počítače nezapisovali do tých istých verzovaných archívov.",
+  "automation_host": "Nazov-pocitaca",
+  "our_emails": [
+    "spravca@example.com",
+    "spravca.osobne@example.com"
+  ],
+  "email": {
+    "_comment": "E-mailové upozornenia (scripts/daily_check_email.py). Odosielateľ a heslo aplikácie sú v ~/.zshrc (DAILY_CHECK_SMTP_USER, DAILY_CHECK_SMTP_PASSWORD), nie tu. min_severity: KRITICKÉ alebo VYSOKÉ. on_failed_run: e-mail aj vtedy, keď sa nepodarilo skontrolovať žiadny účet. repeat_after_days: po koľkých dňoch sa pripomenie nález, ktorý stále trvá. Adresát je osobný: \"to\" patrí do operations/daily-check-local.json (mimo gitu); tu ostáva prázdny, aby kolegovi s kópiou repozitára nechodili e-maily používateľovi.",
+    "to": [],
+    "min_severity": "KRITICKÉ",
+    "on_failed_run": true,
+    "repeat_after_days": 3
+  },
+  "thresholds": {
+    "_comment": "Prahy sú nastavené pre účty s útratou 300–5000 € mesačne; pri väčších účtoch ich uprav. Absolútne stropy v mene účtu bránia tomu, aby drobné výkyvy pri malých účtoch generovali šum. Absolútne prahy (min_daily_baseline, spend_min_abs_diff, campaign_zero_min_baseline, low_util_min_budget) sú v EUR a pre iné meny sa násobia currency_factors (približný kurz).",
+    "min_daily_baseline": 1.0,
+    "spend_drop_pct": 50,
+    "spend_spike_pct": 60,
+    "spend_min_abs_diff": 5.0,
+    "campaign_zero_min_baseline": 2.0,
+    "low_util_pct": 20,
+    "low_util_min_budget": 3.0,
+    "low_util_days": 3,
+    "conv_drop_pct": 60,
+    "conv_drop_min_baseline": 3.0,
+    "conv_drop_max_cost_change_pct": -30,
+    "_comment_budget_lost": "BUDGET_LIMITED: kampaň brzdená rozpočtom od 20 % straty zobrazení pre rozpočet za 7 dní, rovnako ako playbook biddingu a BUDGET_LOST_LIMITED v budget_advisor.py (budget_pacing.py, monthly_report.py). Zjednotené z 30 na 20; pri zmene zmeň obe miesta.",
+    "budget_lost_is_pct": 20,
+    "change_lookback_days": 3,
+    "_comment_spend_no_conv": "SPEND_NO_CONV: bežiaca kampaň za spend_no_conv_days dní minula aspoň spend_no_conv_cpa_mult × priemerné CPA účtu (30 dní) a aspoň spend_no_conv_min_abs EUR (prepočet cez currency_factors) bez jedinej konverzie; od spend_no_conv_high_mult × VYSOKÉ. Účet s menej než spend_no_conv_min_account_conv konverziami za 30 dní sa nekontroluje.",
+    "spend_no_conv_days": 14,
+    "spend_no_conv_cpa_mult": 3,
+    "spend_no_conv_high_mult": 5,
+    "spend_no_conv_min_abs": 20.0,
+    "spend_no_conv_min_account_conv": 5,
+    "_comment_feed": "FEED_DROP: alert, keď počet produktov, ktoré môžu bežať v Shoppingu/PMax, klesne oproti mediánu posledných 7 dní aspoň o feed_drop_pct percent A zároveň aspoň o feed_drop_min_products kusov. Pri e-shope s kolísaním skladu (výpredaj kusov), ktorý hlási šum, prah zvýš.",
+    "feed_drop_pct": 20,
+    "feed_drop_min_products": 10,
+    "_comment_product_disapproved": "PRODUCT_DISAPPROVED: nové zamietnutie produktu s klikmi za 30 dní. Podiel klikov Shoppingu/PMax zamietnutých produktov od product_disapproved_high_share % VYSOKÉ, od product_disapproved_mid_share % alebo product_disapproved_mid_cost EUR nákladov STREDNÉ, inak INFO.",
+    "product_disapproved_high_share": 10,
+    "product_disapproved_mid_share": 1,
+    "product_disapproved_mid_cost": 20,
+    "currency_factors": {
+      "EUR": 1.0,
+      "CZK": 25.0,
+      "HUF": 400.0,
+      "RON": 5.0
+    }
+  }
+}

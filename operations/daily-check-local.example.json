@@ -1,0 +1,11 @@
+{
+  "_comment": "Vzor osobného nastavenia dennej kontroly. Skopíruj ako operations/daily-check-local.json (ten je v .gitignore) a doplň svoju adresu. Platia len kľúče email (prepíše zadané položky spoločného bloku) a our_emails (pridajú sa k tímovému zoznamu).",
+  "email": {
+    "to": [
+      "meno@example.com"
+    ]
+  },
+  "our_emails": [
+    "meno@example.com"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "_comment": "Konfigurácia pre scripts/product_bucketing.py (command /product-bucketing) a pre CONFIG Google Ads skriptu (python3 scripts/product_bucketing.py --client <klient> --print-ads-config). Jeden kľúč = jeden klient/účet; skripty sú univerzálne, všetko klientske je tu. Kľúče = názvy CLI parametrov (CLI ich prebije). POVINNÉ: customer_id, campaign_ids (produktové kampane podľa ID – brand, novinky a ručné stromy nie). NEPOVINNÉ: login_customer_id (MCC, default z env), exclude_campaign_ids, conv_action (presný názov; pri viacerých primárnych akciách alebo po zmene merania), group_by (id | model | attribute), model_cut_regex (pri model), group_attribute (pri attribute: brand | product_type_level1–5 | category_level1–5 | custom_attribute0–4), scope_attribute (default product_type_level1) + scope_values (zoznam povolených hodnôt; prázdne = celý katalóg), margin (%) alebo target_roas, label_field (default custom_label_4), label_prefix (default BKT_), min_clicks (50), platinum_min (10), platinum_max (50), platinum_value_share (0.5), platinum_min_sales (1), min_sellers (10), min_conv_month_campaign (30), keep_bronze (false), shrinkage (true = Empirical Bayes ROAS pri SILVER, prenáša sa aj do CONFIG-u monitora), margins_file + margin_categories (alternatíva podľa marže), bucketing_basis (roas | marza: schválené delenie; pri marza --print-ads-config CONFIG odmietne, monitor maržu nepočíta). Pre Google Ads skript: spreadsheet_url (Sheet v priečinku klienta na Disku, podpriečinok „Google Ads“), email, ads_script_buckets (default [PLATINUM, GOLD]), window_days (okno zo schválenej analýzy, riadok „okno N d“ v súhrne; bez neho skript triedi na 30 dňoch), cycle_min_conversions (50), cycle_min_days (14), cooldown_days (30), max_move_share (0.10). scope_values platí pre všetky výpočty (buckety, prahy, spätný test, rozpočtový pool), nie len pre export labelov; exclude_campaign_ids sa vynechajú aj z CONFIG-u pre Ads skript.",
+  "clients": {
+    "svetloshop": {
+      "_note": "Vymyslená ukážka. Produkty sa delia po ID v rámci kategórie stropných svietidiel; marže po kategóriách sú v margin_categories (kategória → hodnoty product_type vo feede, rozhoduje najhlbšia úroveň).",
+      "customer_id": "1000000001",
+      "login_customer_id": "1234567890",
+      "campaign_ids": [
+        "1000000011"
+      ],
+      "exclude_campaign_ids": [
+        "1000000012"
+      ],
+      "conv_action": "Nákup - web",
+      "group_by": "id",
+      "scope_attribute": "product_type_level1",
+      "scope_values": [
+        "stropné svietidlá"
+      ],
+      "margin": 40,
+      "label_field": "custom_label_4",
+      "label_prefix": "BKT_",
+      "margin_categories": {
+        "Stropné svietidlá": [
+          "stropné svietidlá"
+        ],
+        "Lustre": [
+          "lustre"
+        ],
+        "Žiarovky a LED zdroje": [
+          "žiarovky",
+          "led zdroje"
+        ]
+      }
+    }
+  }
+}

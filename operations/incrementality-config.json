@@ -1,0 +1,11 @@
+{
+  "_doc": "Konfigurácia scripts/incrementality.py estimate (vo vývoji). Pásma IF sú scenáre zo zdrojov, nie namerané hodnoty. Klienti: kinds = prepis typu kampane podľa campaign ID (brand, remarketing, pmax, shopping, search, upper, other); episodes = stav epizódy po overení v logu klienta podľa prvého dňa (neoverená / použiteľná / vylúčená, s dôvodom a zdrojom; do súhrnu idú len použiteľné); outcome = explicitný výsledok (ga4_events: kľúčové udalosti GA4 podľa eventName, ads_actions: zodpovedajúce konverzné akcie v Ads). Bez outcome: e-shop = nákupy GA4 a v Ads akcie kategórie PURCHASE, lead gen = všetky kľúčové udalosti GA4 a IF voči Ads sa nepočíta.",
+  "if_ranges": {
+    "brand": {"range": [0.25, 0.5], "source": "vykázaný ROAS brandu býva 2–4× skutočný (orientačne, ilustračné čísla)"},
+    "remarketing": {"range": [0.33, 0.67], "source": "remarketing 1,5–3×"},
+    "pmax": {"range": [0.5, 0.77], "source": "PMax s brandom 1,3–2×; PMax s vylúčeným brandom pravdepodobne vyššie, zatiaľ nerozlíšené"},
+    "shopping": {"range": [0.6, 0.9], "source": "non-brand malý rozdiel; dolná hranica 0,6 z verejných MMM štúdií (references/bidding-tactics.md)"},
+    "search": {"range": [0.6, 0.9], "source": "non-brand Search malý rozdiel; dolná hranica 0,6 z verejných MMM štúdií"}
+  },
+  "clients": {}
+}

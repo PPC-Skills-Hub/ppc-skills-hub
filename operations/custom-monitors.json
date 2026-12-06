@@ -1,0 +1,26 @@
+{
+  "_comment": "Vlastné monitory dennej kontroly (scripts/custom_monitors.py, formát v jeho hlavičke). Nový monitor: command /vlastny-monitor (veta → záznam s enabled false → test so spätným behom → zapnutie po súhlase používateľa). Denná kontrola vyhodnotí len enabled true. Monitor sa nemaže, vypína sa (enabled false), aby ostal záznam.",
+  "monitors": [
+    {
+      "id": "kampan-vcera-300-bez-konverzii",
+      "name": "Kampaň včera minula nad 300 € bez konverzie",
+      "sentence": "Vzor: denne o 9:00 kampane, ktoré včera minuli nad 300 € bez konverzie.",
+      "enabled": false,
+      "created": "2026-11-17",
+      "author": "Claude (vzor)",
+      "accounts": "*",
+      "resource": "campaign",
+      "dimensions": ["campaign.name"],
+      "where": ["campaign.status = 'ENABLED'"],
+      "window_days": 1,
+      "conditions": [
+        {"metric": "cost", "op": ">=", "value": 300},
+        {"metric": "conversions", "op": "==", "value": 0}
+      ],
+      "severity": "VYSOKÉ",
+      "sort": "cost",
+      "max_rows": 5,
+      "advice": "Over dopyty, cieľovú stránku a meranie. Dlhodobé míňanie bez konverzií stráži SPEND_NO_CONV."
+    }
+  ]
+}
