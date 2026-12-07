@@ -45,19 +45,19 @@ AKO SA VYHODNOCUJE
       vrstvy). Výkon každého produktu v porovnávacom období slúži na očistenie (CUPED): produkt, ktorý mal
       predtým viac klikov, ich má spravidla aj počas testu, a tento rozdiel sa odpočíta. Sklon očistenia sa
       odhaduje z dát zvlášť pre test a kontrolu (Lin 2013; pri sklone 1 by to bol rozdiel rozdielov).
-      Interval sa tým zúži bez skreslenia: na Svetloshop CZ pri 28-dňovom teste zachytiteľný rozdiel klikov
-      klesne z ±123 % na ±19 %.
+      Interval sa tým zúži bez skreslenia, pri katalógu s ťahúňmi aj niekoľkonásobne (A/A tabuľka v `split`
+      ukazuje zachytiteľný rozdiel s očistením aj bez neho).
     - Interval: re-randomizácia. To isté delenie (rovnaké vrstvy a dvojice) sa 2 000-krát zopakuje s inou
       náhodou a odhad sa prepočíta; tak vznikne rozdelenie odhadu, keď zmena nemá žiadny účinok. Interval =
       pozorovaný odhad posunutý o krajné 2,5 % tohto rozdelenia (v logaritmickej mierke, t. j. pri
       predpoklade, že zmena násobí výkon testovej skupiny rovnakým pomerom). P-hodnota = podiel opakovaní
       s odhadom aspoň tak vzdialeným od nuly ako pozorovaný.
-      Prečo nie bootstrap produktov: vo vrstvách je 9–30 produktov s pár ťahúňmi a bootstrap
-      tam interval raz zúži, raz rozšíri (overené 14. 10. 2026: Svetloshop CZ, 14 dní, o 30 % užší než skutočný
-      rozptyl odhadu). Re-randomizácia meria rozptyl presne pri tom dizajne, aký test má.
-    - Prečo súčet a nie „typický produkt“ (priemer logaritmov s rovnakou váhou produktov): na histórii Svetloshop
-      SK, CZ, HU aj notebookbazar zachytil väčšie rozdiely (overené 14. 10. 2026). Šum malých produktov je väčší než
-      to, čo by sa ušetrilo na ťahúňoch.
+      Prečo nie bootstrap produktov: vo vrstvách býva len do pár desiatok produktov s niekoľkými ťahúňmi a bootstrap
+      tam interval raz zúži, raz rozšíri, takže výsledok môže vyzerať presnejší, než je. Re-randomizácia meria
+      rozptyl presne pri tom dizajne, aký test má.
+    - Prečo súčet a nie „typický produkt“ (priemer logaritmov s rovnakou váhou produktov): v A/A teste na
+      histórii e-shopov zachytil súčet väčšie rozdiely. Šum malých produktov je väčší než to, čo by sa ušetrilo
+      na ťahúňoch.
     - Pomerové metriky (miera prekliku, konverzie na klik, ROAS) sa skladajú z odhadov svojich súčtov
       v každom opakovaní, interval preto sedí aj pre ne.
     - Hlavná metrika sú kliky (zobrazenia × miera prekliku; dát je rádovo viac než konverzií). Zobrazenia
@@ -92,7 +92,7 @@ POUŽITIE
       --strata-attribute atribút feedu na vrstvy (default product_type_level1)
       --extra-strata     auto | bez | cena | marza (default auto: A/A test pre každý variant, ktorý vytvorí aspoň
                          jedno pásmo, ponechá ten s menším priemerným zachytiteľným rozdielom klikov;
-                         bez = vrstvy ako pred 12/2026)
+                         bez = vrstvy len podľa atribútu a objemu)
       --margins          CSV s maržami (default margins_file z konfigurácie bucketingu)
       --scope-attribute  atribút na obmedzenie testu (default product_type_level1)
       --scope-values     povolené hodnoty oddelené čiarkou (default celý katalóg)
