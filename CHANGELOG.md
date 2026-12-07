@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.6 (7. 12. 2026)
+
+- **Google Ads skripty rozpoznajú náhľad Googlu.** Tlačidlo Náhľad zastaví len zmeny v účte; e-mail by odišiel
+  a Sheet by sa prepísal aj z neho. `utm-campaign-param-sync.js` v náhľade nič nemení a e-mail označí
+  predponou `[NÁHĽAD]`. `product-bucketing-monitor.js` v náhľade nezapisuje do kariet `feed`, `navrh`, `presuny`,
+  `stav` ani `log` (predtým náhľad prepísal kartu, ktorú číta Merchant Center, a zmazal zaškrtnuté schválenia);
+  návrhy vypíše do karty `nahlad`.
+- **Strop zmien v UTM skripte:** `MAX_CHANGES` (predvolene 50). Keď by beh zmenil viac kampaní, nezmení žiadnu
+  a pošle e-mail. Pri prvom ostrom behu na väčšom účte strop jednorazovo zvýš; 0 = bez stropu.
+- Oba skripty majú v hlavičke odsek „Ako zmenu vrátiť“; bucketing píše aplikované návrhy do logu behu.
+- **Kde už skripty bežia, treba do Google Ads vložiť novú verziu kódu** a ponechať svoj blok `CONFIG`
+  (v UTM skripte doň pribudol riadok `MAX_CHANGES`).
+
 ## 1.0.5 (7. 12. 2026)
 
 - **Denná kontrola: zásady, prístupy a stav účtu** (`scripts/daily_check_guard.py`). Nové nálezy:

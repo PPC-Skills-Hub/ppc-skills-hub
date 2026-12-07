@@ -71,6 +71,20 @@
  *     vtedy odmietne vygenerovať blok (bucketing_basis „marza“ v konfigurácii klienta).
  *   - Skript nemení kampane, rozpočty ani ciele. Mení len Sheet (a cez neho labely v MC).
  *
+ * NÁHĽAD GOOGLU
+ *   Tlačidlo Náhľad v Google Ads zastaví len zmeny v účte; do Sheetu by skript zapísal a e-mail odoslal
+ *   aj z neho. Skript preto zisťuje, či beží v náhľade. Vtedy nezapisuje do kariet `feed`, `navrh`,
+ *   `presuny`, `stav` ani `log` (label v Merchant Center, schválenia ani cyklus sa nezmenia), návrhy
+ *   vypíše do samostatnej karty `nahlad` a e-mail má predponu [NÁHĽAD]. Nesúvisí s MODE: 'PREVIEW',
+ *   ktorý je režim schvaľovania návrhov v ostrom behu.
+ *
+ * AKO ZMENU VRÁTIŤ
+ *   Skript mení len kartu `feed` v Sheete. Každý aplikovaný návrh píše do logu behu (Nástroje →
+ *   Hromadné akcie → Skripty → História → Protokoly) ako „APLIKOVANÉ id: pôvodný → nový label“.
+ *   Vrátenie jedného produktu: v karte `feed` prepísať label na pôvodný. Vrátenie celého behu:
+ *   Súbor → História verzií v Sheete, verzia spred behu. Merchant Center zmenu prevezme pri ďalšom
+ *   načítaní doplnkového feedu.
+ *
  * CHANGELOG
  *   2026-10-09  v1.0  Prvá verzia. PREVIEW/AUTO, cyklus podľa konverzií,
  *                     cooldown, limit presunov, zoskupenie podľa ID alebo modelu.
@@ -85,6 +99,10 @@
  *                     (audit 22. 10. 2026). Delenie podľa marže nepodporuje (viď POZNÁMKY).
  *   2026-11-20  v1.4  E-mail aj pri páde behu (na CONFIG.EMAIL), nie len pri návrhoch; denný skript
  *                     inak zlyhával potichu (pravidlá v google-ads-scripts/README.md).
+ *   2026-12-07  v1.5  Rozpozná náhľad Googlu (isPreview): do kariet, z ktorých čerpá feed a ďalší beh,
+ *                     nezapisuje, návrhy idú do karty `nahlad`, e-mail s predponou [NÁHĽAD]. Predtým
+ *                     náhľad prepísal kartu `feed` a zmazal zaškrtnuté schválenia. Aplikované návrhy
+ *                     sa píšu do logu behu. Odsek „Ako zmenu vrátiť“.
  * ============================================================================
  */
 
@@ -117,8 +135,17 @@ var CONFIG = {
   EMAIL: ''
 };
 
-var TABS = { FEED: 'feed', PROPOSAL: 'navrh', MOVES: 'presuny', STATE: 'stav', LOG: 'log' };
+var TABS = { FEED: 'feed', PROPOSAL: 'navrh', MOVES: 'presuny', STATE: 'stav', LOG: 'log', PREVIEW: 'nahlad' };
 var OUT_OF_SCOPE = {};                // produkty katalógu mimo scope (napĺňa loadCatalog)
+
+// Náhľad Googlu (tlačidlo Náhľad): AdsApp nič nemení, Sheet a e-mail by sa však zapísali a odoslali.
+function isGooglePreview() {
+  return AdsApp.getExecutionInfo().isPreview();
+}
+
+function mailPrefix() {
+  return isGooglePreview() ? '[NÁHĽAD] ' : '';
+}
 
 function main() {
   try {
@@ -135,7 +162,7 @@ function notifyError(e) {
   if (!CONFIG.EMAIL) return;
   var account = AdsApp.currentAccount();
   MailApp.sendEmail(CONFIG.EMAIL,
-    '[Product bucketing] CHYBA – ' + account.getName() + ' (' + account.getCustomerId() + ')',
+    mailPrefix() + '[Product bucketing] CHYBA – ' + account.getName() + ' (' + account.getCustomerId() + ')',
     'Beh skončil chybou: ' + e + '\n\nLabely sa v tomto behu nemenili, ak chyba prišla pred zápisom do karty feed.' +
     '\nLog: Nástroje → Hromadné akcie → Skripty → História.');
 }
@@ -212,7 +239,20 @@ function run() {
   // Prvé označenie katalógu štartuje počítadlo cyklu, aby presuny neprišli hneď na druhý deň.
   if (!state.lastCycle && applied.length) state.lastCycle = today;
 
-  // Zápis
+  applied.forEach(function (p) {
+    Logger.log('%s %s: %s → %s (%s)', isGooglePreview() ? 'APLIKOVALO BY SA' : 'APLIKOVANÉ', p.id, p.from || '(bez labelu)', p.to, p.type);
+  });
+
+  // Zápis. V náhľade Googlu len karta `nahlad`: karty feed, navrh, presuny, stav a log ostávajú nedotknuté,
+  // aby náhľad nezmenil labely v Merchant Center, nezmazal schválenia a neposunul cyklus.
+  if (isGooglePreview()) {
+    writeProposals(ss, proposals, cycleDue, guardHit, pendingMoves, TABS.PREVIEW,
+      'NÁHĽAD GOOGLU, nič sa nezapísalo. V ostrom behu by sa aplikovalo ' + applied.length + ' z ' + proposals.length + ' návrhov. ');
+    Logger.log('NÁHĽAD GOOGLU: návrhov %s, aplikovalo by sa %s; karty feed, navrh, presuny, stav a log sa nemenili.',
+      proposals.length, applied.length);
+    notify(ss, proposals, applied, guardHit, cycleDue);
+    return;
+  }
   writeFeed(ss, current, catalog);
   writeProposals(ss, proposals.filter(function (p) { return applied.indexOf(p) < 0; }), cycleDue, guardHit, pendingMoves);
   writeMoves(ss, lastMoves);
@@ -495,11 +535,13 @@ function isApproved(approvals, p) {
     shown.entity === String(p.entity) && shown.from === String(p.from) && shown.to === String(p.to);
 }
 
-function writeProposals(ss, proposals, cycleDue, guardHit, pendingMoves) {
-  var sh = sheet(ss, TABS.PROPOSAL);
+// tab a note sú voliteľné: v náhľade Googlu ide výpis do karty `nahlad` bez zaškrtávacích políčok.
+function writeProposals(ss, proposals, cycleDue, guardHit, pendingMoves, tab, note) {
+  var preview = !!tab;
+  var sh = sheet(ss, tab || TABS.PROPOSAL);
   sh.clear();
-  sh.getRange(1, 1, 1, 3).setValues([['Schváliť všetko (napíš ÁNO):', '',
-    (cycleDue ? 'Cyklus JE splnený – presuny sa dajú schváliť.'
+  sh.getRange(1, 1, 1, 3).setValues([[preview ? 'Náhľad (tu sa neschvaľuje)' : 'Schváliť všetko (napíš ÁNO):', '',
+    (note || '') + (cycleDue ? 'Cyklus JE splnený – presuny sa dajú schváliť.'
       : 'Cyklus zatiaľ nie – ' + pendingMoves + ' presunov čaká, ponúknu sa v cykle.') +
     (guardHit ? ' LIMIT PRESUNOV prekročený, žiadny návrh sa neaplikuje.' : '')]]);
   var header = ['schvalit', 'typ', 'id', 'entita', 'z', 'na', 'dôvod', 'kliky', 'cost', 'konv', 'hodnota', 'ROAS', 'bucket 7 d'];
@@ -509,7 +551,7 @@ function writeProposals(ss, proposals, cycleDue, guardHit, pendingMoves) {
   });
   sh.getRange(2, 3, rows.length, 2).setNumberFormat('@');   // ID a entita ako text (úvodné nuly), pred zápisom
   sh.getRange(2, 1, rows.length, header.length).setValues(rows);
-  if (proposals.length) sh.getRange(3, 1, proposals.length, 1).insertCheckboxes();
+  if (proposals.length && !preview) sh.getRange(3, 1, proposals.length, 1).insertCheckboxes();
 }
 
 function readMoves(ss) {
@@ -561,11 +603,11 @@ function countLabels(labels) {
 function notify(ss, proposals, applied, guardHit, cycleDue) {
   if (!CONFIG.EMAIL || (!proposals.length && !guardHit)) return;
   var moves = proposals.filter(function (p) { return p.type === 'PRESUN'; }).length;
-  var subject = '[Product bucketing] ' + AdsApp.currentAccount().getName() + ': ' +
+  var subject = mailPrefix() + '[Product bucketing] ' + AdsApp.currentAccount().getName() + ': ' +
     (guardHit ? 'LIMIT PRESUNOV – skontroluj' : proposals.length + ' návrhov');
   var body = 'Režim: ' + CONFIG.MODE + '\nCyklus: ' + (cycleDue ? 'splnený' : 'nie') +
     '\nNávrhov: ' + proposals.length + ' (presunov ' + moves + ', nových ' + (proposals.length - moves) + ')' +
-    '\nAplikované: ' + applied.length +
+    '\n' + (isGooglePreview() ? 'Aplikovalo by sa (náhľad Googlu, nič sa nezapísalo): ' : 'Aplikované: ') + applied.length +
     (guardHit ? '\n\nPresunulo by sa viac ako ' + Math.round(CONFIG.MAX_MOVE_SHARE * 100) +
       ' % katalógu. Žiadny návrh sa neaplikoval (ani nové labely). Skontroluj meranie konverzií a feed.' : '') +
     '\n\nSheet: ' + ss.getUrl();

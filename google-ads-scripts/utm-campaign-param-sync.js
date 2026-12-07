@@ -29,16 +29,31 @@
  *   2. Nástroje → Hromadné akcie → Skripty → + → vložiť tento kód.
  *   3. Prvé spustenie s DRY_RUN = true → skontrolovať log (Náhľad).
  *   4. DRY_RUN = false → Spustiť → nastaviť frekvenciu Denne (napr. 6:00).
+ *      MAX_CHANGES: najviac toľko kampaní skript zmení v jednom behu. Keď by ich bolo viac, nezmení
+ *      žiadnu a pošle e-mail (veľa zmien naraz je skôr chyba než zámer). Pri prvom ostrom behu na účte
+ *      s viac kampaňami, než je strop, ho jednorazovo zvýš podľa počtu z náhľadu; 0 = bez stropu.
  *      ERROR_EMAIL: adresa, kam príde e-mail, keď beh spadne alebo niektorú kampaň nezapíše
  *      (prázdne = bez e-mailu; denný skript by inak zlyhával potichu).
  *   5. Overenie: Náhľad reklamy / kliknutie na reklamu → URL obsahuje utm_campaign=<názov>.
  *   6. GA4 netreba nastavovať: pri kliku s gclid aj UTM má v GA4 vždy prednosť gclid
  *      (prepínač existoval len v Universal Analytics). UTM čítajú nástroje mimo Google.
  *
+ * NÁHĽAD
+ *   Tlačidlo Náhľad v Google Ads zastaví len zmeny v účte, e-mail by odišiel aj z neho. Skript preto
+ *   zisťuje, či beží v náhľade: vtedy nič nemení (aj pri DRY_RUN = false) a e-mail má predponu [NÁHĽAD].
+ *
+ * AKO ZMENU VRÁTIŤ
+ *   Skript mení len custom parameter `campaign` kampane. Pôvodnú a novú hodnotu každej zmeny píše do logu
+ *   behu (Nástroje → Hromadné akcie → Skripty → História → Protokoly), riadok „názov: "pred" → "po"“.
+ *   Vrátenie: kampaň → Nastavenia → Možnosti webovej adresy kampane → Vlastný parameter `campaign`
+ *   prepísať na pôvodnú hodnotu a skript pozastaviť, inak ju ďalší beh znova zosúladí s názvom.
+ *   Kampane labelom neoznačuje: custom parameter sa dá dohľadať v logu a na výkon vplyv nemá.
+ *
  * POKRYTIE
  *   Search / Display (AdsApp.campaigns), Shopping (AdsApp.shoppingCampaigns),
  *   Performance Max (AdsApp.performanceMaxCampaigns).
- *   Video a Demand Gen AdsApp nepodporuje → tam custom parameter ručne v UI/Editore.
+ *   Video a Demand Gen: objekt kampane v skriptoch nemá nastavenie URL (overené v referencii
+ *   7. 12. 2026) → tam custom parameter ručne v UI/Editore alebo cez scripts/utm_setup.py.
  *   Spracúvajú sa kampane ENABLED aj PAUSED (REMOVED nie).
  *
  * POZNÁMKY
@@ -60,6 +75,9 @@
  *   2026-11-27  v1.3  Skratka stratégie tcpc (Target CPC) sa z UTM vynecháva ako ostatné stratégie.
  *   2026-11-20  v1.3  E-mail pri chybe (ERROR_EMAIL): pád behu aj kampane, ktoré sa nepodarilo zapísať
  *                     (pravidlá v google-ads-scripts/README.md).
+ *   2026-12-07  v1.4  Rozpozná náhľad Googlu (isPreview): nič nemení, e-mail s predponou [NÁHĽAD].
+ *                     Strop zmien za beh (MAX_CHANGES): nad stropom sa nezmení nič a príde e-mail.
+ *                     Zmeny sa najprv zozbierajú, až potom zapíšu. Odsek „Ako zmenu vrátiť“.
  * ============================================================================
  */
 
@@ -67,18 +85,33 @@ var CONFIG = {
   DRY_RUN: true,            // true = len loguje, nič nemení
   PARAM_KEY: 'campaign',    // v URL sa používa ako {_campaign}
   MAX_VALUE_LENGTH: 250,
+  MAX_CHANGES: 50,          // strop zmenených kampaní za beh; nad ním sa nezmení nič (0 = bez stropu)
   INCLUDE_STATUSES: ['ENABLED', 'PAUSED'],
   ERROR_EMAIL: ''           // e-mail pri chybe; prázdne = len log
 };
 
+// Náhľad Googlu (tlačidlo Náhľad): zmeny v účte sa nevykonajú, e-mail by však odišiel.
+function isGooglePreview() {
+  return AdsApp.getExecutionInfo().isPreview();
+}
+
+// Nemení sa nič, keď je zapnutý DRY_RUN alebo beží náhľad Googlu.
+function isDryRun() {
+  return CONFIG.DRY_RUN || isGooglePreview();
+}
+
 function main() {
-  var stats = { checked: 0, updated: 0, unchanged: 0, errors: 0, failed: [] };
+  var stats = { checked: 0, updated: 0, unchanged: 0, errors: 0, failed: [], plan: [], blocked: false };
   try {
     run(stats);
   } catch (e) {
     Logger.log('CHYBA behu: %s', e);
     notifyError('beh skončil chybou: ' + e, stats);
     throw e;                // beh ostane v histórii skriptov ako zlyhaný
+  }
+  if (stats.blocked) {
+    notifyError('zmenilo by sa ' + stats.plan.length + ' kampaní, strop MAX_CHANGES je ' + CONFIG.MAX_CHANGES +
+      '. Nezmenila sa žiadna. Ak je to zámer (prvý beh, hromadné premenovanie), zvýš MAX_CHANGES na jeden beh.', stats);
   }
   if (stats.errors) {
     notifyError(stats.errors + ' kampaní sa nepodarilo zapísať:\n' + stats.failed.join('\n'), stats);
@@ -98,12 +131,33 @@ function run(stats) {
       .withCondition("campaign.status IN ['" + CONFIG.INCLUDE_STATUSES.join("','") + "']")
       .get();
     while (it.hasNext()) {
-      syncCampaign(it.next(), sel.label, stats);
+      planCampaign(it.next(), sel.label, stats);
     }
   });
 
-  Logger.log('--- HOTOVO %s --- skontrolované: %s | zmenené: %s | bez zmeny: %s | chyby: %s',
-    CONFIG.DRY_RUN ? '(DRY RUN)' : '', stats.checked, stats.updated, stats.unchanged, stats.errors);
+  // Strop zmien: najprv sa zozbierali všetky plánované zmeny, zapisuje sa až teraz a len pod stropom.
+  var dry = isDryRun();
+  stats.blocked = CONFIG.MAX_CHANGES > 0 && stats.plan.length > CONFIG.MAX_CHANGES;
+  if (stats.blocked) {
+    Logger.log('STROP ZMIEN: zmenilo by sa %s kampaní, MAX_CHANGES je %s. %s', stats.plan.length, CONFIG.MAX_CHANGES,
+      dry ? 'V ostrom behu by sa nezmenila žiadna.' : 'Nezmenila sa žiadna.');
+  }
+  stats.plan.forEach(function (c) {
+    Logger.log('[%s] %s: "%s" → "%s"', c.label, c.name, c.current || '(prázdne)', c.wanted);
+    if (dry || stats.blocked) return;
+    try {
+      c.urls.setCustomParameters(c.merged);
+      stats.updated++;
+    } catch (e) {
+      stats.errors++;
+      stats.failed.push('[' + c.label + '] ' + c.name + ': ' + e);
+      Logger.log('CHYBA [%s] %s: %s', c.label, c.name, e);
+    }
+  });
+
+  Logger.log('--- HOTOVO %s --- skontrolované: %s | na zmenu: %s | zmenené: %s | bez zmeny: %s | chyby: %s',
+    isGooglePreview() ? '(NÁHĽAD GOOGLU)' : (CONFIG.DRY_RUN ? '(DRY RUN)' : ''),
+    stats.checked, stats.plan.length, stats.updated, stats.unchanged, stats.errors);
 }
 
 // Skratky stratégií v názve kampane ([typ]_[ciel]_[strategia]_[lokalita]_[produkt]).
@@ -133,7 +187,8 @@ function encodeLimited(name, maxLength) {
   return out;
 }
 
-function syncCampaign(campaign, label, stats) {
+// Zistí, či kampaň treba zmeniť, a zmenu zaradí do plánu. Nezapisuje.
+function planCampaign(campaign, label, stats) {
   stats.checked++;
   var name = campaign.getName();
   try {
@@ -154,11 +209,7 @@ function syncCampaign(campaign, label, stats) {
     }
     merged[CONFIG.PARAM_KEY] = wanted;
 
-    Logger.log('[%s] %s: "%s" → "%s"', label, name, current || '(prázdne)', wanted);
-    if (!CONFIG.DRY_RUN) {
-      urls.setCustomParameters(merged);
-    }
-    stats.updated++;
+    stats.plan.push({ urls: urls, merged: merged, label: label, name: name, current: current, wanted: wanted });
   } catch (e) {
     stats.errors++;
     stats.failed.push('[' + label + '] ' + name + ': ' + e);
@@ -171,7 +222,7 @@ function notifyError(message, stats) {
   if (!CONFIG.ERROR_EMAIL) return;
   var account = AdsApp.currentAccount();
   MailApp.sendEmail(CONFIG.ERROR_EMAIL,
-    '[UTM sync] CHYBA – ' + account.getName() + ' (' + account.getCustomerId() + ')',
-    message + '\n\nSkontrolované: ' + stats.checked + ', zmenené: ' + stats.updated +
-    (CONFIG.DRY_RUN ? ' (DRY RUN)' : '') + '.\nLog: Nástroje → Hromadné akcie → Skripty → História.');
+    (isGooglePreview() ? '[NÁHĽAD] ' : '') + '[UTM sync] CHYBA – ' + account.getName() + ' (' + account.getCustomerId() + ')',
+    message + '\n\nSkontrolované: ' + stats.checked + ', na zmenu: ' + stats.plan.length + ', zmenené: ' + stats.updated +
+    (isGooglePreview() ? ' (náhľad Googlu, nič sa nezmenilo)' : (CONFIG.DRY_RUN ? ' (DRY RUN)' : '')) + '.\nLog: Nástroje → Hromadné akcie → Skripty → História.');
 }
