@@ -19,6 +19,10 @@ Tri pravidlá cez celú analýzu:
   Bez Display, Video a Demand Gen v okne skončí jednou vetou; staršiu kampaň pozri cez `--days 90` a viac.
 - Brief (cieľ, cieľová cena za konverziu, brand safety, čo klient nechce) a log (vylúčenia, zmeny kanálov).
 - GA4 pri podozrení na omylom kliknuté (zapojené relácie z kampane).
+- Podozrenie na podvodné kliky (klient sa pýta, či niekto nekliká na reklamy) nie je vec umiestnení: začni
+  `python3 scripts/invalid_clicks.py --client <klient>` (neplatné kliky po kampaniach všetkých typov a dni so skokom;
+  Google ich neúčtuje) a pokračuj podľa `ppc-audit-skill.md`, 8.15. Omylom kliknuté umiestnenia zo sekcie 1 sú tam
+  jeden z rezov platených klikov.
 - Frekvencia, remarketingové publiká a automatika podkladov: `ppc-audit` 8.3, 8.5, 8.6.
 
 ## Ako sa hodnotí kampaň

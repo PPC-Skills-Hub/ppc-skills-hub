@@ -40,6 +40,24 @@ Pre pokročilé taktiky viď `references/demand-gen-tactics.md` (destilát).
 
 **Dôležité:** ak klient očakáva ROAS od prvého dňa, Demand Gen nie je správny kanál. Vysvetli mu fázu učenia vopred.
 
+**Rozpočet oproti odporúčaniu Googlu (do každého návrhu, ako informácia, nie brána).** Google pre Demand Gen uvádza
+denný rozpočet aspoň **10× cieľová CPA** pri tCPA a aspoň **100 USD denne** pri Max. konverziách bez cieľa
+([YouTube Performance Four](https://support.google.com/google-ads/answer/14693848?hl=en),
+[Demand Gen performance guide](https://support.google.com/google-ads/answer/16797388?hl=en), overené 7. 12. 2026).
+Na SK/CZ pod tým štartujeme bežne; návrh má preto povedať, čo to znamená pre dĺžku učenia:
+
+| Riadok | Výpočet |
+|---|---|
+| Navrhovaný denný rozpočet | z hubu alebo briefu |
+| Odporúčanie Googlu | 10 × očakávaná CPA (tCPA), resp. 100 USD denne (Max. konverzie) |
+| Pomer | navrhovaný ÷ odporúčaný |
+| Očakávané konverzie mesačne | rozpočet × 30,4 ÷ očakávaná CPA (alebo rozpočet ÷ CPC × miera konverzie) |
+| Dni do prahu | 30 (tCPA) / 50 (tROAS) ÷ očakávané konverzie denne |
+
+Keď „dni do prahu“ vyjdú nad 6 týždňov, kampaň ostáva bez cieľa dlhšie a v pláne rozbehu rozhoduje vyhodnotenie
+po 6 týždňoch, nie prechod na cieľ. Štart bez cieľa, štart s 15–20 €/deň aj prah 30 (tCPA) / 50 (tROAS) platia ďalej;
+tabuľka len vopred ukáže klientovi a používateľovi, ako ďaleko je rozpočet od toho, s čím Google ráta.
+
 ### Bidding
 
 > Aktuálne zmeny Smart Biddingu (koniec target overperformance, škálovanie po krokoch, dĺžka učenia ~50 konverzií alebo 3 cykly) sú v `references/bidding-tactics.md` — načítaj pri voľbe cieľa tCPA/tROAS.
@@ -74,6 +92,10 @@ GDN predvolene vylúčený, kampaň zmigrovaná z Display ho má zapnutý (`refe
 ### Architektúra reklamných skupín
 
 **Jedna ad group = jedno publikum + rovnaké reklamy.** Len tak vieš vyhodnotiť, čo reálne funguje.
+
+**Koľko skupín unesie rozpočet:** očakávané konverzie kampane mesačne ÷ 30, zaokrúhlené nadol, najmenej 1. Pri
+40 konverziách mesačne je to jedna skupina, pri 95 tri. Viac skupín delí dáta tak, že žiadna nenazbiera dosť na
+vyhodnotenie; ďalšie publikum vtedy testuj až po prvom, nie súbežne.
 
 Alternatívna štruktúra: rozdeľ ad groups podľa formátu (Shorts / In-stream / Display), ak chceš izolovať výkon formátov.
 
@@ -136,6 +158,22 @@ Testuj publiká v tomto poradí (od najsilnejšieho po najširšie):
 
 Pre konkrétne In-market segmenty s Category ID pre danú vertikálu použi skill `google-ads-targeting-library`.
 
+**Vlastný segment z konvertujúcich dopytov účtu (postup):**
+
+1. Vytiahni dopyty s konverziou za 90 dní zo Searchu (`search_term_view`) a zo Shoppingu a PMax (témy a dopyty
+   z `scripts/ngram_search_terms.py`); na malom účte samotný Search nestačí.
+2. Vyraď brand (vlastný aj varianty) a dopyty, ktoré sú v negatívach.
+3. Zoraď podľa konverzií a vezmi približne 20 najsilnejších; ku každému doplň český, resp. slovenský tvar (CLAUDE.md,
+   „Kľúčové slová a jazykové špecifiká“).
+4. Pred založením prečítaj existujúce vlastné segmenty (`custom_audience`: názov, typ, členovia). Ak segment
+   s rovnakými slovami už je, použi ho; kópiu nezakladaj.
+5. Typ segmentu „ľudia, ktorí hľadali tieto výrazy“. Do názvu daj zdroj a dátum (`cs_dopyty-konv_2026-12`), aby sa dal
+   po čase obnoviť.
+
+**Malý zoznam ako signál, nie ako skupina (naše odporúčanie, nie pravidlo Googlu):** zoznam, ktorý vie bežať
+(100+ aktívnych), ale má pod ~1 000 používateľov (`user_list.size_for_display`), daj radšej ako signál do akvizičnej
+skupiny. Vlastná remarketingová skupina nad takým zoznamom nazbiera konverzie na vyhodnotenie príliš pomaly.
+
 ### Optimized Targeting
 
 | Typ kampane | Optimized Targeting |
@@ -191,6 +229,17 @@ Tu nepredávaš impulzívny produkt, ale **riešenie problému**. Kreatíva mus�
 - **Autentické UGC videá natočené na mobil porážajú štúdiové videá** v Demand Gen — pôsobia dôveryhodnejšie a majú lepší engagement.
 - **Žiadne AI generované videá** — pôsobia genericky a nebudujú dôveru.
 - **Automatika podkladov je predvolene zapnutá** (videá poskladané z obrázkov, úpravy videa, text cez video) a kampaň založená cez API ju inak nastaviť nemôže (`asset_automation_settings` API pri Demand Gen odmietne). V návrhu pri každej reklame rozhodni, či ostane: vypni ju pri teste kreatív a keď záleží na vzhľade produktu. Vypína človek v rozhraní, rozhodnutie zapíš do logu (`operations/playbooks/rozbeh-kampane-skill.md`).
+- **Dĺžka a viditeľnosť videa (kontrola každého videa pred návrhom):** najmenej **5 sekúnd**, kratšie Demand Gen
+  neprijme; video **pod 10 sekúnd nebeží v in-streame** na YouTube; Google odporúča videá dlhšie než 15 sekúnd
+  ([asset specifications](https://support.google.com/google-ads/answer/13704860?hl=en),
+  [video assets](https://support.google.com/google-ads/answer/17141078?hl=en), overené 7. 12. 2026). Video musí byť
+  na YouTube **verejné alebo neuvedené** (unlisted), súkromné sa nedá použiť. Dĺžku a stav over pri videu, nie
+  podľa názvu súboru.
+- **Dĺžka nadpisu:** nápoveda Googlu uvádza pri obrázkovej, video aj karuselovej reklame nadpis do **40 znakov**
+  ([image assets](https://support.google.com/google-ads/answer/17140672?hl=en)). Referencia API v26 má pri obrázkovej
+  reklame (`DemandGenMultiAssetAdInfo.headlines`) „maximum display width 30“; pri video reklame limit neuvádza
+  (overené 7. 12. 2026). Či API nadpis s 31–40 znakmi odmietne, sme zápisom neskúšali: pri reklame zakladanej cez
+  API maj pripravený aj variant do 30 znakov.
 - **Hook v prvých 3 sekundách:** produkt alebo hlavný benefit/riešenie problému musí byť odkomunikovaný okamžite. Bez hooku = preskočenie.
 - **YouTube Shorts (9:16):** gigantický placement. Optimálna dĺžka 6–15 sekúnd, vertikálny formát.
 - **Safe Zones pre Shorts:** dôležitý text, logo ani CTA neumiestňuj do spodných ~20 % a pravých ~10–15 % obrazovky — prekrývajú ich natívne tlačidlá YouTube (like, share, comment). Bezpečná zóna = stredných ~70 % obrazovky.
@@ -268,13 +317,13 @@ Keď používateľ pýta návrh Demand Gen kampane, doruč vždy:
 1. **Zhrnutie kontextu** — segment (E-com / Lead Gen), cieľ, budget, trh.
 2. **Vetva kampane** — jasne označ, či ideš E-com alebo Lead Gen vetvou a prečo.
 3. **Štruktúra kampane** — ad groups, pomenovanie, kanály (channel controls vrátane GDN a Máp). Lokalitu, jazyk a kanály rozpíš **pre každú skupinu** (v Demand Gen sa cez API nastavujú na skupine, nie na kampani), text výzvy vyber zo zoznamu Googlu v jazyku účtu (`references/google-ads-api-updates.md`). Pri remarketingu strop frekvencie (východisko zo skillu `google-ads-gdn-campaigns`, krok 5; prázdny strop je nález auditu). Ktorý zoznam vylúčených umiestnení sa pripojí alebo platí na účte.
-4. **Bidding a budget plán** — vrátane fázy učenia a prechodu na tCPA/tROAS.
+4. **Bidding a budget plán** — vrátane fázy učenia a prechodu na tCPA/tROAS, tabuľky „rozpočet oproti odporúčaniu Googlu“ s dňami do prahu a počtu skupín, ktorý rozpočet unesie (sekcia 1).
 5. **Stratégia publík** — seed list požiadavky, Lookalike setup (signál od 3/2026, prípadná výnimka s tvrdými hranicami), remarketing, vylúčenia.
 6. **Kreatívny brief** — prispôsobený segmentu (UGC vs. produktový feed).
 7. **KPI a analytický rámec** — VTC, Brand Lift, OCT setup (ak Lead Gen).
 8. **Očakávania a timeline** — realistický priebeh (1. mesiac učenie, 2. break-even, 3. zisk).
 9. **Naming a UTM** — na záver pomenuj všetky kampane, ad groups a reklamy podľa skillu `google-ads-naming-conventions` a pripoj UTM parametre.
-10. **Plán rozbehu** — najprv **brána B0 pred spustením**: kampaň vzniká pozastavená a zapína sa ako posledný krok; v cieľoch konverzií kampane len nákup alebo dopyt (nová kampaň inak preberie predvolené ciele účtu); lokalita „prítomnosť“; cieľový vek v publiku a „nerozširovať demografiu“, zoznam vylúčených umiestnení pripojený (alebo platný na účte), lokalita, jazyk a kanály rozpísané po skupinách; porovnanie lokalít, cieľov a vylúčení s kampaňou, ktorá v účte funguje. **Nový účet bez histórie:** porovnávať nie je s čím a zoznamy ešte neexistujú; platí `operations/playbooks/novy-ucet-skill.md` (základ účtu pred prvou kampaňou a tabuľka, čím nahradiť vstupy z histórie). Potom brány po spustení s dňami od spustenia (overenie, prvý týždeň, prechod na cieľ, prvé hodnotenie, koniec rozbehu), odhad, kedy kampaň dosiahne prah pre cieľ, a veta pre klienta, čo čakať. Postup: `operations/playbooks/rozbeh-kampane-skill.md`; termíny sa zapíšu do `operations/terminy.csv` až pri spustení.
+10. **Plán rozbehu** — najprv **brána B0 pred spustením**: kampaň vzniká pozastavená a zapína sa ako posledný krok; v cieľoch konverzií kampane len nákup alebo dopyt (nová kampaň inak preberie predvolené ciele účtu); lokalita „prítomnosť“; cieľový vek v publiku a „nerozširovať demografiu“, zoznam vylúčených umiestnení pripojený (alebo platný na účte), lokalita, jazyk a kanály rozpísané po skupinách; každé video aspoň 5 sekúnd (pre in-stream aspoň 10) a na YouTube verejné alebo neuvedené; porovnanie lokalít, cieľov a vylúčení s kampaňou, ktorá v účte funguje. **Nový účet bez histórie:** porovnávať nie je s čím a zoznamy ešte neexistujú; platí `operations/playbooks/novy-ucet-skill.md` (základ účtu pred prvou kampaňou a tabuľka, čím nahradiť vstupy z histórie). Potom brány po spustení s dňami od spustenia (overenie, prvý týždeň, prechod na cieľ, prvé hodnotenie, koniec rozbehu), odhad, kedy kampaň dosiahne prah pre cieľ, a veta pre klienta, čo čakať. Postup: `operations/playbooks/rozbeh-kampane-skill.md`; termíny sa zapíšu do `operations/terminy.csv` až pri spustení.
 11. **Uložiť výstup (povinné)** — ulož ako `clients/[klient]/campaigns/[YYYY-MM]-demandgen-[tema].md` s hlavičkou (Skill, Stav, Poznámky).
 
 Výstup formátuj tak, aby sa dal priamo odovzdať klientovi alebo tomu, kto má účet na starosti (jasné nadpisy, žiadny žargón bez vysvetlenia, realistické očakávania).

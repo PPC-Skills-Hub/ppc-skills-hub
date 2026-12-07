@@ -21,6 +21,9 @@ Quality Score: ktorá zložka je slabá, na koľkých peniazoch a čo s ňou (Go
          že časť rozdielu môže byť meranie.
       6. ROVNAKÉ SLOVO V RÔZNYCH SKUPINÁCH — slovo s rozdielnym hodnotením zložiek v dvoch skupinách; rozdiel
          ukazuje na reklamu alebo stránku, ktorou sa skupiny líšia.
+      7. STAV SLOV PODĽA GOOGLU — dôvody, pre ktoré Google slovo nezobrazuje naplno (zriedka zobrazované, nízka
+         kvalita, ponuka pod prvou stránkou, blokované negatívom kampane, zamietnuté…), s počtom slov a ich
+         nákladmi v okne. Číta všetky zapnuté slová, aj tie bez zobrazení (tie v častiach 1–6 chýbajú).
 
     Opravy sa radia podľa nákladov slov, ktorých sa týkajú; hodnota bodu QS sa nevymýšľa.
 
@@ -346,6 +349,100 @@ def measure(ga, customer_id: str, prefix: str | None, change: date, tokens: list
     return 0
 
 
+# ---------- stav slov podľa Googlu (časť 7) ----------
+
+STATUS_PREFIX = "AD_GROUP_CRITERION_"
+STATUS_EXAMPLES = 5
+# Dôvod → (popis, čo s tým). Poradie = poradie vo výpise pri rovnakých nákladoch: najprv to, čo slovo zastaví.
+STATUS_REASONS = {
+    "DISAPPROVED": ("zamietnuté", "oprav podľa zásady; nezobrazuje sa vôbec"),
+    "CAMPAIGN_CRITERION_NEGATIVE": ("blokované vylučujúcim slovom kampane",
+                                    "negatívum alebo slovo je navyše: scripts/negative_conflicts.py"),
+    "NEGATIVE": ("blokované vylučujúcim slovom skupiny", "negatívum alebo slovo je navyše: scripts/negative_conflicts.py"),
+    "PAUSED_DUE_TO_LOW_ACTIVITY": ("pozastavené Googlom pre nízku aktivitu", "slovo dlho bez zobrazení: odstrániť alebo zapnúť vedome"),
+    "BELOW_FIRST_PAGE_BID": ("ponuka pod odhadom prvej stránky",
+                             "pri ručnej ponuke ju porovnaj s odhadom; pri Smart Biddingu je to cieľ alebo strop CPC"),
+    "LOW_QUALITY": ("nízka kvalita", "zložky QS slova v častiach 2–4; oprava reklamy alebo stránky, nie ponuky"),
+    "RARELY_SERVED": ("zriedka zobrazované", "málo hľadané alebo prekryté iným slovom; nie je to chyba, kým ostatné slová "
+                                             "skupiny bežia"),
+    "RESTRICTED": ("obmedzené zásadou", "beží len časti publika alebo krajín; over zásadu v rozhraní"),
+    "UNDER_REVIEW": ("v posudzovaní", "počkaj; ak trvá dlhšie než 2 pracovné dni, over v rozhraní"),
+    "PENDING_REVIEW": ("čaká na posúdenie", "počkaj; ak trvá dlhšie než 2 pracovné dni, over v rozhraní"),
+}
+
+
+def reason_key(name: str) -> str:
+    """Názov dôvodu bez predpony zdroja (AD_GROUP_CRITERION_LOW_QUALITY → LOW_QUALITY)."""
+    return name[len(STATUS_PREFIX):] if name.startswith(STATUS_PREFIX) else name
+
+
+def status_summary(words: list[dict]) -> list[dict]:
+    """Zoskupí slová podľa dôvodu stavu. Slovo s dvoma dôvodmi je v oboch riadkoch (súčet riadkov preto nie je počet
+    slov). Radí podľa nákladov, potom podľa poradia v STATUS_REASONS, neznáme dôvody na konci podľa počtu."""
+    order = {k: i for i, k in enumerate(STATUS_REASONS)}
+    by: dict[str, dict] = {}
+    for w in words:
+        for reason in {reason_key(r) for r in w["reasons"]}:
+            g = by.setdefault(reason, {"reason": reason, "count": 0, "cost": 0.0, "words": []})
+            g["count"] += 1
+            g["cost"] += w["cost"]
+            g["words"].append(w)
+    out = sorted(by.values(), key=lambda g: (-g["cost"], order.get(g["reason"], len(order)), -g["count"], g["reason"]))
+    for g in out:
+        g["words"] = sorted(g["words"], key=lambda w: (-w["cost"], w["text"]))[:STATUS_EXAMPLES]
+    return out
+
+
+def fetch_keyword_status(ga, customer_id: str, prefix: str | None, live: str) -> list[dict]:
+    """Všetky zapnuté kľúčové slová bežiacich vyhľadávacích kampaní so stavom podľa Googlu (bez metrík, aj bez zobrazení)."""
+    words = []
+    for r in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, campaign.status, campaign.experiment_type, campaign.advertising_channel_type,
+                   ad_group.id, ad_group.name, ad_group.status, ad_group_criterion.criterion_id,
+                   ad_group_criterion.keyword.text, ad_group_criterion.primary_status,
+                   ad_group_criterion.primary_status_reasons
+            FROM ad_group_criterion WHERE {live} AND ad_group_criterion.status = 'ENABLED'
+              AND ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.negative = FALSE"""):
+        if prefix and not r.campaign.name.startswith(prefix):
+            continue
+        c = r.ad_group_criterion
+        words.append({"campaign": r.campaign.name, "ag": r.ad_group.id, "ad_group": r.ad_group.name,
+                      "id": c.criterion_id, "text": c.keyword.text, "status": c.primary_status.name,
+                      "reasons": [x.name for x in c.primary_status_reasons], "cost": 0.0})
+    return words
+
+
+def print_status(words: list[dict], costs: dict[tuple[int, int], float]) -> None:
+    """Časť 7. `costs` = náklady slova v okne podľa (skupina, ID slova); slovo bez zobrazení má 0."""
+    print("\n## 7. Stav slov podľa Googlu\n")
+    if not words:
+        print("Bežiace vyhľadávacie kampane nemajú zapnuté kľúčové slová.")
+        return
+    for w in words:
+        w["cost"] = costs.get((w["ag"], w["id"]), 0.0)
+    flagged = [w for w in words if w["reasons"]]
+    states: dict[str, int] = defaultdict(int)
+    for w in words:
+        states[w["status"]] += 1
+    print(f"Zapnuté slová: {len(words)}, z toho s dôvodom obmedzenia {len(flagged)}. Stav: "
+          + ", ".join(f"{k} {v}" for k, v in sorted(states.items(), key=lambda x: -x[1])) + "."
+          + (" UNKNOWN = stav novší než verzia API v knižnici google-ads." if "UNKNOWN" in states else "") + "\n")
+    if not flagged:
+        print("Google pri žiadnom slove neuvádza dôvod obmedzenia.")
+        return
+    print("| Dôvod | Slová | Náklady v okne | Príklady (náklady) | Čo s tým |")
+    print("|---|---:|---:|---|---|")
+    for g in status_summary(flagged):
+        label, advice = STATUS_REASONS.get(g["reason"], (g["reason"], "hodnota mimo zoznamu skriptu; over v rozhraní"))
+        if g["reason"] == "UNKNOWN":
+            label, advice = "UNKNOWN", "dôvod novší než verzia API v knižnici google-ads; over v rozhraní"
+        examples = "; ".join(f"{w['text']} ({sk_num(w['cost'])})" for w in g["words"])
+        print(f"| {label} | {g['count']} | {sk_num(g['cost'])} | {cell(examples)} | {advice} |")
+    print("\nSlovo s viacerými dôvodmi je vo viacerých riadkoch. Náklady hovoria, či ide o slovo, ktoré účet živí, alebo "
+          "o chvost bez zobrazení: zriedka zobrazované slová s nulou nákladov sú hygiena, nízka kvalita na slove "
+          "s nákladmi je oprava reklamy alebo stránky. Či slovo blokuje negatívum, over cez scripts/negative_conflicts.py.")
+
+
 def account_currency(ga, customer_id: str) -> str:
     """Mena účtu (customer.currency_code); pri chybe prázdna, radšej nič než zlá mena."""
     try:
@@ -425,9 +522,11 @@ def main() -> int:
     live = ("campaign.status = 'ENABLED' AND ad_group.status = 'ENABLED' AND campaign.experiment_type = 'BASE' "
             "AND campaign.advertising_channel_type = 'SEARCH'")
 
+    status_words = fetch_keyword_status(ga, customer_id, prefix, live)
     keywords = []
     for r in ga.search(customer_id=customer_id, query=f"""
-            SELECT campaign.name, ad_group.id, ad_group.name, ad_group_criterion.keyword.text,
+            SELECT campaign.name, ad_group.id, ad_group.name, ad_group_criterion.criterion_id,
+                   ad_group_criterion.keyword.text,
                    ad_group_criterion.quality_info.quality_score, ad_group_criterion.quality_info.search_predicted_ctr,
                    ad_group_criterion.quality_info.creative_quality_score,
                    ad_group_criterion.quality_info.post_click_quality_score, metrics.cost_micros, metrics.clicks
@@ -437,15 +536,21 @@ def main() -> int:
             continue
         q = r.ad_group_criterion.quality_info
         keywords.append({"campaign": r.campaign.name, "ag": r.ad_group.id, "ad_group": r.ad_group.name,
+                         "id": r.ad_group_criterion.criterion_id,
                          "text": r.ad_group_criterion.keyword.text, "qs": q.quality_score,
                          "ctr": q.search_predicted_ctr.name, "rel": q.creative_quality_score.name,
                          "lp": q.post_click_quality_score.name, "cost": r.metrics.cost_micros / 1e6})
+    kw_costs: dict[tuple[int, int], float] = defaultdict(float)
+    for k in keywords:
+        kw_costs[(k["ag"], k["id"])] += k["cost"]
     if not keywords:
         print("Účet nemá v okne vyhľadávacie kľúčové slová so zobrazeniami.")
+        print_status(status_words, kw_costs)     # práve vtedy je dôvod stavu to hlavné
         return 0
     if not sum(k["cost"] for k in keywords):
         # Zobrazenia bez jediného kliku: zložky sa vážia nákladmi, takže nie je čo vážiť.
         print("Kľúčové slová mali v okne zobrazenia, ale žiadne náklady; zložky QS sa vážia nákladmi, nie je čo hodnotiť.")
+        print_status(status_words, kw_costs)
         return 0
 
     headline_roots: dict[int, set[str]] = defaultdict(set)
@@ -634,9 +739,12 @@ def main() -> int:
     else:
         print("Žiadne: slovo s QS nie je vo viacerých skupinách s rozdielnym hodnotením.")
 
+    print_status(status_words, kw_costs)
+
     if args.json:
         Path(args.json).write_text(json.dumps({"shares": shares, "scored_cost": scored_cost, "total": total,
-                                               "groups": list(groups.values()), "pages": pages, "policy": policy},
+                                               "groups": list(groups.values()), "pages": pages, "policy": policy,
+                                               "status": status_summary([w for w in status_words if w["reasons"]])},
                                               ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     return 0
 

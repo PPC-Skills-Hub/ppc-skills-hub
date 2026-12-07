@@ -32,7 +32,7 @@ Typ kampane sa vždy odvíja od **obchodného cieľa**. **Konverzné video je dn
 | Formát | Dĺžka | Bidding | Kedy použiť |
 |---|---|---|---|
 | **Skippable in-stream** | 12s–3min+ | CPV / Target CPM (konverzie len cez Demand Gen) | Univerzálny formát — povedomie, zvažovanie, remarketing; s konverzným cieľom ako umiestnenie Demand Gen. Divák môže preskočiť po 5s. |
-| **Non-skippable in-stream** | max 15s (niekde 20s) | Target CPM | Garancia doručenia celej správy. Silný brand awareness, launch kampane. |
+| **Non-skippable in-stream** | 15s štandard, 30s na CTV, do 60s len pri niektorých podtypoch nákupu ([Google Ads Help](https://support.google.com/google-ads/answer/2375464?hl=en), overené 7. 12. 2026) | Target CPM | Garancia doručenia celej správy. Silný brand awareness, launch kampane. |
 | **Bumper ads** | max 6s | Target CPM | Široký zásah, brand recall, frequency builder pri kombinácii s dlhšími formátmi. |
 | **In-feed video** (predtým Discovery) | ľubovoľná | CPC (platí sa za klik) | Zvažovacia fáza — používateľ aktívne klikol, vyššia kvalifikácia. |
 | **YouTube Shorts** | max 60s, 9:16 | CPV / Target CPM (konverzie len cez Demand Gen) | Mobilný zásah mladšieho publika. Vyžaduje silný hook v prvej sekunde. Rešpektuj **Safe Zones** (viď ABCD nižšie). |

@@ -23,8 +23,19 @@ Pokrytie assetov vo vyhľadávacích kampaniach (Google Ads)
     neposúdil (PENDING, UNKNOWN), sa uvádzajú zvlášť ako neoverené. Zamietnuté (NOT_ELIGIBLE) sa
     nerátajú a vypíšu sa na konci.
 
-    LIMIT: počet pripojených assetov nezaručuje zobrazenie. Rozvrhy assetov, automaticky vytvárané
-    assety a výber lokalít skript nevidí, tie over v rozhraní.
+    LIMIT: počet pripojených assetov nezaručuje zobrazenie. Rozvrhy assetov a výber lokalít skript
+    nevidí, tie over v rozhraní.
+
+    Kvalita assetov (všetky typy kampaní, pripojenia na účte a v zapnutých kampaniach a skupinách):
+        neaktuálne      koncový dátum po termíne alebo do 7 dní (odkaz, popisok, promo), minulý rok
+                        v texte a sezóna, ktorá podľa kalendára skončila (podnet, nie chyba)
+        tá istá stránka odkaz na podstránku vedie tam, kam reklamy tej istej skupiny alebo kampane
+                        (pri odkaze na účte reklamy ktorejkoľvek Search kampane); Google taký odkaz
+                        nemusí zobraziť a používateľovi nič nové neponúka
+        od Googlu       pripojenia so zdrojom „automaticky vytvorené“ po type a úrovni so zobrazeniami
+                        a klikmi za 30 dní; čo ponechať a čo nahradiť vlastným, je podnet na posúdenie
+        skrytá sada     popisky a štruktúrované úryvky: užšia sada pod cieľom bráni zobrazeniu väčšej
+                        sady o úroveň vyššie (pri odkazoch na podstránky to neplatí, viď pravidlá úrovní)
 
     Cieľové stránky: skript otvorí každú cieľovú URL assetov pripojených na účte a v zapnutých kampaniach
     a skupinách (všetky typy kampaní, aj PMax), každú raz. Hlási HTTP chybu, nedostupnosť, presmerovanie na
@@ -45,6 +56,7 @@ POUŽITIE
                          Účty pod iným MCC vyžadujú vlastné MCC, napr. 1000804825.
     --campaign-contains  filter na podreťazec v názve kampane (zdieľané účty)
     --no-url-check       neotvárať cieľové stránky assetov
+    --no-quality         bez časti „Kvalita assetov“ (neaktuálne, tá istá stránka, od Googlu)
     --json               ulož kompletný výstup aj ako JSON
 
 NASTAVENIE
@@ -62,7 +74,8 @@ import re
 import sys
 import time
 from collections import defaultdict
-from urllib.parse import urlparse
+from datetime import date, timedelta
+from urllib.parse import parse_qsl, urlencode, urlparse
 
 from google.ads.googleads.client import GoogleAdsClient
 
@@ -107,6 +120,285 @@ USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.3
 ERROR_TITLE = re.compile(r"\b404\b|nenájden|nenasl|neexist|nenalezen|nebyla nalezena|nem található|nem létez|"
                          r"not found|page not found", re.I)
 BOT_BLOCK = {401, 403, 429, 503}
+REDIRECT_CHAIN = 2          # od koľkých presmerovaní za sebou je to poznámka (každé pridáva čas načítania)
+
+# Kvalita assetov
+END_SOON_DAYS = 7           # koncový dátum do toľkých dní = „končí čoskoro“
+AUTO_SOURCE = "AUTOMATICALLY_CREATED"
+AUTO_EXAMPLES = 5           # koľko automatických assetov vypísať menovite
+PERF_DAYS = 30
+# Parametre sledovania, ktoré nemenia stránku (porovnanie odkazu so stránkou reklamy).
+TRACKING_PARAM = re.compile(r"^(utm_.*|gclid|gbraid|wbraid|gad_.*|gclsrc|dclid|fbclid|msclkid|srsltid|_gl|mc_cid|mc_eid)$",
+                            re.I)
+YEAR_RE = re.compile(r"(?<!\d)(20\d\d)(?![.,]?\d)")   # rok, nie cena „2025,00“ ani kód
+# Sezóna v texte: (vzor, začiatok, koniec) ako (mesiac, deň). Mimo okna je text podnetom na kontrolu.
+# Okná sú široké zámerne (pohyblivé sviatky, predpredaj), aby nález nevznikal počas akcie.
+SEASONS = [
+    (re.compile(r"black\s*friday|čierny piatok|cierny piatok|černý pátek", re.I), (10, 15), (12, 2)),
+    (re.compile(r"cyber\s*monday", re.I), (10, 15), (12, 5)),
+    (re.compile(r"mikuláš|mikulas|télapó", re.I), (11, 1), (12, 6)),
+    (re.compile(r"viano|vánoc|vanoc|karácsony|christmas|xmas", re.I), (10, 15), (12, 26)),
+    (re.compile(r"silvest|szilveszter|new year", re.I), (12, 1), (1, 2)),
+    (re.compile(r"valentín|valentin|valentýn", re.I), (1, 10), (2, 14)),
+    (re.compile(r"veľk\w* noc|velk\w* noc|velikono|húsvét|easter", re.I), (2, 15), (4, 30)),
+    (re.compile(r"deň matiek|den matek|anyák napja", re.I), (4, 10), (5, 15)),
+    (re.compile(r"späť do školy|zpět do školy|back to school", re.I), (7, 1), (9, 15)),
+    (re.compile(r"letn\w+ výpreda|letní výprod|letn\w+ zľav|nyári", re.I), (5, 15), (9, 15)),
+    (re.compile(r"zimn\w+ výpreda|zimní výprod|zimn\w+ zľav|téli", re.I), (11, 15), (3, 15)),
+]
+
+
+def normalize_url(url: str) -> str:
+    """Adresa na porovnanie stránok: bez schémy, www, koncového lomítka, kotvy a parametrov sledovania.
+    Ostatné parametre ostávajú (môžu meniť obsah stránky), zoradené."""
+    u = urlparse(url.strip())
+    host = u.netloc.lower().removeprefix("www.")
+    path = u.path.rstrip("/")
+    query = sorted((k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if not TRACKING_PARAM.match(k))
+    return host + path + ("?" + urlencode(query) if query else "")
+
+
+def end_date_state(end: str, today: date) -> str | None:
+    """Koncový dátum assetu (YYYY-MM-DD): „skončil“, „končí čoskoro“ alebo None."""
+    if not end:
+        return None
+    try:
+        d = date.fromisoformat(end[:10])
+    except ValueError:
+        return None
+    if d < today:
+        return f"skončil {d.day}. {d.month}. {d.year}"
+    if d <= today + timedelta(days=END_SOON_DAYS):
+        return f"končí {d.day}. {d.month}. {d.year}"
+    return None
+
+
+def stale_year(text: str, today: date) -> int | None:
+    """Najstarší minulý rok v texte („Novinky 2025“ v roku 2026). Čísla v cenách a kódoch sa neberú."""
+    years = [int(y) for y in YEAR_RE.findall(text or "") if 2015 <= int(y) < today.year]
+    return min(years) if years else None
+
+
+def stale_season(text: str, today: date) -> str | None:
+    """Sezóna v texte, ktorej okno podľa kalendára práve neplatí. Vracia nájdený výraz."""
+    md = (today.month, today.day)
+    for pattern, start, end in SEASONS:
+        m = pattern.search(text or "")
+        if not m:
+            continue
+        inside = start <= md <= end if start <= end else (md >= start or md <= end)
+        if not inside:
+            return m.group(0)
+    return None
+
+
+def stale_reasons(link: dict, today: date) -> list[str]:
+    """Prečo je pripojený asset neaktuálny (prázdny zoznam = v poriadku)."""
+    reasons = []
+    state = end_date_state(link.get("end_date", ""), today)
+    if state:
+        reasons.append(f"koncový dátum: {state}")
+    year = stale_year(link.get("text", ""), today)
+    if year:
+        reasons.append(f"v texte rok {year}")
+    season = stale_season(link.get("text", ""), today)
+    if season:
+        reasons.append(f"sezóna mimo obdobia („{season}“)")
+    return reasons
+
+
+def same_page_links(links: list[dict], ad_urls: dict) -> list[dict]:
+    """Odkazy na podstránky, ktoré vedú na tú istú stránku ako reklamy.
+
+    ad_urls: {("ad_group", id) | ("campaign", id) | "all": {normalizované URL reklám}}. Odkaz skupiny sa porovnáva
+    s reklamami skupiny, odkaz kampane s reklamami kampane, odkaz účtu s reklamami všetkých Search kampaní."""
+    out = []
+    for link in links:
+        if link["field_type"] != "SITELINK":
+            continue
+        if link["level"] == "skupina":
+            ads = ad_urls.get(("ad_group", link["ad_group_id"]), set())
+        elif link["level"] == "kampaň":
+            ads = ad_urls.get(("campaign", link["campaign_id"]), set())
+        else:
+            ads = ad_urls.get("all", set())
+        hits = sorted({u for u in link["final_urls"] if normalize_url(u) in ads})
+        if hits:
+            out.append({**link, "same_as_ad": hits})
+    return out
+
+
+def hidden_wider_set(asset_type: str, account: set, campaign: set, ad_group: set) -> dict | None:
+    """Popisky a štruktúrované úryvky: užšia sada pod cieľom skrýva väčšiu sadu vyššie.
+    Vracia {used, used_n, hidden, hidden_n} alebo None. Pri ostatných typoch None (zobrazujú sa spolu)."""
+    if asset_type not in NARROWEST_WINS:
+        return None
+    levels = [("skupina", ad_group), ("kampaň", campaign), ("účet", account)]
+    used = next(((name, ids) for name, ids in levels if ids), None)
+    if not used or len(used[1]) >= ASSET_TYPES[asset_type][1]:
+        return None
+    above = levels[[name for name, _ in levels].index(used[0]) + 1:]
+    wider = max(above, key=lambda x: len(x[1]), default=None)
+    if not wider or len(wider[1]) <= len(used[1]):
+        return None
+    return {"used": used[0], "used_n": len(used[1]), "hidden": wider[0], "hidden_n": len(wider[1])}
+
+
+def summarize_auto(links: list[dict], perf: dict) -> list[dict]:
+    """Pripojenia vytvorené Googlom po type a úrovni: počet, zobrazenia a kliky, príklady podľa zobrazení."""
+    groups: dict[tuple, dict] = {}
+    for link in links:
+        if link["source"] != AUTO_SOURCE:
+            continue
+        g = groups.setdefault((link["field_type"], link["level"]),
+                              {"field_type": link["field_type"], "level": link["level"], "count": 0,
+                               "impressions": 0, "clicks": 0, "items": []})
+        imp, clicks = perf.get(link["key"], (0, 0))
+        g["count"] += 1
+        g["impressions"] += imp
+        g["clicks"] += clicks
+        g["items"].append({"text": link.get("label") or link["text"] or f"asset {link['asset_id']}",
+                           "where": link["where"],
+                           "impressions": imp, "clicks": clicks})
+    for g in groups.values():
+        g["items"].sort(key=lambda x: -x["impressions"])
+        g["served"] = sum(1 for x in g["items"] if x["impressions"])
+    return sorted(groups.values(), key=lambda g: (-g["impressions"], g["field_type"], g["level"]))
+
+
+def fetch_asset_details(ga, customer_id: str, campaign_contains: str | None = None) -> list[dict]:
+    """Pripojenia assetov (účet, zapnuté kampane a skupiny, všetky typy kampaní) s textom, koncom platnosti,
+    zdrojom a cieľovými URL."""
+    fields = ("asset.id, asset.name, asset.final_urls, asset.sitelink_asset.link_text, "
+              "asset.sitelink_asset.description1, asset.sitelink_asset.description2, asset.sitelink_asset.end_date, "
+              "asset.callout_asset.callout_text, asset.callout_asset.end_date, "
+              "asset.promotion_asset.promotion_target, asset.promotion_asset.end_date, "
+              "asset.structured_snippet_asset.header, asset.structured_snippet_asset.values, "
+              "asset.image_asset.full_size.url")
+    sources = [
+        ("účet", "customer_asset", "", "customer_asset.status = 'ENABLED'"),
+        ("kampaň", "campaign_asset", ", campaign.id, campaign.name, campaign.status, campaign.experiment_type",
+         "campaign_asset.status = 'ENABLED' AND campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE'"),
+        ("skupina", "ad_group_asset",
+         ", campaign.id, campaign.name, campaign.status, campaign.experiment_type, ad_group.id, ad_group.name, "
+         "ad_group.status",
+         "ad_group_asset.status = 'ENABLED' AND campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE' "
+         "AND ad_group.status = 'ENABLED'"),
+    ]
+    out = []
+    for level, res, extra, where in sources:
+        query = f"SELECT {fields}, {res}.field_type, {res}.source{extra} FROM {res} WHERE {where}"
+        for row in ga.search(customer_id=customer_id, query=query):
+            if level != "účet" and campaign_contains and campaign_contains.lower() not in row.campaign.name.lower():
+                continue
+            a, link = row.asset, getattr(row, res)
+            text = " ".join(t for t in (
+                a.sitelink_asset.link_text, a.sitelink_asset.description1, a.sitelink_asset.description2,
+                a.callout_asset.callout_text, a.promotion_asset.promotion_target,
+                a.structured_snippet_asset.header, " ".join(a.structured_snippet_asset.values)) if t)
+            campaign_id = row.campaign.id if level != "účet" else 0
+            ad_group_id = row.ad_group.id if level == "skupina" else 0
+            out.append({
+                "level": level, "campaign_id": campaign_id, "ad_group_id": ad_group_id,
+                "where": ("účet" if level == "účet" else f"kampaň {row.campaign.name}" if level == "kampaň"
+                          else f"skupina {row.ad_group.name} ({row.campaign.name})"),
+                "field_type": link.field_type.name, "source": link.source.name, "asset_id": a.id,
+                "key": (level, campaign_id, ad_group_id, a.id, link.field_type.name),
+                # text = čo vidí používateľ (kontrola roka a sezóny); label = krátke označenie do výpisu.
+                # Názov assetu do kontroly nejde: obrázky ho majú s dátumom nahratia.
+                "text": text,
+                "label": (a.sitelink_asset.link_text or a.callout_asset.callout_text
+                          or a.promotion_asset.promotion_target or a.structured_snippet_asset.header
+                          or a.name or a.image_asset.full_size.url or f"asset {a.id}"),
+                "end_date": (a.sitelink_asset.end_date or a.callout_asset.end_date or a.promotion_asset.end_date),
+                "final_urls": list(a.final_urls),
+            })
+    return out
+
+
+def fetch_asset_perf(ga, customer_id: str) -> dict:
+    """Zobrazenia a kliky pripojení za posledných 30 dní: {kľúč pripojenia: (zobrazenia, kliky)}."""
+    end = date.today() - timedelta(days=1)
+    start = end - timedelta(days=PERF_DAYS - 1)
+    dates = f"segments.date BETWEEN '{start.isoformat()}' AND '{end.isoformat()}'"
+    sources = [("účet", "customer_asset", ""), ("kampaň", "campaign_asset", ", campaign.id"),
+               ("skupina", "ad_group_asset", ", campaign.id, ad_group.id")]
+    out: dict[tuple, tuple] = {}
+    for level, res, extra in sources:
+        query = (f"SELECT asset.id, {res}.field_type{extra}, metrics.impressions, metrics.clicks FROM {res} "
+                 f"WHERE {dates}")
+        for row in ga.search(customer_id=customer_id, query=query):
+            key = (level, row.campaign.id if level != "účet" else 0, row.ad_group.id if level == "skupina" else 0,
+                   row.asset.id, getattr(row, res).field_type.name)
+            imp, clicks = out.get(key, (0, 0))
+            out[key] = (imp + row.metrics.impressions, clicks + row.metrics.clicks)
+    return out
+
+
+def fetch_ad_urls(ga, customer_id: str) -> dict:
+    """Cieľové stránky bežiacich reklám Search kampaní, normalizované: po skupine, po kampani a všetky."""
+    out: dict = defaultdict(set)
+    for row in ga.search(customer_id=customer_id, query="""
+            SELECT campaign.id, ad_group.id, ad_group_ad.ad.final_urls
+            FROM ad_group_ad
+            WHERE ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED'
+              AND campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE'
+              AND campaign.advertising_channel_type = 'SEARCH'"""):
+        for url in row.ad_group_ad.ad.final_urls:
+            norm = normalize_url(url)
+            out[("ad_group", row.ad_group.id)].add(norm)
+            out[("campaign", row.campaign.id)].add(norm)
+            out["all"].add(norm)
+    return dict(out)
+
+
+def type_label(field_type: str) -> str:
+    return ASSET_TYPES.get(field_type, (field_type.lower().replace("_", " "),))[0]
+
+
+def asset_quality(ga, args, today: date | None = None) -> dict:
+    """Časť „Kvalita assetov“: neaktuálne, tá istá stránka ako reklama, vytvorené Googlom. Vypíše a vráti nálezy."""
+    today = today or date.today()
+    links = fetch_asset_details(ga, args.customer_id, args.campaign_contains)
+    stale = [{**link, "reasons": reasons} for link in links if (reasons := stale_reasons(link, today))]
+    same = same_page_links(links, fetch_ad_urls(ga, args.customer_id))
+    has_auto = any(link["source"] == AUTO_SOURCE for link in links)
+    auto = summarize_auto(links, fetch_asset_perf(ga, args.customer_id) if has_auto else {})
+
+    print(f"\nKvalita assetov ({len(links)} pripojení na účte a v zapnutých kampaniach a skupinách):")
+    if stale:
+        print(f"  Neaktuálne ({len(stale)}): uprav alebo odpoj; sezóna a rok sú podnet, over text.")
+        for s in stale[:20]:
+            print(f"    ⚠️ {type_label(s['field_type'])} „{s['label'][:70]}“ · {s['where']} · {'; '.join(s['reasons'])}")
+        if len(stale) > 20:
+            print(f"    … a ďalších {len(stale) - 20} (všetky sú v --json)")
+    else:
+        print("  Neaktuálne: žiadne (koncový dátum, minulý rok ani sezóna mimo obdobia).")
+    if same:
+        print(f"  Odkaz na tú istú stránku ako reklama ({len(same)}): nahraď inou podstránkou, používateľ na "
+              "tejto stránke po kliknutí na reklamu už je.")
+        for s in same[:20]:
+            print(f"    ⚠️ „{s['label'][:60]}“ · {s['where']} → {s['same_as_ad'][0]}")
+        if len(same) > 20:
+            print(f"    … a ďalších {len(same) - 20} (všetky sú v --json)")
+    else:
+        print("  Odkaz na tú istú stránku ako reklama: žiadny.")
+    if auto:
+        print(f"  Vytvorené Googlom (zdroj „automaticky vytvorené“, výkon za {PERF_DAYS} dní):")
+        for g in auto:
+            ctr = f", CTR {g['clicks'] / g['impressions'] * 100:.1f} %".replace(".", ",") if g["impressions"] else ""
+            print(f"    {type_label(g['field_type'])} · {g['level']}: pripojení {g['count']}, so zobrazeniami "
+                  f"{g['served']}, zobrazenia {g['impressions']}, kliky {g['clicks']}{ctr}")
+            for item in g["items"][:AUTO_EXAMPLES]:
+                if item["impressions"]:
+                    print(f"        „{item['text'][:90]}“ · {item['where']}: {item['impressions']} zobr., "
+                          f"{item['clicks']} klikov")
+        print("    Podnet: čo sa zobrazuje a sedí s ponukou, ponechaj; čo je mimo ponuky alebo značky, odstráň "
+              "a typ doplň vlastným. Rozhoduje človek po pohľade na asset, výkon tu je len vodidlo.")
+    else:
+        print("  Vytvorené Googlom: žiadne pripojenie so zdrojom „automaticky vytvorené“.")
+    strip = lambda rows: [{k: v for k, v in r.items() if k != "key"} for r in rows]   # noqa: E731
+    return {"links": len(links), "stale": strip(stale), "same_page": strip(same), "auto_created": auto}
 
 
 def fetch_link_urls(ga, customer_id: str, campaign_contains: str | None = None) -> dict[str, list[dict]]:
@@ -155,9 +447,16 @@ def check_url(session, url: str) -> dict:
         text = head.decode(r.encoding or "utf-8", errors="replace")
         m = re.search(r"<title[^>]*>(.*?)</title>", text, re.I | re.S)
         title = " ".join(html.unescape(m.group(1)).split()) if m else ""
-        return {"status": r.status_code, "final": r.url, "title": title, "error": None}
+        return {"status": r.status_code, "final": r.url, "title": title, "error": None,
+                "hops": len(getattr(r, "history", None) or [])}
     except Exception as exc:  # timeout, DNS, SSL…
-        return {"status": None, "final": url, "title": "", "error": type(exc).__name__}
+        return {"status": None, "final": url, "title": "", "error": type(exc).__name__, "hops": 0}
+
+
+def redirect_note(result: dict) -> str | None:
+    """Reťaz presmerovaní: stránka funguje, ale každý skok pridáva čas načítania."""
+    hops = result.get("hops") or 0
+    return f"reťaz {hops} presmerovaní, do assetu daj konečnú adresu" if hops >= REDIRECT_CHAIN else None
 
 
 def url_problem(url: str, result: dict) -> str | None:
@@ -188,7 +487,8 @@ def check_link_urls(urls: dict[str, list[dict]]) -> list[dict]:
         if i:
             time.sleep(URL_PAUSE)
         res = check_url(session, url)
-        results.append({"url": url, "uses": uses, **res, "problem": url_problem(url, res)})
+        results.append({"url": url, "uses": uses, **res, "problem": url_problem(url, res),
+                        "note": redirect_note(res)})
     return sorted(results, key=lambda r: (r["problem"] is None, r["url"]))
 
 
@@ -211,6 +511,9 @@ def print_url_results(results: list[dict]) -> None:
         print(f"  ❌ {r['problem']}: {r['url']}\n       ← {uses}")
     if len(results) > len(bad):
         print(f"  ✅ v poriadku: {len(results) - len(bad)}")
+    for r in results:
+        if not r["problem"] and r.get("note"):
+            print(f"  ⚠️ {r['note']}: {r['url']} → {r['final']}")
     sitelinks = [(u["text"], r) for r in results for u in r["uses"] if u["type"] == "SITELINK"]
     if sitelinks:
         print("\nOdkazy na podstránky: text → titulok cieľovej stránky (sedí sľub so stránkou?):")
@@ -359,6 +662,7 @@ def main() -> int:
     parser.add_argument("--login-customer-id", default=os.environ.get("GOOGLE_ADS_CUSTOMER_ID"))
     parser.add_argument("--campaign-contains")
     parser.add_argument("--no-url-check", action="store_true", help="neotvárať cieľové stránky assetov")
+    parser.add_argument("--no-quality", action="store_true", help="bez časti Kvalita assetov")
     parser.add_argument("--json")
     args = parser.parse_args()
 
@@ -367,6 +671,8 @@ def main() -> int:
     campaigns = fetch_campaigns(ga, args.customer_id, args.campaign_contains)
     if not campaigns:
         print(f"Účet {args.customer_id}: žiadna aktívna Search kampaň, pokrytie assetov sa nehodnotí.")
+        if not args.no_quality:     # assety účtu a PMax starnú aj bez Searchu
+            asset_quality(ga, args)
         if not args.no_url_check:   # odkazy na účte a v PMax sa zobrazujú aj bez Searchu
             url_check(ga, args)
         return 0
@@ -385,6 +691,7 @@ def main() -> int:
               "account_level": {t: len(ids) for t, ids in confirmed[ACCOUNT].items()},
               "campaigns": [], "rejected": rejected}
     worst = {}   # typ -> najnižší počet naprieč kampaňami
+    hidden_sets = []   # popisky a úryvky: užšia sada pod cieľom skrýva väčšiu vyššie
     for campaign_id, name in sorted(campaigns.items(), key=lambda kv: kv[1]):
         # Kampaň bez aktívnej skupiny sa posúdi podľa účtu a kampane.
         groups = ad_groups.get(campaign_id) or {None: "(bez aktívnej skupiny)"}
@@ -420,6 +727,19 @@ def main() -> int:
                 more = f" a {len(weakest) - 3} ďalších" if len(weakest) > 3 else ""
                 print(f"       najslabšie skupiny ({len(weakest)} z {len(groups)}, najlepšia má "
                       f"{max(counts.values())}): {', '.join(weakest[:3])}{more}")
+            hidden = {}
+            for gid in groups:
+                h = hidden_wider_set(asset_type, acc, camp, own[gid])
+                if h:
+                    hidden.setdefault((h["used"], h["used_n"], h["hidden"], h["hidden_n"]), []).append(groups[gid])
+            for (used, used_n, above, above_n), names in hidden.items():
+                where = "" if used != "skupina" else f" v {len(names)} skupinách ({', '.join(sorted(names)[:3])})"
+                print(f"       ⚠️ užšia sada ({used} {used_n}){where} skrýva väčšiu vyššie ({above} {above_n}): "
+                      f"doplň ju na {ok}+, alebo ju odpoj")
+                hidden_sets.append({"campaign": name, "type": asset_type, "used": used, "used_n": used_n,
+                                    "hidden": above, "hidden_n": above_n,
+                                    "ad_groups": sorted(names) if used == "skupina" else []})
+            row["assets"][asset_type]["hidden_wider_set"] = bool(hidden)
         result["campaigns"].append(row)
         print()
 
@@ -443,11 +763,15 @@ def main() -> int:
         if len(rejected) > 20:
             print(f"  … a ďalších {len(rejected) - 20} (všetky sú v --json)")
 
+    result["hidden_sets"] = hidden_sets
+    if not args.no_quality:
+        result["quality"] = asset_quality(ga, args)
+
     if not args.no_url_check:
         result["urls"] = url_check(ga, args)
 
-    print("\nLIMIT: počet je za najslabšiu skupinu kampane a ráta len schválené pripojenia. Rozvrhy, "
-          "automaticky vytvárané assety a výber lokalít over v rozhraní.")
+    print("\nLIMIT: počet je za najslabšiu skupinu kampane a ráta len schválené pripojenia. Rozvrhy "
+          "a výber lokalít over v rozhraní.")
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:

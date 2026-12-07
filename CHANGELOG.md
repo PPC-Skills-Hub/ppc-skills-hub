@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.0.5 (7. 12. 2026)
+
+- **Denná kontrola: zásady, prístupy a stav účtu** (`scripts/daily_check_guard.py`). Nové nálezy:
+  `ASSET_DISAPPROVED` a `ASSET_LIMITED` (zamietnutý alebo obmedzený asset na účte, kampani, skupine aj v PMax),
+  `ACCESS_CHANGE` (nový používateľ, pozvánka, manažérske prepojenie alebo fakturácia oproti poslednej snímke),
+  `URL_DOMAIN` (cieľová URL alebo šablóna sledovania mimo domén klienta), `ACCOUNT_STATUS` a `BILLING_SETUP`
+  (kritické), `CAMPAIGN_BLOCKED` a `AD_GROUP_BLOCKED` (zapnutá kampaň alebo skupina podľa Googlu nemôže
+  zobrazovať). Nálezy zásad uvádzajú príčinu so stránkou a položky s tou istou príčinou spájajú do jedného
+  riadku. Prvý beh snímku prístupov len založí. Voliteľné polia účtu v `daily-check-config.json`:
+  `allowed_domains`, `allowed_managers`, `domains`.
+- **Neplatné kliky:** nový `scripts/invalid_clicks.py` (miera neplatných klikov po kampaniach oproti zvyšku účtu
+  a dni so skokom; Google ich neúčtuje) a postup „Podozrenie na podvodné kliky“ v `ppc-audit-skill.md`, 8.15.
+- **Stav slov podľa Googlu:** `scripts/quality_score.py`, časť 7 (zriedka zobrazované, nízka kvalita, pod ponukou
+  prvej stránky, blokované negatívom) s nákladmi slov.
+- **Assety (`scripts/asset_coverage.py`, časť „Kvalita assetov“):** assety po koncovom dátume alebo
+  s neaktuálnym textom, odkaz na tú istú stránku ako reklama, assety vytvorené Googlom s výkonom, užšia sada
+  popiskov či úryvkov, ktorá skrýva väčšiu, reťaz presmerovaní. Vypnutie: `--no-quality`. Skill
+  `google-ads-search-assets`: zdroj faktu pri každom navrhovanom texte, promo s koncovým dátumom.
+- **Odporúčania Googlu (`scripts/recommendations_review.py`):** zvýšenie rozpočtu len kampani, ktorá plní cieľ
+  a stráca aspoň 20 % zobrazení pre rozpočet; navrhované kľúčové slová s príznakom „už v účte“ a „koliduje
+  s negatívom“; sekcia „Čo odporúčania už zmenili“ (29 dní). Audit 8.3 číta automatiku podkladov aj v Searchi.
+- **Weekly check:** postup „Reklama sa nezobrazuje alebo kampaň nemíňa“ (nesmie do aukcie, prehráva v nej,
+  alebo je dopyt vyčerpaný).
+- **`CLAUDE.md`:** zoznam pascí GAQL overených na živom účte a pravidlá výpočtov nad riadkami API.
+- **Demand Gen a Video:** minimálna dĺžka a viditeľnosť videa v Demand Gen (aj v bráne B0), dĺžky non-skippable
+  in-stream, tabuľka „rozpočet oproti odporúčaniu Googlu“ s dňami do prahu, počet skupín podľa očakávaných
+  konverzií, postup vlastného segmentu z konvertujúcich dopytov.
+- **Google Ads skripty (`google-ads-scripts/README.md`):** náhľad chráni len zmeny v účte (e-mail a Sheet sa
+  zapíšu aj v náhľade, použi `isPreview()`), strop počtu zmien za beh, label skriptu na zmenenej položke, rozsah
+  cez ID alebo label.
+
 ## 1.0.4 (7. 12. 2026)
 
 - **Skripty a testy:** komentáre, docstringy a texty výpisov sú prepísané všeobecne, bez príkladov z konkrétnych

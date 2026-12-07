@@ -102,14 +102,21 @@ v logu; na inom počítači podľa používateľa), spusti pre každý vynechan�
    kontrola účtov“, a v hlavičke `scripts/daily_check.py`), či trvá z predchádzajúcich dní (`clients/<klient>/reports/dailycheck/`)
    a čo overiť ďalej (napr. `CONV_DROP` → GA4 riadok v náleze a `scripts/shift_suspects.py --client <klient>`;
    `EXTERNAL` → kto a čo v `change_event`; `OFFLINE_UPLOAD` → kód chyby v náleze, diagnostika akcie v Ads a oprava
-   v nástroji, ktorý upload posiela, napr. serverové meranie, CRM; v Ads sa nič nemení). Pred výkladom nálezu klienta prečítaj jeho `brief.md` (trvalé výnimky)
+   v nástroji, ktorý upload posiela, napr. serverové meranie, CRM; v Ads sa nič nemení; `ACCESS_CHANGE` → over u klienta,
+   či o novom používateľovi, pozvánke alebo manažérskom účte vie; neznámy prístup ber ako možné prevzatie účtu
+   (história zmien, cieľové URL, fakturácia) a odobratie navrhni, známe domény a manažérov zapíš do
+   `allowed_domains` / `allowed_managers` účtu; `URL_DOMAIN` → kto a kedy URL alebo šablónu zmenil, legitímnu doménu
+   do `domains` účtu; `AD_DISAPPROVED` / `ASSET_DISAPPROVED` → nález uvádza príčinu a stránku, položky s tou istou
+   príčinou sú jeden riadok a jedna oprava; obchádzku zásady nenavrhuj; `CAMPAIGN_BLOCKED` / `AD_GROUP_BLOCKED` →
+   čo kampani alebo skupine chýba, pri novej kampani `scripts/build_verify.py`). Pred výkladom nálezu klienta prečítaj jeho `brief.md` (trvalé výnimky)
    a navrch `log.md` (nález môže byť známy a vysvetlený). Zameškané dni spoj: nález, ktorý trvá viac dní, je jeden.
 3. **Termíny** zo sekcie reportu: po termíne a dnes; ponúkni, ktorý vybaviť.
 4. **Monitor slov:** prehľad `operations/keyword-monitor/latest.md` z tohto mesiaca prečítaj tiež a povedz, kde sa
    trh hýbe (`CLAUDE.md`, „Mesačný monitor kľúčových slov“).
-5. **Iný počítač, snímky stavu:** `feed-stav.json` a `konverzie-stav.json` sú na každom počítači vlastné. Kde kontrola
-   beží zriedka, `FEED_DROP` nemá 7 dní na medián a `CONV_SETTINGS` porovnáva s dávnou snímkou (ukáže zmeny za celý
-   čas od nej). Povedz to pri prvom behu na novom počítači.
+5. **Iný počítač, snímky stavu:** `feed-stav.json`, `konverzie-stav.json` a `pristupy-stav.json` sú na každom
+   počítači vlastné. Kde kontrola beží zriedka, `FEED_DROP` nemá 7 dní na medián a `CONV_SETTINGS` aj `ACCESS_CHANGE`
+   porovnávajú s dávnou snímkou (ukážu zmeny za celý čas od nej); prvý beh snímku prístupov len založí. Povedz to
+   pri prvom behu na novom počítači.
 
 Report pre klienta z toho nerob. Zmeny v účtoch len navrhni a počkaj na schválenie (pravidlá `CLAUDE.md`).
 

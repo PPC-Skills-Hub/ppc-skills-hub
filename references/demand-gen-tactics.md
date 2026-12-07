@@ -30,6 +30,13 @@ pre nahrané obsahové reklamy (HTML5/bannery), nie pre obrázkové assety Deman
 4:5; 9:16 nie). Nadpis karty max. 40 znakov (na Discover sa nezobrazí). S produktovým feedom z Merchant Center
 karusel nejde.
 
+**Video:** 1–5 videí na reklamu, najmenej **5 sekúnd**; video pod 10 sekúnd nebeží v in-streame na YouTube a Google
+odporúča dĺžku nad 15 sekúnd. Orientácie 16:9, 1:1, 4:5 a voliteľne 9:16. Video musí byť na YouTube verejné alebo
+neuvedené. Nadpis video reklamy do 40 znakov, dlhý nadpis do 90
+([Google Ads Help — video assets](https://support.google.com/google-ads/answer/17141078?hl=en), overené 7. 12. 2026).
+Referencia API v26 uvádza pri obrázkovej reklame (`DemandGenMultiAssetAdInfo`) šírku nadpisu 30, popisu 90 a názvu
+firmy 25; nápoveda pri tej istej reklame nadpis 40. Zápis nadpisu s 31–40 znakmi cez API sme neskúšali.
+
 **Pozor — 9:16 je aj obrázkový asset, nielen video.** Google ho pridal pre YouTube Shorts (full-screen).
 Safe zones pre 9:16 obrázok sú podobné ako pri 9:16 videu.
 

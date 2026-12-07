@@ -166,6 +166,12 @@ Pre každú kampaň:
   tovare je mobil prirodzene slabší, preto porovnávaj kampane účtu medzi sebou (napr. účet 70 %, Search kampaň
   na drahý tovar 25 %). Keď účet nemeria telefonáty, výstup upozorní, že časť rozdielu môže byť meranie.
   Účet bez vyhľadávacích kľúčových slov skript ukončí skôr a časť 5b nevypíše.
+- **Stav slov podľa Googlu (časť 7 toho istého výstupu):** dôvody, pre ktoré Google slovo nezobrazuje naplno
+  (zriedka zobrazované, nízka kvalita, ponuka pod prvou stránkou, blokované negatívom, zamietnuté), s počtom slov
+  a ich nákladmi; číta aj zapnuté slová bez zobrazení. Rozhodujú náklady: „nízka kvalita“ na slove, ktoré účet živí,
+  je oprava reklamy alebo stránky podľa zložiek vyššie; „zriedka zobrazované“ s nulou nákladov je hygiena (málo
+  hľadané alebo prekryté iným slovom), nie nález. Blokujúce negatívum over v 8.11. Stav `UNKNOWN` znamená hodnotu
+  novšiu než verzia API v knižnici; over ju v rozhraní.
 - **Čo QS nezmení:** typ zhody (QS sa počíta na dopytoch v presnej zhode s textom slova), vylučujúce slová, rozpočet.
   Sila reklamy je od QS oddelená. AI Max môže prepísať text a URL, pri meraní s tým rátaj.
 - Stavový kód 403 alebo 429 nie je nefunkčná stránka (ochrana proti robotom); rozhoduje zamietnutie od Googlu.
@@ -359,13 +365,14 @@ kritické nálezy, **posúdiť** vyhodnoť v príslušnom kroku auditu a **odmie
 proti briefu a logu. Skóre nezaraďuj do skórekarty ani ho nedávaj za cieľ: hodnotí súlad s návrhmi Googlu, nie výsledky.
 Výklad skupín a text pre klienta: `weekly-check-skill.md`, krok 4a.
 
-**8.3 Automatická tvorba assetov (PMax, Demand Gen)**
+**8.3 Automatická tvorba assetov (Search, PMax, Demand Gen)**
 
 ```sql
-SELECT campaign.name, campaign.asset_automation_settings
+SELECT campaign.name, campaign.advertising_channel_type, campaign.asset_automation_settings
 FROM campaign
-WHERE campaign.advertising_channel_type IN ('PERFORMANCE_MAX', 'DEMAND_GEN')
+WHERE campaign.advertising_channel_type IN ('SEARCH', 'PERFORMANCE_MAX', 'DEMAND_GEN')
   AND campaign.status = 'ENABLED'
+  AND campaign.experiment_type = 'BASE'
 ```
 Sleduj `OPTED_IN` pri `TEXT_ASSET_AUTOMATION`, `FINAL_URL_EXPANSION_TEXT_ASSET_AUTOMATION`,
 `GENERATE_IMAGE_ENHANCEMENT`, `GENERATE_IMAGE_EXTRACTION`, `GENERATE_ENHANCED_YOUTUBE_VIDEOS`,
@@ -373,6 +380,25 @@ Sleduj `OPTED_IN` pri `TEXT_ASSET_AUTOMATION`, `FINAL_URL_EXPANSION_TEXT_ASSET_A
 a v Demand Gene aj `GENERATE_VIDEOS_FROM_OTHER_ASSETS`. API vracia len nastavené typy, chýbajúci typ neznamená
 vypnutý. Automaticky generované materiály bývajú mimo brandu a raz vytvorené sa
 v kampani „zaseknú". Pri klientoch s prísnymi brand guidelines (viď brief) je to vždy vysoká priorita.
+
+**Search kampane:** `TEXT_ASSET_AUTOMATION` (prispôsobenie textu) a `FINAL_URL_EXPANSION_TEXT_ASSET_AUTOMATION`
+(rozšírenie URL, iná cieľová stránka, než má reklama) sú funkcie AI Max: prispôsobenie textu vyžaduje zapnutý
+AI Max, rozšírenie URL zapnuté prispôsobenie textu. `OPTED_IN` pri Search kampani preto čítaj spolu s `/ai-max`
+(`ai-max-skill.md`, tabuľka funkcií). Obrázky, logo, odkazy a popisky, ktoré Google k Search reklamám vytvoril sám,
+v tomto poli nie sú; čo z nich beží, vypíše `asset_coverage.py` (krok 8.12, „Vytvorené Googlom“) a vypínajú sa
+v rozhraní na úrovni účtu.
+
+Kedy navrhnúť vypnutie (výklad, rozhoduje brief a používateľ):
+
+| Automatika | Vypnúť, keď |
+|---|---|
+| Texty (`TEXT_ASSET_AUTOMATION`) | klient má schvaľovanie textov, regulovaný segment (zdravie, financie, právo), tvrdenia o cene alebo záruke, ktoré sa menia, alebo brief zakazuje formulácie mimo schválených |
+| Rozšírenie URL (`FINAL_URL_EXPANSION…`) | web má stránky, kam platený klik nepatrí (blog, kariéra, výpredaj, staré akcie) a nie sú vylúčené; kampaň je postavená na jednej vstupnej stránke; meranie konverzie funguje len na nej |
+| Obrázky (vylepšenie, výrez z webu, verzie) | prísne brand pravidlá, produktové fotky s právami tretích strán, web s fotobankou alebo cudzími logami |
+| Videá (z podkladov, vylepšené, z webu) | klient má vlastné video a nechce automaticky zostrihané; brand pravidlá pre zvuk a logo |
+
+Zapnutú automatiku bez dôvodu na vypnutie neuvádzaj ako chybu, len ako stav. Či po zapnutí niečo zmenila, ukáže
+`change_impact.py --change`, čo vytvorila, `asset_coverage.py` a `pmax_review.py`.
 
 **8.4 Vylúčenia na úrovni účtu (appky, obsahové štítky, umiestnenia)**
 
@@ -521,6 +547,14 @@ dokončené overenie inzerenta, bez neho sa nezobrazia. Pri firme s prevádzkou 
 Skript otvorí aj cieľové stránky assetov (účet, zapnuté kampane vrátane PMax, bez ramien experimentov). Nálezom je
 HTTP chyba, presmerovanie na úvod alebo inú doménu a chybový titulok; pri HTTP 403/429 over stránku v prehliadači
 (ochrana proti robotom). Zoznam „text odkazu → titulok stránky“ prejdi očami: odkaz má viesť tam, kam sľubuje.
+Reťaz dvoch a viac presmerovaní je poznámka: do assetu patrí konečná adresa.
+Časť „Kvalita assetov“ (všetky typy kampaní) pridáva štyri nálezy: **neaktuálny asset** (koncový dátum po termíne
+alebo do 7 dní, minulý rok alebo sezóna mimo obdobia v texte; rok a sezóna sú podnet, text over), **odkaz na
+podstránku, ktorý vedie na stránku reklamy** (nahradiť inou podstránkou), **assety vytvorené Googlom** so
+zobrazeniami a klikmi za 30 dní (každý zobrazovaný si pozri; čo nesedí s ponukou alebo značkou, navrhni odstrániť
+a doplniť vlastným; výkon je vodidlo, nie verdikt) a pri popiskoch a úryvkoch **užšiu sadu pod cieľom, ktorá skrýva
+väčšiu sadu vyššie** (doplniť na cieľ, alebo odpojiť). Pri odkazoch na podstránky sa úrovne zobrazujú spolu, tam
+taký nález nevzniká.
 
 **8.13 Zariadenia, hodiny a kraje: úpravy, ktoré stratégia používa**
 
@@ -576,6 +610,41 @@ a konverzie podľa `segments.ad_network_type` za 30 dní.
   a obmedzenia: `references/pmax-tactics.md`, sekcia „Priorita kanálov“. Pri PMax a Demand Gen nízku prioritu
   nedávaj riadku „Kanály na Googli“ (všetky služby Googlu spolu). Dostupnosť v účte API neukáže, over ju
   v nastaveniach kampane; v tabuľke uveď stav „nastavené / nenastavené / kartu účet nemá / neoverené v rozhraní“.
+
+**8.15 Podozrenie na podvodné kliky (na požiadanie, nie v každom audite)**
+
+Rob, keď sa klient pýta „nekliká nám niekto na reklamy?“, alebo keď útrata stúpla bez klikov z cielenej oblasti.
+Poradie je dôležité: najprv to, čo Google odfiltroval, až potom platené kliky.
+
+- **1. Neplatné kliky:** `python3 scripts/invalid_clicks.py --client <klient>` (účet mimo konfigurácie
+  `--customer-id <ID> --login-customer-id <MCC>`, `--all` všetky sledované). Miera neplatných klikov účtu, kampaní
+  oproti zvyšku účtu (všetky typy vrátane vyhľadávania) a dni so skokom (aspoň 10 neplatných a miera dňa aspoň
+  2× nad mierou kampane). **Neplatné kliky Google neúčtuje: nie je to strata** a vysoká miera znamená, že filter
+  pracuje. Klientovi to povedz ako prvé. Kampaň ⚠️ (aspoň 30 neplatných a miera aspoň 2× nad zvyškom účtu) je
+  podnet na krok 2, nie dôkaz. Obsahová sieť, Demand Gen a video mávajú mieru vyššiu, porovnávaj kampane toho istého typu.
+- **2. Platené kliky po rezoch**, len pri kampani ⚠️ alebo pri konkrétnom podozrení klienta. Rezy: partneri
+  vyhľadávania (`segments.ad_network_type`), umiestnenia (`/display-video-review`, sekcia 1; PMax
+  `performance_max_placement_view`), mimo cielenej oblasti (`user_location_view`, 8.1), hodina a zariadenie (8.13).
+  Rez je **podozrivý, len keď platí oboje**: miera konverzie výrazne pod zvyškom kampane **a** zapojenie v GA4
+  výrazne pod základom (podiel zapojených relácií a čas rezu oproti reláciám z Google Ads mimo neho; `ga4_report`
+  z `scripts/landing_page_priority.py`, `ga4_property` účtu). Najmenej 30 klikov v reze. „Výrazne“ pri našich
+  objemoch znamená mimo náhody, nie pevný násobok: mieru konverzie over testom ako v `performance_drivers.py`
+  (`cr_z`, hranica `Z_LIMIT`) a uveď počty, z ktorých je. Keď je slabá len miera konverzie a zapojenie je bežné,
+  nie je to podvod, ale **nízka hodnota**: rieši sa cielením (vylúčenie umiestnenia, partnerov, oblasti), nie
+  sťažnosťou. Verdikt „deň s dvojnásobkom klikov a nulou konverzií“ nepoužívaj, pri malých objemoch je deň bez
+  konverzie bežný.
+- **3. Čo nemáme:** IP adresy klikov Google Ads neposkytuje, sú len v logoch servera klienta. Bez nich sa nedá
+  povedať, kto klikal, ani vylúčiť IP adresu; ak ich klient dodá, vylúčenie IP je zmena v účte na schválenie.
+- **4. Žiadosť Googlu o prešetrenie:** keď krok 2 podozrenie potvrdí, klient alebo my podáme žiadosť cez Click
+  Quality formulár: ID účtu, presné dátumy, kampane a zoznam klikov s `gclid` z `click_view` (jeden deň na dotaz).
+  Google prešetruje len **posledných 60 dní** (nápoveda Googlu „About invalid traffic“, overené 7. 12. 2026), preto
+  nečakaj. Výsledkom môže byť dobropis; sľubovať ho klientovi nemožno.
+- **5. „Treba nástroj proti podvodným klikom?“** Naše postupy odpoveď nemajú; toto je odporúčanie mimo nich:
+  kým krok 1 ukazuje bežnú mieru a krok 2 nenájde podozrivý rez, platený nástroj nemá čo riešiť. Zvážiť ho má
+  zmysel až pri potvrdenom opakovanom podozrení v kampani s veľkou útratou, a aj vtedy porovnať jeho cenu so sumou,
+  o ktorú ide.
+
+Do tabuľky sekcie 8 tento bod nepatrí, kým ho audit nerobil; ak áno, stav ⚠️ len pri potvrdenom reze z kroku 2.
 
 **Formát výstupu sekcie:** tabuľka `Kontrola | Stav (✅ / ⚠️ / ❌ / — nevzťahuje sa) | Nález | Odporúčaná akcia`.
 Každý bod musí skončiť stavom; „nevzťahuje sa“ vždy s dôvodom (napr. „účet nemá Display ani Demand Gen“), nikdy

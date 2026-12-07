@@ -119,6 +119,25 @@ FROM keyword_view
 WHERE ad_group_criterion.quality_info.quality_score IS NOT NULL
 ```
 
+### Pasce GAQL (overené na živom účte 7. 12. 2026, API v26)
+
+Dotaz, ktorý API odmietne alebo ticho vráti niečo iné. Prejdi pred prvým behom nového dotazu:
+
+- `DURING` pozná len `LAST_7_DAYS`, `LAST_14_DAYS`, `LAST_30_DAYS` a pomenované obdobia (`YESTERDAY`, `LAST_MONTH`,
+  `THIS_MONTH`, `LAST_BUSINESS_WEEK`); `LAST_90_DAYS` neexistuje → `BETWEEN 'YYYY-MM-DD' AND 'YYYY-MM-DD'`.
+- `WHERE` spája len `AND`, bez `OR` a zátvoriek → `IN (...)` alebo dva dotazy.
+- `ORDER BY` len pole, ktoré je v `SELECT`.
+- Segment vo `WHERE` musí byť aj v `SELECT` (výnimka: dátumové `segments.date`, `week`, `month`, `quarter`, `year`).
+  `segments.week` a spol. v `SELECT` vyžadujú dátumový filter.
+- Pole nadradeného zdroja vo `WHERE` niektoré zdroje vyžadujú aj v `SELECT` (`campaign.status` pri `campaign_asset`;
+  pri `ad_group` prejde bez neho). Pri chybe ho pridaj do `SELECT`.
+- Video metriky: `metrics.video_views` už neexistuje → `metrics.video_trueview_views` (rovnako miera a cena zhliadnutia).
+- `segments.conversion_action_name` nejde s `metrics.cost_micros` → dva dotazy (náklady bez segmentu, konverzie s ním).
+- Metriky nie sú na `ad_group_criterion` → `keyword_view`.
+- `click_view` len jeden deň na dotaz; `change_event` vyžaduje `LIMIT` (najviac 10 000) a okno v posledných 30 dňoch.
+- `LIKE` nerozlišuje veľkosť písmen, `=`, `IN` a `REGEXP_MATCH` áno (v regulárnom výraze `(?i)` na začiatku).
+  Pozor pri filtroch brandu podľa názvu kampane.
+
 ### Pozor: `campaign.status = 'ENABLED'` nestačí
 
 Filter `campaign.status = 'ENABLED'` prepúšťa aj **arm-kampane ukončených experimentov** — tie majú
@@ -327,7 +346,7 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
    - `google-ads-keyword-research` — KW research: Keyword Planner cez API (`scripts/keyword_planner.py`, zadarmo — objemy, CPC, sezónnosť) + DataForSEO MCP (kredity — intent, konkurenti, long-tail); volá sa pred Search skillom alebo samostatne. Na e-shope s mnohými kategóriami Krok 0 povie, ktoré vstupné stránky unesú platený klik (`scripts/landing_page_priority.py`: GA4 × CPC × cieľ ROAS; volá ho aj Search skill; nový e-shop bez nákupov v GA4 režimom `--new-shop`, potrebná miera konverzie po kategóriách z feedu a Keyword Plannera)
    - `google-ads-rsa-copywriting` — RSA reklamné texty (volá sa zo Search skillu alebo priamo); pred odovzdaním
      ich skontroluje `scripts/rsa_lint.py` (znaky, čísla a tvrdenia oproti briefu a landing page, piny, zásady Googlu)
-   - `google-ads-search-assets` — assety k Search reklamám: odkazy na podstránky, popisky, štruktúrované úryvky, názov a logo firmy, obrázky, telefonát; stav v účte aj nefunkčné cieľové stránky ukáže `scripts/asset_coverage.py` (volá sa zo Search a RSA skillu alebo priamo)
+   - `google-ads-search-assets` — assety k Search reklamám: odkazy na podstránky, popisky, štruktúrované úryvky, názov a logo firmy, obrázky, telefonát; stav v účte aj nefunkčné cieľové stránky ukáže `scripts/asset_coverage.py`, v časti Kvalita assetov aj assety po koncovom dátume alebo s neaktuálnym textom, odkaz na tú istú stránku ako reklama, assety vytvorené Googlom s výkonom a užšiu sadu popiskov či úryvkov, ktorá skrýva väčšiu (volá sa zo Search a RSA skillu alebo priamo)
    - `google-ads-targeting-library` — taxonómia cielenia s Category ID (volá sa z GDN, Video, Demand Gen, PMax)
    - `zadanie` — spresnenie nejasnej požiadavky na audit, analýzu alebo kontrolu a široká otázka bez smeru (viď „Preferencie“)
 4. **Naming konvenciu** (`google-ads-naming-conventions`) generuj **ako posledný krok** — až keď je štruktúra kampaní hotová.
@@ -386,6 +405,9 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
   `.venv/bin/pip install -r requirements.txt`, testy, `.venv/bin/python scripts/lock_requirements.py`, commitni oba
   (pre-commit hook pri ich zmene spustí `--check`).
 - Píš prehľadný, komentovaný, produkčne pripravený kód.
+- **Výpočty nad riadkami API** (7. 12. 2026): pomery (CPA, ROAS, CTR, miera konverzie) rátaj zo súčtov, nie priemerom
+  pomerov z riadkov; útrata s 0 konverziami je „bez konverzie“, nie cena 0. Nový skript, ktorý delí dáta segmentom
+  (zariadenie, hodina, sieť, konverzná akcia), overí súčet delených riadkov oproti nedelenému dotazu a rozdiel vypíše.
 - Po úprave výpočtu alebo pravidla v skripte spusti testy (`.venv/bin/python -m unittest discover -s tests`). Pri oprave
   chyby pridaj do `tests/` modelový prípad, ktorý ju zachytí; testy bežia bez API a bez zápisov.
 - Pri auditovaní vždy poskytuj konkrétne akčné odporúčania, nie generické rady.
@@ -404,7 +426,7 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
   `scripts/shift_suspects.py` (deň zlomu po kampaniach a podozrivé zmeny zo všetkých zdrojov, s `--gtm` aj verzie GTM;
   výklad `weekly-check-skill.md`, krok 1); sme drahší než konkrétny
   konkurent → `scripts/page_prices.py compare`; strop CPC →
-  `budget_advisor.py`, časť 1c; zdražel brand alebo klesol z vrchu stránky → `weekly-check-skill.md`, krok 1, a `scripts/brand_watch.py`; odporúčania Googlu a skóre optimalizácie → `weekly-check-skill.md`, krok 4a, a `scripts/recommendations_review.py`; kto je s nami v aukcii, kto pribudol alebo zosilnel → `auction-insights-skill.md` a `scripts/auction_insights.py` (z exportov Štatistík aukcií v `inputs/`, API ich nemá; bez exportu si ho vypýtaj); výpadok merania, vylúčenie dát alebo sezónna úprava pred akciou →
+  `budget_advisor.py`, časť 1c; zdražel brand alebo klesol z vrchu stránky → `weekly-check-skill.md`, krok 1, a `scripts/brand_watch.py`; odporúčania Googlu a skóre optimalizácie → `weekly-check-skill.md`, krok 4a, a `scripts/recommendations_review.py` (rozpočet len kampani, ktorá plní cieľ a stráca aspoň 20 % pre rozpočet; navrhované slová s príznakom duplicity a konfliktu s negatívom; čo odporúčania a automatické používanie už zmenili); reklama sa nezobrazuje alebo kampaň nemíňa (nesmie do aukcie, prehráva v nej, alebo je dopyt vyčerpaný?) → `weekly-check-skill.md`, krok 1, sekcia „Reklama sa nezobrazuje alebo kampaň nemíňa“; podozrenie na podvodné alebo neplatné kliky → `ppc-audit-skill.md`, 8.15, a `scripts/invalid_clicks.py` (neplatné kliky po kampaniach a dni so skokom; Google ich neúčtuje); kto je s nami v aukcii, kto pribudol alebo zosilnel → `auction-insights-skill.md` a `scripts/auction_insights.py` (z exportov Štatistík aukcií v `inputs/`, API ich nemá; bez exportu si ho vypýtaj); výpadok merania, vylúčenie dát alebo sezónna úprava pred akciou →
   `bidding-strategy-selector-skill.md`, sekcia „Vylúčenia dát a sezónne úpravy“, a `scripts/bidding_events.py`; príprava na Black Friday alebo výpredaj, čo sa stalo na minulej akcii a návrat po nej → `operations/playbooks/akcia-skill.md`, `bidding_events.py retro` a `scripts/promo_readiness.py`; ťahá akcia dnes, ako ide predaj dnes oproti bežnému dňu → `promo_readiness.py --phase den` (časť 2, GA4 s oneskorením 3–4 h); kampaň prečerpáva (útrata nad plán, ROAS nad cieľom) alebo prečo zvýšenie cieľa nezaberá → `bidding-strategy-selector-skill.md`, sekcia „Kampaň prečerpáva mimo akcie“; trh a čo účtu chýba → `keyword-monitor-skill.md`; čo nám chýba oproti konkurencii
   (stránky, sortiment, synonymá kategórií) → `competitor-gap-skill.md` (platené, len po potvrdení); do ktorej
   krajiny expandovať → `market-expansion-skill.md` (SERP platený, len po potvrdení);
@@ -415,7 +437,7 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
   `scripts/shopping_query_product.py`; dopyty a vylučujúce slová → `negative-keyword-skill.md`; umiestnenia, video, kanály a únava kreatívy
   Display, YouTube a Demand Gen → `display-video-review-skill.md` a `scripts/display_video_review.py`; publiká,
   remarketingové zoznamy, Customer Match a vek či pohlavie → `audience-review-skill.md` a `scripts/audience_review.py`; Quality Score
-  a landing pages (aj mobil oproti počítaču) → `ppc-audit-skill.md` krok 6 a `scripts/quality_score.py`; ktoré kategórie e-shopu dať do Searchu
+  a landing pages (aj mobil oproti počítaču) a prečo sa slovo nezobrazuje (stav slov podľa Googlu, časť 7) → `ppc-audit-skill.md` krok 6 a `scripts/quality_score.py`; ktoré kategórie e-shopu dať do Searchu
   → skill `google-ads-keyword-research` Krok 0 a `scripts/landing_page_priority.py`. Pri návrhu
   nových kampaní platia skilly v `.claude/skills/`. Vlastnú znalosť použi na výklad a tam, kde naše postupy odpoveď
   nemajú; vo výstupe vtedy jednou vetou povedz, že ide o tvoje odporúčanie mimo našich postupov. Pri rozpore
@@ -555,6 +577,21 @@ konverzných akcií oproti včerajšej snímke (`operations/daily-check/konverzi
 nevracia a autora nepozná. Typický prípad: po prepnutí akcie na sekundárnu príde niekoľko dní KRITICKÝ `CONV_DROP`.
 Upload offline konverzií (`OFFLINE_UPLOAD`): import klikov z CRM alebo serverové meranie Google hodnotí „treba riešiť“ či „žiadny nedávny upload“, alebo posledné uploady všetky zlyhali;
 pri akcii v Konverziách VYSOKÉ (samé zlyhania KRITICKÉ), sekundárnej INFO, s kódmi chýb.
+Zásady, prístupy a stav účtu (`scripts/daily_check_guard.py`): zamietnutý asset na účte, kampani,
+skupine alebo skupine podkladov PMax (`ASSET_DISAPPROVED`, STREDNÉ; obmedzený `ASSET_LIMITED`, INFO). Nálezy zásad
+uvádzajú príčinu so stránkou a položky s tou istou príčinou spájajú: asset na tej istej nefunkčnej stránke ako
+zamietnutá reklama je v riadku `AD_DISAPPROVED`, jedna oprava. Dôkaz zásady Google v API často nevracia, príčinu
+nesie stránka alebo text položky.
+Prístupy (`ACCESS_CHANGE`, VYSOKÉ): nový používateľ, čakajúca pozvánka, aktívne manažérske prepojenie, nastavenie
+fakturácie alebo zmena roly oproti poslednej snímke (`operations/daily-check/pristupy-stav.json`, e-maily skrátené;
+prvý beh snímku len založí). Polia účtu `allowed_domains` a `allowed_managers` nález znížia na INFO, samo odobratie
+je STREDNÉ. `URL_DOMAIN`: cieľová URL bežiacej reklamy alebo šablóna sledovania mimo domén klienta (pole `domains`
+účtu, web z monitora slov, inak prevládajúca doména reklám); nová doména VYSOKÉ, trvajúca STREDNÉ.
+Stav účtu: `ACCOUNT_STATUS` (účet nie je ENABLED) a `BILLING_SETUP` (žiadna schválená fakturácia pri zapnutej
+kampani a nulovej útrate) sú KRITICKÉ. `CAMPAIGN_BLOCKED` (VYSOKÉ) a `AD_GROUP_BLOCKED` (STREDNÉ): zapnutá kampaň
+alebo skupina podľa Googlu nemôže zobrazovať (bez reklám, pozastavené slová, chýba cielenie polohy, chybný rozpočet
+či stratégia, chýba asset hovoru alebo formulára); rozpočet, učenie a nízku hľadanosť nehlási, tie rieši
+`budget_advisor.py` a `search_structure.py`. Prístupy, domény a stav účtu len pri behu za včerajšok.
 
 - **Sledované účty a prahy:** `operations/daily-check-config.json` (účet sa pridáva a odoberá tu, skript sa nemení).
   Novému účtu doplň aj pole `metric`: `value` pre e-shop (hodnotí sa cez hodnotu konverzií a ROAS), `conv` pre lead gen
@@ -567,7 +604,8 @@ pri akcii v Konverziách VYSOKÉ (samé zlyhania KRITICKÉ), sekundárnej INFO, 
   alebo z `--merchant`; `/pripojenie` ho navrhne z produktov, ktoré vidí Google Ads. Pole `target_age` (cieľový vek podľa časti názvu
   kampane, z briefu) číta `scripts/target_age.py` v `/audience-review` a `/display-video-review`:
   podiel mimo cieľovky od prvého dňa kampane, nález len v Demand Gen, Displayi a videu. Pole `skip_checks` vypne pri účte typy nálezov,
-  ktoré preň nedávajú zmysel (napr. `CONV_DROP` pri awareness účte bez konverzného cieľa).
+  ktoré preň nedávajú zmysel (napr. `CONV_DROP` pri awareness účte bez konverzného cieľa). Polia `allowed_domains`,
+  `allowed_managers` a `domains` (voliteľné) čítajú kontroly prístupov a domén.
 - **Výstup:** `operations/daily-check/YYYY-MM-DD.md` + `latest.md`, pri nálezoch aj kópia do
   `clients/<klient>/reports/dailycheck/YYYY-MM-DD.md` (oddelene od auditov a weekly checkov; číta ich `weekly-check`).
   Výstupy sa neverzionujú (generované dáta).

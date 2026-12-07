@@ -46,7 +46,22 @@ Denná kontrola účtov (pulz účtu)
       BUDGET_LIMITED kampaň brzdená rozpočtom (Lost IS budget) — príležitosť, nie problém
       AD_DISAPPROVED zamietnuté reklamy v bežiacej kampani (kritické, ak sú zamietnuté všetky)
       AD_LIMITED     reklamy bežia s obmedzením
-      KEYWORD_DISAPPROVED  zamietnuté kľúčové slová
+      KEYWORD_DISAPPROVED  zamietnuté kľúčové slová (s dôvodom zamietnutia); KEYWORD_LIMITED (INFO): schválené s obmedzením
+                     Nálezy zásad uvádzajú príčinu aj stránku alebo dôkaz od Googlu a položky s tou istou príčinou
+                     spájajú do jedného riadku.
+      ASSET_DISAPPROVED / ASSET_LIMITED  zamietnutý (STREDNÉ) alebo obmedzený (INFO) asset na účte, bežiacej kampani,
+                     skupine alebo skupine podkladov PMax. Asset s tou istou príčinou a stránkou ako zamietnutá
+                     reklama sa pripíše k AD_DISAPPROVED.
+      ACCESS_CHANGE  nový používateľ, čakajúca pozvánka, aktívne manažérske prepojenie alebo nastavenie fakturácie
+                     oproti poslednej snímke (operations/daily-check/pristupy-stav.json). VYSOKÉ; INFO pri položkách
+                     z `allowed_domains` / `allowed_managers` účtu; len odobratie STREDNÉ. Prvý beh snímku založí.
+      URL_DOMAIN     cieľová URL bežiacej reklamy alebo šablóna sledovania na doméne mimo domén klienta (`domains`
+                     účtu, web z monitora slov, inak prevládajúca doména reklám). Nová doména VYSOKÉ, inak STREDNÉ.
+      ACCOUNT_STATUS / BILLING_SETUP  účet nie je ENABLED, alebo nemá schválenú fakturáciu a včera neminul nič (KRITICKÉ)
+      CAMPAIGN_BLOCKED / AD_GROUP_BLOCKED  zapnutá kampaň (VYSOKÉ) alebo skupina (STREDNÉ) podľa Googlu nemôže
+                     zobrazovať: bez reklám, pozastavené slová, chýba cielenie polohy, chybný rozpočet či stratégia…
+                     Rozpočet, učenie a nízku hľadanosť nehlási. Tieto kontroly sú v scripts/daily_check_guard.py;
+                     prístupy, domény, stav účtu a dôvody stavu len pri behu za včerajšok.
       EXTERNAL       zmena v účte, ktorú nerobil náš API prístup (klient, iná agentúra, automatika), s presnými
                      zmenenými poľami (jedno nastavenie polohy pohne výsledkom viac než zmena rozpočtu)
       GOOGLE_MIGRATION  Google kampaň automaticky prepol na AI Max alebo voľnú zhodu (v change_event to nie je;
@@ -132,6 +147,7 @@ from google.ads.googleads.client import GoogleAdsClient
 from google.ads.googleads.errors import GoogleAdsException
 
 import daily_check_email
+import daily_check_guard as guard
 from naming import expected_token, group_target_mismatch, strategy_mismatch
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -415,19 +431,21 @@ def fetch_budget_lost_is(ga_service, customer_id: str, start: date, end: date, p
 def fetch_policy_issues(ga_service, customer_id: str, prefix: str | None):
     """Zamietnuté a obmedzené reklamy + kľúčové slová v bežiacich kampaniach.
 
-    Vracia dict: campaign -> {"total": int, "bad": [(status, topic, ad_group)], "keywords": [...]}.
+    Vracia dict: campaign -> {"total": int, "bad": [(status, topic, ad_group)], "keywords": [...],
+    "items": [položka s príčinou z guard.policy_item], "kw_reasons": {slovo: dôvod}, "kw_limited": [...]}.
     Pozeráme len ENABLED kampane/skupiny/reklamy — zamietnutá reklama v pozastavenej kampani
     nikoho nebrzdí a len by generovala šum.
     """
     ads_query = """
-        SELECT campaign.name, ad_group.name, ad_group_ad.ad.id,
+        SELECT campaign.name, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.final_urls,
                ad_group_ad.policy_summary.approval_status,
                ad_group_ad.policy_summary.policy_topic_entries
         FROM ad_group_ad
         WHERE ad_group_ad.status = 'ENABLED' AND ad_group.status = 'ENABLED'
           AND campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE'
     """
-    out: dict[str, dict] = defaultdict(lambda: {"total": 0, "bad": [], "keywords": []})
+    out: dict[str, dict] = defaultdict(lambda: {"total": 0, "bad": [], "keywords": [], "items": [],
+                                                "kw_reasons": {}, "kw_limited": []})
     for row in ga_service.search(customer_id=customer_id, query=ads_query):
         name = row.campaign.name
         if prefix and not name.startswith(prefix):
@@ -438,9 +456,14 @@ def fetch_policy_issues(ga_service, customer_id: str, prefix: str | None):
             topics = sorted({e.topic for e in row.ad_group_ad.policy_summary.policy_topic_entries})
             out[name]["bad"].append((status, ", ".join(topics) or "bez uvedeného dôvodu",
                                      row.ad_group.name))
+            summary = type(row.ad_group_ad).pb(row.ad_group_ad).policy_summary
+            out[name]["items"].append(guard.policy_item(
+                "reklama", row.ad_group.name, name, status, summary.policy_topic_entries,
+                next(iter(row.ad_group_ad.ad.final_urls), "")))
 
     kw_query = """
-        SELECT campaign.name, ad_group_criterion.keyword.text, ad_group_criterion.approval_status
+        SELECT campaign.name, ad_group_criterion.keyword.text, ad_group_criterion.approval_status,
+               ad_group_criterion.disapproval_reasons
         FROM ad_group_criterion
         WHERE ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.status = 'ENABLED'
           AND campaign.status = 'ENABLED' AND ad_group.status = 'ENABLED'
@@ -450,8 +473,14 @@ def fetch_policy_issues(ga_service, customer_id: str, prefix: str | None):
         name = row.campaign.name
         if prefix and not name.startswith(prefix):
             continue
-        if row.ad_group_criterion.approval_status.name == "DISAPPROVED":
+        approval = row.ad_group_criterion.approval_status.name
+        if approval == "DISAPPROVED":
             out[name]["keywords"].append(row.ad_group_criterion.keyword.text)
+            reasons = ", ".join(row.ad_group_criterion.disapproval_reasons)
+            if reasons:
+                out[name]["kw_reasons"][row.ad_group_criterion.keyword.text] = reasons
+        elif approval == "APPROVED_LIMITED":
+            out[name]["kw_limited"].append(row.ad_group_criterion.keyword.text)
     return out
 
 
@@ -1567,7 +1596,9 @@ def spend_no_conv_alerts(per_campaign: dict, meta: dict, target_day: date, thres
 
 # Nálezy odvodené od iného typu: `skip_checks` s pôvodným typom vypne aj ich (účet na dosah, ktorý vypína CONV_DROP,
 # nedostane ani MEASUREMENT_CHANGE).
-DERIVED_KINDS = {"MEASUREMENT_CHANGE": "CONV_DROP", "OFFLINE_UPLOAD_UNAVAILABLE": "OFFLINE_UPLOAD"}
+DERIVED_KINDS = {"MEASUREMENT_CHANGE": "CONV_DROP", "OFFLINE_UPLOAD_UNAVAILABLE": "OFFLINE_UPLOAD",
+                 "ASSET_POLICY_UNAVAILABLE": "ASSET_DISAPPROVED", "ACCESS_UNAVAILABLE": "ACCESS_CHANGE",
+                 "URL_DOMAIN_UNAVAILABLE": "URL_DOMAIN", "STATUS_UNAVAILABLE": "CAMPAIGN_BLOCKED"}
 
 
 def skip_checks(alerts: list[Alert], account: dict) -> list[Alert]:
@@ -1580,12 +1611,99 @@ def skip_checks(alerts: list[Alert], account: dict) -> list[Alert]:
             and not (a.kind.upper().startswith("MONITOR ") and "MONITOR" in skip)]
 
 
+ACCESS_STATE_PATH = OUT_DIR / "pristupy-stav.json"
+KEYWORD_MONITOR_CONFIG = ROOT / "operations" / "keyword-monitor-config.json"
+
+
+def client_domains(account: dict, monitor_config: Path = KEYWORD_MONITOR_CONFIG) -> list[str]:
+    """Domény klienta, na ktoré smú viesť reklamy: pole `domains` účtu a web klienta z monitora slov.
+    Prázdny zoznam = skript ich nepozná a berie prevládajúcu doménu reklám."""
+    domains = list(account.get("domains", []))
+    try:
+        site = json.loads(monitor_config.read_text(encoding="utf-8"))["clients"][account["client"]].get("site")
+        if site:
+            domains.append(site)
+    except (OSError, ValueError, KeyError):
+        pass
+    return list(dict.fromkeys(domains))
+
+
+def access_and_status_alerts(client, ga_service, account: dict, prefix: str | None, access_state: dict,
+                             spent_yesterday: float) -> list[Alert]:
+    """ACCESS_CHANGE, URL_DOMAIN, ACCOUNT_STATUS, BILLING_SETUP, CAMPAIGN_BLOCKED a AD_GROUP_BLOCKED
+    (scripts/daily_check_guard.py). Každá časť zlyhá samostatne ako INFO; dnešnú snímku doplní do access_state."""
+    alerts: list[Alert] = []
+    customer_id = account["customer_id"]
+    today_key = date.today().isoformat()
+    prior = access_state.get(account["client"], {})
+    snapshot = dict(prior)
+
+    def add(items) -> None:
+        for a in items:
+            if a:
+                alerts.append(Alert(a["severity"], a["kind"], a["scope"], a["message"], a["short"]))
+
+    def failed(kind: str, what: str, exc: Exception) -> None:
+        alerts.append(Alert("INFO", kind, "účet",
+                            f"{what} sa nepodarilo načítať ({str(exc).splitlines()[0][:120]}), kontrola chýba."))
+
+    # Prístupy a fakturácia oproti poslednej snímke; ten istý deň sa neporovnáva so sebou (druhý beh v dni)
+    access = None
+    try:
+        access = guard.fetch_access(ga_service, customer_id)
+        if prior.get("access") is not None and prior.get("date") != today_key:
+            add([guard.access_alert(guard.diff_access(prior["access"], access), short_date(prior["date"]),
+                                    account.get("allowed_domains", []),
+                                    # manažérsky účet, cez ktorý sa prihlasujeme, je náš
+                                    list(account.get("allowed_managers", [])) + [account["login_customer_id"]])])
+        if prior.get("date") != today_key or prior.get("access") is None:
+            snapshot["access"] = access
+    except GoogleAdsException as exc:
+        failed("ACCESS_UNAVAILABLE", "Prístupy do účtu", exc)
+
+    # Dôvody stavu kampaní a skupín
+    campaigns = None
+    try:
+        campaigns, ad_groups = guard.fetch_status_reasons(ga_service, client, customer_id, prefix)
+        add(guard.blocked_alerts(campaigns, ad_groups))
+    except GoogleAdsException as exc:
+        failed("STATUS_UNAVAILABLE", "Dôvody stavu kampaní", exc)
+
+    # Stav účtu a fakturácia (bez načítaných prístupov sa fakturácia nehodnotí)
+    try:
+        status = next(iter(ga_service.search(
+            customer_id=customer_id, query="SELECT customer.status FROM customer"))).customer.status.name
+        add(guard.account_status_alerts(status, access["billing"] if access else None, spent_yesterday,
+                                        has_live_campaigns=campaigns is None or bool(campaigns)))
+    except GoogleAdsException as exc:
+        failed("STATUS_UNAVAILABLE", "Stav účtu", exc)
+
+    # Domény cieľových URL a šablón sledovania
+    try:
+        seen = prior.get("domains") if prior.get("date") != today_key else prior.get("domains_before")
+        domain_alert, today_domains = guard.domain_check(
+            guard.fetch_url_items(ga_service, customer_id, prefix), client_domains(account), seen)
+        add([domain_alert])
+        if prior.get("date") != today_key:
+            snapshot["domains_before"] = prior.get("domains")      # druhý beh v dni porovnáva s tým istým základom
+        snapshot["domains"] = sorted(set(today_domains) | set(prior.get("domains") or [])
+                                     if prior.get("date") == today_key else today_domains)
+    except GoogleAdsException as exc:
+        failed("URL_DOMAIN_UNAVAILABLE", "Cieľové URL a šablóny sledovania", exc)
+
+    snapshot["date"] = today_key
+    access_state[account["client"]] = snapshot
+    return alerts
+
+
 def check_account(account: dict, thresholds: dict, target_day: date,
                   our_emails: list[str], feed_state: dict | None = None,
-                  conv_state: dict | None = None) -> tuple[list[Alert], dict]:
+                  conv_state: dict | None = None, access_state: dict | None = None) -> tuple[list[Alert], dict]:
     """feed_state: stav produktov všetkých účtov (feed-stav.json), ktorý sa tu doplní o dnešnú snímku.
     None = kontrola produktov sa nerobí (historický beh; shopping_product pozná len aktuálny stav).
-    conv_state: snímky nastavení konverzných akcií (konverzie-stav.json), rovnako; None = CONV_SETTINGS sa nerobí."""
+    conv_state: snímky nastavení konverzných akcií (konverzie-stav.json), rovnako; None = CONV_SETTINGS sa nerobí.
+    access_state: snímky prístupov a domén URL (pristupy-stav.json), rovnako; None = prístupy, domény, stav účtu
+    a dôvody stavu kampaní sa nekontrolujú (poznajú len dnešný stav)."""
     client = build_client(account["login_customer_id"])
     ga_service = client.get_service("GoogleAdsService")
     customer_id = account["customer_id"]
@@ -1867,14 +1985,35 @@ def check_account(account: dict, thresholds: dict, target_day: date,
                 f"(minula {row['cost']:.2f} {currency}).",
             ))
 
-    # --- Zamietnuté reklamy a kľúčové slová
-    for camp_name, data in fetch_policy_issues(ga_service, customer_id, prefix).items():
+    # --- Zamietnuté reklamy, kľúčové slová a assety (príčina so stránkou, tá istá príčina v jednom riadku)
+    policy = fetch_policy_issues(ga_service, customer_id, prefix)
+    asset_items: list[dict] = []
+    try:
+        asset_items = guard.fetch_asset_policy(ga_service, customer_id, prefix)
+    except GoogleAdsException as exc:
+        alerts.append(Alert(
+            "INFO", "ASSET_POLICY_UNAVAILABLE", "účet",
+            f"Zásady assetov sa nepodarilo načítať ({str(exc).splitlines()[0][:120]}), kontrola zamietnutých "
+            f"assetov chýba.",
+        ))
+    bad_ads = [i for d in policy.values() for i in d["items"] if i["status"] in guard.BAD_APPROVAL]
+    shared_assets, asset_items = guard.split_shared_causes(asset_items, bad_ads)
+    for camp_name, data in policy.items():
         bad = data["bad"]
         if bad:
             disapproved = [b for b in bad if b[0] in ("DISAPPROVED", "AREA_OF_INTEREST_ONLY")]
             limited = [b for b in bad if b[0] == "APPROVED_LIMITED"]
             if disapproved:
-                topics = sorted({b[1] for b in disapproved})
+                causes = guard.group_causes([i for i in data["items"] if i["status"] in guard.BAD_APPROVAL])
+                reason = "; ".join(guard.cause_text(g, with_items=len(causes) > 1) for g in causes) \
+                    or "; ".join(sorted({b[1] for b in disapproved}))
+                same = shared_assets.get(camp_name, [])
+                same_txt = ""
+                if same:
+                    names = list(dict.fromkeys(f"{a['what']} „{a['label']}“" for a in same))
+                    same_txt = (f" Tá istá príčina aj pri: {', '.join(names[:3])}"
+                                f"{f' a ďalších {len(names) - 3}' if len(names) > 3 else ''}; jedna oprava vyrieši "
+                                f"všetko.")
                 # Ak sú zamietnuté všetky reklamy kampane, kampaň nemá čo zobrazovať = kritické.
                 all_dead = len(disapproved) >= data["total"] > 0
                 alerts.append(Alert(
@@ -1882,24 +2021,45 @@ def check_account(account: dict, thresholds: dict, target_day: date,
                     f"{sk_count(len(disapproved), 'zamietnutá reklama', 'zamietnuté reklamy', 'zamietnutých reklám')}"
                     f" z {data['total']} v kampani"
                     + (" — kampaň nemá čo zobrazovať" if all_dead else "")
-                    + f". Dôvod: {'; '.join(topics)}.",
+                    + f". Dôvod: {reason}.{same_txt}",
                     ("všetky reklamy zamietnuté" if all_dead
                      else f"{len(disapproved)} zamietnutých reklám"),
                 ))
             if limited:
+                causes = guard.group_causes([i for i in data["items"] if i["status"] in guard.LIMITED_APPROVAL])
+                reason = "; ".join(guard.cause_text(g, with_items=False) for g in causes) \
+                    or "; ".join(sorted({b[1] for b in limited}))
                 alerts.append(Alert(
                     "STREDNÉ", "AD_LIMITED", camp_name,
                     f"{len(limited)} z {data['total']} reklám beží s obmedzením. "
-                    f"Dôvod: {'; '.join(sorted({b[1] for b in limited}))}.",
+                    f"Dôvod: {reason}.",
                 ))
         if data["keywords"]:
             kws = data["keywords"]
+            shown = [f"{k} ({data['kw_reasons'][k]})" if k in data["kw_reasons"] else k for k in kws[:5]]
             alerts.append(Alert(
                 "VYSOKÉ", "KEYWORD_DISAPPROVED", camp_name,
                 f"{sk_count(len(kws), 'zamietnuté kľúčové slovo', 'zamietnuté kľúčové slová', 'zamietnutých kľúčových slov')}"
-                f": {', '.join(kws[:5])}" + (" …" if len(kws) > 5 else "") + ".",
+                f": {', '.join(shown)}" + (" …" if len(kws) > 5 else "") + ".",
                 f"{len(kws)} zamietnutých KW",
             ))
+        if data["kw_limited"]:
+            kws = data["kw_limited"]
+            alerts.append(Alert(
+                "INFO", "KEYWORD_LIMITED", camp_name,
+                f"{sk_count(len(kws), 'kľúčové slovo schválené', 'kľúčové slová schválené', 'kľúčových slov schválených')}"
+                f" s obmedzením: {', '.join(kws[:5])}" + (" …" if len(kws) > 5 else "") + ".",
+            ))
+    # Assety s tou istou príčinou ako zamietnutá reklama sú už v jej riadku; ak je AD_DISAPPROVED pri účte
+    # vypnutý (skip_checks), ostanú medzi samostatnými nálezmi nižšie.
+    if "AD_DISAPPROVED" in {k.upper() for k in account.get("skip_checks", [])}:
+        asset_items += [a for group in shared_assets.values() for a in group]
+    for a in guard.asset_alerts(asset_items):
+        alerts.append(Alert(a["severity"], a["kind"], a["scope"], a["message"], a["short"]))
+
+    # --- Prístupy, domény URL, stav účtu a dôvody stavu kampaní (dnešný stav; historický beh ich vynechá)
+    if access_state is not None:
+        alerts.extend(access_and_status_alerts(client, ga_service, account, prefix, access_state, yday_cost))
 
     # --- Stratégia v názve kampane nesedí s nastavením (naming skill, scripts/naming.py)
     for camp_name, token, expected in fetch_name_strategy_mismatches(ga_service, customer_id, prefix):
@@ -2185,10 +2345,14 @@ def main() -> int:
     per_client_alerts: dict[str, tuple[dict, list[Alert], dict]] = {}
     failures: list[str] = []
 
-    # Stav produktov a nastavenie konverzných akcií sú len aktuálne, preto sa kontrolujú a ukladajú len pri behu
+    # Stav produktov, nastavenie konverzných akcií a prístupy sú len aktuálne, preto sa kontrolujú a ukladajú len pri behu
     # za včerajšok (aj ručnom s --client); historický beh s --date ich vynechá.
-    feed_state = conv_state = None
+    feed_state = conv_state = access_state = None
     if target_day == date.today() - timedelta(days=1):
+        try:
+            access_state = json.loads(ACCESS_STATE_PATH.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            access_state = {}
         try:
             feed_state = json.loads(FEED_STATE_PATH.read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -2200,7 +2364,8 @@ def main() -> int:
 
     for account in accounts:
         try:
-            alerts, summary = check_account(account, thresholds, target_day, our_emails, feed_state, conv_state)
+            alerts, summary = check_account(account, thresholds, target_day, our_emails, feed_state, conv_state,
+                                            access_state)
         except Exception as exc:  # účet môže byť nedostupný, beh nesmie spadnúť
             failures.append(f"- **{account['name']}** ({account['customer_id']}): {type(exc).__name__} — "
                             f"{str(exc).splitlines()[0][:160]}")
@@ -2255,6 +2420,8 @@ def main() -> int:
         write_atomic(FEED_STATE_PATH, json.dumps(feed_state, ensure_ascii=False, indent=1))
     if conv_state is not None:
         write_atomic(CONV_STATE_PATH, json.dumps(conv_state, ensure_ascii=False, indent=1))
+    if access_state is not None:
+        write_atomic(ACCESS_STATE_PATH, json.dumps(access_state, ensure_ascii=False, indent=1))
     if standard_run:
         write_atomic(OUT_DIR / f"{target_day.isoformat()}.md", body)
         write_atomic(OUT_DIR / "latest.md", body)

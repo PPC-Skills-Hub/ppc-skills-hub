@@ -82,6 +82,112 @@ class Classify(unittest.TestCase):
         self.assertEqual(rr.classify(rec("SITELINK_ASSET"), None, None)["verdict"], rr.REVIEW)
 
 
+class BudgetConditions(unittest.TestCase):
+    """Rozpočet sa pridáva len kampani, ktorá cieľ plní a stráca pre rozpočet aspoň prah z budget_advisor.py."""
+
+    def perf(self, cost=1000.0, conv=20.0, value=5000.0, lost=0.3):
+        return {"cost": cost, "conv": conv, "value": value, "lost_budget": lost}
+
+    def test_threshold_is_the_one_from_budget_advisor(self):
+        import budget_advisor
+        self.assertIs(rr.BUDGET_LOST_LIMITED, budget_advisor.BUDGET_LOST_LIMITED)
+
+    def test_not_limited_by_budget_is_refused(self):
+        ok, text = rr.budget_conditions(self.perf(lost=0.12), "roas", 3.5)
+        self.assertIs(ok, False)
+        self.assertIn("12 %", text)
+
+    def test_at_threshold_and_meeting_target_passes(self):
+        ok, text = rr.budget_conditions(self.perf(lost=rr.BUDGET_LOST_LIMITED), "roas", 3.5)
+        self.assertIs(ok, True)
+        self.assertIn("500 %", text)
+
+    def test_campaign_below_target_is_refused(self):
+        ok, text = rr.budget_conditions(self.perf(value=4480, lost=0.4), "roas", 6.5)
+        self.assertIs(ok, False)
+        self.assertIn("448 %", text)
+
+    def test_cpa_target(self):
+        self.assertIs(rr.budget_conditions(self.perf(), "cpa", 60)[0], True)       # 50 pri cieli 60
+        self.assertIs(rr.budget_conditions(self.perf(), "cpa", 40)[0], False)
+        self.assertIs(rr.budget_conditions(self.perf(conv=0), "cpa", 40)[0], False)
+
+    def test_without_target_breakeven_decides_and_no_benchmark_passes(self):
+        self.assertIs(rr.budget_conditions(self.perf(value=1500), None, None, breakeven=2.05)[0], False)
+        self.assertIs(rr.budget_conditions(self.perf(), None, None, breakeven=2.05)[0], True)
+        self.assertIs(rr.budget_conditions(self.perf(), None, None)[0], True)
+
+    def test_pmax_is_not_judged_by_lost_share(self):
+        ok, text = rr.budget_conditions(self.perf(lost=0.0), "roas", 3.5, channel="PERFORMANCE_MAX")
+        self.assertIs(ok, True)
+        self.assertIn("PMax", text)
+
+    def test_no_performance_data_keeps_estimate_verdict(self):
+        self.assertEqual(rr.budget_conditions(None, "roas", 3.5), (None, ""))
+
+    def test_classify_moves_budget_to_dismiss(self):
+        campaign = {"target_kind": "roas", "target": 3.5, "channel": "SEARCH"}
+        good = rec("CAMPAIGN_BUDGET", d=delta(cost=100, value=400))
+        self.assertEqual(rr.classify(good, campaign, None, "EUR", self.perf())["verdict"], rr.REVIEW)
+        r = rr.classify(good, campaign, None, "EUR", self.perf(lost=0.05))
+        self.assertEqual(r["verdict"], rr.DISMISS)
+        self.assertIn("odhad Googlu", r["why"])
+        # Odhad, ktorý neobstál sám, ostáva odmietnutý s pôvodným dôvodom.
+        bad = rec("CAMPAIGN_BUDGET", d=delta(cost=100, value=200))
+        self.assertNotIn("stráca", rr.classify(bad, campaign, None, "EUR", self.perf())["why"])
+
+
+class KeywordFlags(unittest.TestCase):
+    def kw(self, text, match="PHRASE", campaign_id=1):
+        tokens = rr.nc.tokenize(text)
+        return {"campaign_id": campaign_id, "campaign": "Kampaň A", "ad_group_id": 11, "ad_group": "Skupina",
+                "criterion_id": 1, "text": text, "match": match, "tokens": tokens, "ftokens": rr.nc.fold(tokens)}
+
+    def neg(self, text, match="PHRASE", level="CAMPAIGN", campaign_id=1):
+        tokens = rr.nc.tokenize(text)
+        return {"text": text, "match": match, "level": level, "source": "kampaň Kampaň A", "tokens": tokens,
+                "ftokens": rr.nc.fold(tokens), "campaign_id": campaign_id}
+
+    def flags(self, text, match="PHRASE", keywords=(), negatives=(), campaign_id=1):
+        item = {"text": text, "match": match, "campaign_id": campaign_id, "campaign": "Kampaň A"}
+        return rr.keyword_flags([item], list(keywords), list(negatives), {1: "Kampaň A", 2: "Kampaň B"})[0]["flags"]
+
+    def test_duplicate_same_match_and_diacritics(self):
+        f = self.flags("solarne panely", keywords=[self.kw("solárne panely")])
+        self.assertEqual(len(f), 1)
+        self.assertIn("rovnaká zhoda", f[0])
+
+    def test_duplicate_other_match(self):
+        self.assertIn("iná zhoda (EXACT)", self.flags("solarne panely", keywords=[self.kw("solarne panely", "EXACT")])[0])
+
+    def test_negative_conflict_only_in_recommended_campaign(self):
+        self.assertIn("koliduje s negatívom", self.flags("panely bazar", negatives=[self.neg("bazar")])[0])
+        self.assertEqual(self.flags("panely bazar", negatives=[self.neg("bazar", campaign_id=2)]), [])
+
+    def test_clean_word_has_no_flag(self):
+        self.assertEqual(self.flags("klimatizacne panely", keywords=[self.kw("solarne panely")],
+                                    negatives=[self.neg("bazar")]), [])
+
+
+class RecommendationChanges(unittest.TestCase):
+    def event(self, day="2026-12-01", campaign="A", client="automatické používanie", resource="AD_GROUP_CRITERION",
+              operation="CREATE", fields=("keyword",)):
+        return {"date": day, "campaign": campaign, "client": client, "resource": resource, "operation": operation,
+                "fields": list(fields)}
+
+    def test_same_kind_of_change_is_merged_and_newest_first(self):
+        rows = rr.summarize_changes([self.event(), self.event(fields=("status",)), self.event(day="2026-12-03")])
+        self.assertEqual([(r["date"], r["count"]) for r in rows], [("2026-12-03", 1), ("2026-12-01", 2)])
+        self.assertEqual(rows[1]["fields"], ["keyword", "status"])
+
+    def test_sources_stay_apart(self):
+        rows = rr.summarize_changes([self.event(), self.event(client="odporúčanie použité v rozhraní")])
+        self.assertEqual(len(rows), 2)
+
+    def test_client_types_cover_manual_and_auto_apply(self):
+        self.assertEqual(set(rr.REC_CLIENTS), {"GOOGLE_ADS_RECOMMENDATIONS", "GOOGLE_ADS_RECOMMENDATIONS_SUBSCRIPTION"})
+
+
 class GroupRows(unittest.TestCase):
     def classified(self, rec_type, campaign, cost=0.0):
         return rr.classify(rec(rec_type, (campaign,), delta(cost=cost, clicks=10)), None, None)

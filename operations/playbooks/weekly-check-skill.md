@@ -123,6 +123,37 @@ Si senior PPC analytik vykonávajúci štandardný týždenný prehľad výkonu 
     staršie než 30 dní). Nič si nedomýšľaj; zmena pred zlomom je podozrivá, nie dokázaná príčina.
   - **„Dočasne … potom späť“** je výkyv (akcia, výpadok), nie trvalá zmena úrovne.
 
+#### Reklama sa nezobrazuje alebo kampaň nemíňa
+
+Pri otázke „prečo sa reklama nezobrazuje“, „prečo kampaň nemíňa rozpočet“ alebo pri nulovej útrate najprv rozlíš,
+do ktorej z troch vetiev prípad patrí. Poradie je záväzné: kým nie je vylúčená prvá vetva, druhú a tretiu nerieš.
+
+1. **Do aukcie nesmie.** Niečo položku blokuje, ponukou ani rozpočtom sa to nevyrieši.
+   - Účet, fakturácia a rozpočet účtu: nálezy dennej kontroly (`ACCOUNT_BUDGET`, stav účtu) v
+     `clients/<klient>/reports/dailycheck/`, pri pochybnosti `/denna-kontrola`.
+   - Zamietnutie reklamy, slova, assetu alebo produktu: denná kontrola (`AD_DISAPPROVED`, `PRODUCT_DISAPPROVED`,
+     `FEED_DROP`), assety `scripts/asset_coverage.py`, feed `/feed-audit`.
+   - Stav podľa Googlu: kampaň a stratégia v dôvode verdiktu `scripts/budget_advisor.py` (učenie, obmedzenie),
+     slovo v `scripts/quality_score.py` (zriedka zobrazované, nízka kvalita, pod ponukou prvej stránky)
+     a nízka hľadanosť v `scripts/search_structure.py`, časť 5.
+   - Negatívum, ktoré slovo blokuje: `scripts/negative_conflicts.py`.
+   - Cielenie: poloha, rozvrh, zariadenia a siete podľa `ppc-audit-skill.md`, kroky 8.1, 8.13 a 8.14.
+   - Nová kampaň: skupina bez schválenej reklamy alebo reklamy v posudzovaní, `scripts/build_verify.py` a brána
+     B1 plánu rozbehu.
+2. **V aukcii je, ale prehráva.** Kampaň stráca zobrazenia pre hodnotenie, ponuku alebo cieľ.
+   - Strata na hodnotení, strop CPC (časť 1c) a cieľ oproti dosiahnutému: `scripts/budget_advisor.py`; strop pod
+     bežnou cenou za klik alebo príliš tesný cieľ sa riešia podľa `bidding-strategy-selector-skill.md`.
+   - Kvalita reklamy a stránky: `scripts/quality_score.py` (audit, krok 6).
+   - Strata pre rozpočet od 20 % (prah `budget_advisor.py`): kampaň je brzdená rozpočtom, verdikt z kroku 3.
+   - Kto v aukcii pribudol: `/auction-insights`, pri brande `scripts/brand_watch.py`.
+3. **Dopyt je vyčerpaný.** Podiel zobrazení je vysoký, rozpočet sa nedočerpá a nič z vetiev 1 a 2 neplatí. Kampaň
+   má, čo môže mať: **rozpočet nepridávaj a cieľ kvôli útrate neuvoľňuj.** Viac dopytu dá len širšie pokrytie
+   (`scripts/keyword_monitor.py gap`, `/search-structure`) alebo iný kanál.
+
+Kedy sa to zlomilo a čo tomu predchádzalo, povie `scripts/performance_drivers.py --clicks` (dopyt, podiel zobrazení
+cez rozpočet či hodnotenie, alebo CTR) a `scripts/shift_suspects.py` (deň zlomu a podozrivé zmeny). Nový skript
+na to nie je; vo výstupe uveď vetvu, dôkaz z dát a jeden ďalší krok.
+
 ### 2. Nové vyhľadávacie výrazy
 - Stiahni vyhľadávacie výrazy za posledných 7 dní
 - Identifikuj nové irelevantné výrazy, ktoré sa objavili tento týždeň
@@ -171,14 +202,22 @@ Si senior PPC analytik vykonávajúci štandardný týždenný prehľad výkonu 
 ### 4a. Odporúčania Google a skóre optimalizácie
 - `python3 scripts/recommendations_review.py --client <klient>` (účet mimo konfigurácie `--customer-id <ID>`, prehľad
   všetkých účtov `--all`). Dá skóre a zaradí každé odporúčanie do skupiny **riešiť hneď**, **posúdiť** alebo **odmietnuť**.
-  Pri rozpočtoch porovná návratnosť dodatočných peňazí z odhadu Googlu s cieľom kampane.
+  Pri rozpočtoch porovná návratnosť dodatočných peňazí z odhadu Googlu s cieľom kampane a pridá dve podmienky:
+  kampaň za 30 dní cieľ plní a stráca pre rozpočet aspoň 20 % zobrazení (prah `budget_advisor.py`). Odporúčanie,
+  ktoré ich nesplní, ide do skupiny „odmietnuť“ s dôvodom. Pri PMax sa strata pre rozpočet nehodnotí, Google ju
+  takmer nehlási.
 - **Riešiť hneď** (zamietnuté produkty, Merchant Center, meranie) patrí na vrch akčného zoznamu.
 - **Posúdiť:** preber len to, čo obstojí v príslušnom postupe zo stĺpca „Ďalší krok“. Rozpočet rozhoduje `budget_advisor.py`
   z kroku 3, odhad Googlu býva lineárny a bez hodnoty konverzií.
+- **Navrhované kľúčové slová** vypíše report pod skupinou „posúdiť“ s príznakom „už v účte“ (rovnaký text, aj v inej
+  zhode) a „koliduje s negatívom“. Slovo s príznakom nepridávaj; ostatné rozhodne keyword research, nie odporúčanie.
 - **Odmietnuť:** zaradenie over proti trvalým pravidlám v briefe a rozhodnutiam v logu, tie majú prednosť. Zoznam predlož
   na schválenie. Skript odporúčania neodmieta; odmieta človek v rozhraní (Odporúčania, krížik pri karte), alebo po
   schválení cez API (`RecommendationService.DismissRecommendation`, jedna požiadavka na typ; náhľad nemá, odmietnuté sa môže vrátiť).
 - **Zapnuté automatické používanie** je nález, navrhni vypnutie.
+- **Čo odporúčania už zmenili** (sekcia 5 reportu, 29 dní): zmeny z použitého odporúčania alebo z automatického
+  používania po kampaniach. Zmenu od automatického používania sme neschvaľovali: over ju, zapíš do logu a vyhodnoť
+  cez `change_impact.py --client <klient> --change "YYYY-MM-DD:<kampaň>:<popis>"`.
 - **Skóre nie je cieľ.** Google ho počíta z nastavení a dostupných odporúčaní, nevstupuje do Quality Score a o výsledkoch
   nehovorí. Neuplatňuj odporúčanie kvôli skóre. Report ukáže nárast skóre po riadkoch a skóre po odmietnutí skupiny
   „odmietnuť“. Je to horná hranica: Google uvádza nárast pri uplatnení a pri odmietnutí len to, že sa skóre zmení.
