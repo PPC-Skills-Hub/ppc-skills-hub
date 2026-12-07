@@ -107,7 +107,7 @@ FORMATS = {("SEARCH", True): "Shopping (produktové reklamy vo vyhľadávaní)",
            ("CONTENT", True): "Dynamický remarketing (obsahová sieť s produktmi)",
            ("CONTENT", False): "Display (obsahová sieť bez produktov)"}
 
-# Typy automatizácie, ktoré API pri PMax prijme (validate_only, Svetloshop SK, v25, 4. 11. 2026). Zvyšných 6 typov enumu
+# Typy automatizácie, ktoré API pri PMax prijme (validate_only, v25, 4. 11. 2026). Zvyšných 6 typov enumu
 # je pre Demand Gen a pri PMax ich API odmieta (ENUM_VALUE_NOT_PERMITTED). API vracia len nastavené typy.
 PMAX_AUTOMATION = {"TEXT_ASSET_AUTOMATION": "prispôsobenie textu",
                    "FINAL_URL_EXPANSION_TEXT_ASSET_AUTOMATION": "rozšírenie URL",
@@ -119,7 +119,7 @@ PMAX_AUTOMATION = {"TEXT_ASSET_AUTOMATION": "prispôsobenie textu",
 GEO_LABELS = {"PRESENCE": "prítomnosť", "PRESENCE_OR_INTEREST": "⚠️ prítomnosť alebo záujem"}
 
 TOP_PLACEMENTS = 25         # koľko najčastejších umiestnení vypísať
-# Koncovky, na ktorých sedí väčšina webov postavených pre reklamu (MFA) v praxi.
+# Koncovky, na ktorých sedí väčšina webov postavených pre reklamu (MFA) v účtoch.
 SUSPECT_TLDS = {"shop", "top", "online", "lat", "xyz", "site", "pro", "icu", "click", "buzz", "fun", "space",
                 "cfd", "sbs", "monster", "rest", "bond", "life", "website"}
 HOME_TLDS = {"sk", "cz"}    # domáce weby skript neoznačí, posúdi ich človek
@@ -187,7 +187,7 @@ def automation_flags(summary: dict[str, list[str]], feed_only: bool) -> list[str
 
 def brand_exclusion(brand_list: bool, negatives: list[tuple[str, str]], brand: list[str]) -> str:
     """Ako kampaň vylučuje značku: brand list, vylučujúce slová so značkou (kampaň aj pripojené zoznamy), alebo nie.
-    Presné negatívum vylúči len presne ten dopyt; značka s ďalším slovom („svetloshop reflektory“) prejde."""
+    Presné negatívum vylúči len presne ten dopyt; značka s ďalším slovom („<značka> <produkt>“) prejde."""
     hits = [(text, match) for text, match in negatives if brand and any(b in fold(text) for b in brand)]
     exact = sum(1 for _, match in hits if match == "EXACT")
     wide = len(hits) - exact
@@ -508,8 +508,8 @@ def main() -> int:
                                   f"WHERE {pmax} AND campaign_criterion.type = 'BRAND_LIST'"):
         if r.campaign.id in campaigns:
             campaigns[r.campaign.id]["brand_list"] = True
-    # Starší spôsob vylúčenia značky: vylučujúce slová v kampani a v zoznamoch pripojených ku kampani (
-    # auditovať oba mechanizmy; Svetloshop SK, CZ a Novostav vylučujú značku presnými slovami, brand list nemajú).
+    # Starší spôsob vylúčenia značky: vylučujúce slová v kampani a v zoznamoch pripojených ku kampani. Auditujú sa
+    # oba mechanizmy; účty často vylučujú značku len presnými slovami a brand list nemajú.
     negatives: dict[int, list[tuple[str, str]]] = defaultdict(list)
     for r in run(ga, customer_id, f"SELECT campaign.id, campaign_criterion.keyword.text, campaign_criterion.keyword.match_type "
                                   f"FROM campaign_criterion WHERE {pmax} AND campaign_criterion.negative = TRUE "

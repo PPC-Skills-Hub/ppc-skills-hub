@@ -56,7 +56,7 @@ MIN_EXPECTED_OVER = 3       # nadpočítanie od 3 očakávaných konverzií spol
 DROP_SHARE = 0.30           # prepad: 30 % očakávania a menej
 OVER_FACTOR = 3.0           # nadpočítanie: 3× očakávania a viac
 OVER_EXTREME = 5.0          # jeden deň stačí pri 5× očakávania
-OVER_EXTREME_MIN = 10       # a aspoň 10 konverziách (90 dní na 11 účtoch: notebookbazar 26. 8. a 9. 10.)
+OVER_EXTREME_MIN = 10       # a aspoň 10 konverziách
 CLICKS_LOW, CLICKS_HIGH = 0.70, 1.50    # bežné kliky oproti očakávaniu
 MIN_RUN = 2                 # najmenej dní po sebe
 BATCH_ZERO_SHARE = 0.40     # akcia s nulou vo viac než 40 % dní (importy): hodnotí sa týždenne
@@ -123,7 +123,7 @@ def flag_days(clicks: dict[str, float], conv: dict[str, float]) -> list[dict]:
         return exp_clicks[iso] > 0 and CLICKS_LOW * exp_clicks[iso] <= clicks[iso] <= CLICKS_HIGH * exp_clicks[iso]
 
     drops = [d for d in conv if exp_conv[d] > 0 and conv[d] <= DROP_SHARE * exp_conv[d] and normal_clicks(d)]
-    # Pri nadpočítaní platí len horná hranica klikov: málo klikov a veľa konverzií je ešte podozrivejšie (notebookbazar 26. 8.: 114 klikov).
+    # Pri nadpočítaní platí len horná hranica klikov: málo klikov a veľa konverzií je ešte podozrivejšie.
     overs = [d for d in conv if exp_conv[d] > 0 and conv[d] >= OVER_FACTOR * exp_conv[d]
              and exp_clicks[d] > 0 and clicks[d] <= CLICKS_HIGH * exp_clicks[d]]
 
@@ -618,7 +618,7 @@ def cmd_outage(args, account: dict) -> None:
     clicks, conv, by_action = fetch_daily(ga, customer_id, start, end, prefix)
     counted = {r.conversion_action.name for r in run(ga, customer_id, """SELECT conversion_action.name FROM conversion_action
                WHERE conversion_action.status = 'ENABLED' AND conversion_action.include_in_conversions_metric = TRUE""")}
-    # Akcia, ktorá sa dnes nepočíta (prepnutá na sekundárnu, nahradená), nemá chýbať: notebookbazar App Purchase, Novostav e-mail.
+    # Akcia, ktorá sa dnes nepočíta (prepnutá na sekundárnu, nahradená), nemá chýbať (napr. nákup z aplikácie, e-mail).
     flags = flag_days(clicks, conv) + action_gaps({k: v for k, v in by_action.items() if k in counted}, sorted(clicks))
     exclusions, _ = fetch_set(ga, customer_id)
     settings = fetch_campaign_settings(ga, customer_id, prefix)

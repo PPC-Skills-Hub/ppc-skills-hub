@@ -1,6 +1,6 @@
 """Regresné testy ku kontrole „druh produktu v titulku“ v scripts/feed_audit.py, sekcia D (20. 10. 2026).
 
-Titulky a productTypes sú skutočné z feedov Svetloshop SK (MC 100000002) a notebookbazar (MC 100000001). Bežia bez API:
+Titulky a productTypes sú v tvare, aký majú skutočné feedy e-shopov. Bežia bez API:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
@@ -26,7 +26,7 @@ class TypeInTitle(unittest.TestCase):
         self.assertEqual(r["status"], "ok")
 
     def test_lumina_missing_sekcna(self):
-        # Odložený nález Svetloshop SK: titulok modelu Lumina nemá „sekčná“, dopyt „sekčné záhradné brány lumex“ predáva.
+        # Titulok modelu nemá druh produktu, hoci dopyt s ním predáva.
         r = fa.type_in_title("Záhradná brána LUMEX Lumina | prelis M | orech",
                              ["Záhradné brány > Sekčné záhradné brány LUMEX Lumina"])
         self.assertEqual(r["status"], "partial")

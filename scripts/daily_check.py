@@ -278,8 +278,8 @@ def zero_spend_text(baseline: float, impressions: int, currency: str) -> str:
 
 
 # Rozpočet účtu (Fakturácia → Rozpočty účtu, pri mesačnej fakturácii): keď sa minie schválený limit alebo skončí
-# platnosť, reklamy celého účtu sa zastavia. K 31. 10. 2026 majú všetky sledované účty limit bez obmedzenia a bez
-# konca, kontrola sa ozve, až keď niekto limit alebo koniec nastaví.
+# platnosť, reklamy celého účtu sa zastavia. Účet s limitom bez obmedzenia a bez konca nález nedostane; kontrola sa
+# ozve, až keď niekto limit alebo koniec nastaví.
 ACCOUNT_BUDGET_WARN_DAYS = 7      # zvyšok limitu alebo platnosti na menej dní → VYSOKÉ
 ACCOUNT_BUDGET_CRITICAL_DAYS = 3  # → KRITICKÉ (e-mail)
 
@@ -473,8 +473,8 @@ def fetch_name_strategy_mismatches(ga_service, customer_id: str, prefix: str | N
             b.type_.name, b.target_roas.target_roas or b.maximize_conversion_value.target_roas,
             b.target_cpa.target_cpa_micros or b.maximize_conversions.target_cpa_micros,
             b.target_impression_share.location_fraction_micros)
-    # Vlastný cieľ zapnutej skupiny prebíja cieľ kampane aj portfólia (Svetloshop SK Žiarovky 11/2026: názov
-    # a kampaň 450 %, skupina 520 %; kontrola to nevidela).
+    # Vlastný cieľ zapnutej skupiny prebíja cieľ kampane aj portfólia: názov a kampaň môžu mať 450 % a skupina
+    # 520 %, kontrola by to bez tohto dotazu nevidela.
     own_groups: dict[int, list] = defaultdict(list)
     inheriting: dict[int, int] = defaultdict(int)
     for row in ga_service.search(customer_id=customer_id, query="""
@@ -626,10 +626,9 @@ def record_feed_snapshot(history: dict[str, dict], today_key: str, products: dic
 
 # --- PRODUCT_DISAPPROVED: nové zamietnutie produktu, ktorý nesie kliky
 # FEED_DROP sa ozve až pri výpadku aspoň 20 % produktov; jeden-dva zamietnuté produkty s klikmi pod prahom nespadnú
-# (Svetloshop SK 3. 12. 2026: sieťovina „Product page unavailable“, Lumex Lumina antracit „Promotional overlay“
-# 6 dní bez kliku, FEED_DROP nič).
+# („Product page unavailable“ či „Promotional overlay“ pri pár produktoch FEED_DROP nezachytí).
 # Zdroj je shopping_product v Google Ads API (kód problému, krajiny), prístup do MC netreba. Váži sa klikmi
-# produktov za 30 dní: predané použité kusy (notebookbazar 55, notebookbazarcz 29 zamietnutí pre stránku) kliky nenesú.
+# produktov za 30 dní: predané kusy (jedinečný tovar, napr. použitý) majú zamietnutie pre stránku, ale kliky nenesú.
 PRODUCT_DISAPPROVED_DEFAULTS = {
     "product_disapproved_high_share": 10.0,   # % klikov Shoppingu/PMax za 30 dní → VYSOKÉ
     "product_disapproved_mid_share": 1.0,     # % klikov → STREDNÉ…
@@ -850,7 +849,7 @@ SHOPPING_CHANNELS = {"SHOPPING", "PERFORMANCE_MAX"}
 def fetch_landing_urls(ga_service, customer_id: str, prefix: str | None = None) -> list[dict]:
     """Najklikanejšie cieľové stránky za 7 dní: [{"url", "clicks", "shopping"}], bez šablóny sledovania a query.
 
-    landing_page_view vracia aj produktové stránky Shoppingu (overené na Svetloshop SK 10. 11. 2026).
+    landing_page_view vracia aj produktové stránky Shoppingu.
     """
     query = """
         SELECT landing_page_view.unexpanded_final_url, campaign.name, campaign.advertising_channel_type,
@@ -1106,8 +1105,8 @@ _campaign_names: dict[str, dict[str, str]] = {}
 
 # CONV_DROP + GA4: Google Ads nerozlíši rozbité meranie od nižšieho konverzného pomeru, treba druhý zdroj (
 #). GA4 sa volá len pri náleze, 4 volania na účet.
-# Návštevnosť sú zapojené relácie bez kanála Direct: notebookbazar má na desktope státisíce relácií od botov, aj zapojených,
-# všetky v Direct, a týždeň na týždeň kolíšu o desiatky percent (overené 22. 10. 2026). Konverzie sú za celý web.
+# Návštevnosť sú zapojené relácie bez kanála Direct: boti vedia na desktope pridať státisíce relácií, aj zapojených,
+# všetky v Direct, a týždeň na týždeň kolíšu o desiatky percent. Konverzie sú za celý web.
 GA4_FUNNEL = [("view_item", "zobrazenie produktu"), ("add_to_cart", "košík"), ("begin_checkout", "pokladňa"),
               ("purchase", "nákup")]
 GA4_DEVICES = {"mobile": "mobile", "desktop": "počítači"}
@@ -1197,8 +1196,8 @@ def ga4_diagnosis(now: dict, prev: dict, metric: str | None) -> str:
 # Zmena merania: keď sa akcia prestane počítať do stĺpca Konverzie (sekundárna, skrytá, cieľ mimo biddingu), stĺpec
 # klesne, hoci sa na webe nič nepokazilo. Zmeny konverzných akcií v change_event nie sú (typ zdroja tam chýba), preto
 # (1) CONV_DROP porovná obe okná aj len cez akcie, ktoré sa počítajú dnes, a (2) denná snímka nastavení akcií ukáže
-# zmenu v deň, keď nastala, aj keď ju urobil klient. Novostav 22. 10. 2026: kliky na e-mail a telefón na sekundárne,
-# denná kontrola potom 7 dní hlásila KRITICKÝ CONV_DROP (16 zo 17 konverzií predošlého týždňa boli tieto kliky).
+# zmenu v deň, keď nastala, aj keď ju urobil klient. Typický prípad: kliky na e-mail a telefón prepnuté na sekundárne,
+# keď tvorili takmer všetky konverzie; bez toho by denná kontrola celý týždeň hlásila KRITICKÝ CONV_DROP.
 CONV_STATE_PATH = OUT_DIR / "konverzie-stav.json"
 CONV_CHANGES_KEEP_DAYS = 35     # koľko dní držíme zachytené zmeny (CONV_DROP pozerá 14 dní dozadu)
 CONV_TOP_ACTIONS = 3            # koľko akcií s najväčším poklesom vypísať pri CONV_DROP
@@ -1251,7 +1250,7 @@ def measurement_split(prev: dict, now: dict, actions: dict, counted_after: froze
     prev, now: {resource_name: {name, conv}} (fetch_action_conversions); actions: dnešné nastavenie
     (fetch_conv_actions); counted_after: akcie s konverziami v stĺpci Konverzie PO vyhodnocovanom dni. Taká akcia sa
     počítala ešte po oboch oknách, prestala až neskôr (historický beh), takže jej pokles v oknách je skutočný a ostáva
-    v porovnaní. Novostav 28. 9. 2026: kliky na e-mail a telefón prepnuté na sekundárne až 22. 10. Akcia, ktorú
+    v porovnaní (napr. historický beh za september, keď sa akcia prepla na sekundárnu až v októbri). Akcia, ktorú
     nastavenie nepozná, sa berie ako počítaná. Vracia
     {"prev_kept", "now_kept", "left": [(názov, predtým, teraz, prečo)], "drops": [(názov, predtým, teraz)]};
     drops sú počítané akcie s poklesom, od najväčšieho."""
@@ -1440,7 +1439,7 @@ def upload_alerts(summaries: list[dict], actions: dict[str, dict]) -> list[Alert
 
     Akcia, ktorá sa počíta do Konverzií (učí sa z nej Smart Bidding): VYSOKÉ, KRITICKÉ, keď z posledných uploadov
     neprešiel ani jeden riadok. Sekundárna akcia: INFO (nemení bidding). Stav posudzujeme hodnotením Googlu, nie
-    časom od posledného uploadu: pri e-shope s nákupom raz za pár dní je týždeň bez uploadu bežný (notebookbazarcz)."""
+    časom od posledného uploadu: pri e-shope s nákupom raz za pár dní je týždeň bez uploadu bežný."""
     by_id = {key.rsplit("/", 1)[-1]: a for key, a in actions.items()}
     out = []
     for s in summaries:
@@ -1502,8 +1501,8 @@ def conv_spike_alert(clicks: dict[str, float], conv: dict[str, float], target_da
 
 
 # Útrata bez konverzií (SPEND_NO_CONV). Predvolené prahy; config (thresholds.spend_no_conv_*) ich prepíše.
-# Kalibrácia 17. 11. 2026 na 60 dňoch 11 účtov: 14 dní × 3 CPA dalo 4 kampane (Svetloshop SK Demand Gen brány, Svetloshop CZ
-# Search a Shopping vráta, Novostav Search KE); 7 dní × 2 CPA 12 kampaní, z toho Shopping na manuálnom CPC po pár dňoch.
+# Prahy sú nastavené na histórii: 14 dní × 3 CPA dávalo pár kampaní, ktoré naozaj míňali naprázdno; 7 dní × 2 CPA
+# trojnásobok, z toho Shopping na manuálnom CPC hlásený už po pár dňoch.
 SPEND_NO_CONV_DEFAULTS = {
     "spend_no_conv_days": 14,            # okno kampane
     "spend_no_conv_cpa_mult": 3.0,       # útrata v okne ≥ N × CPA účtu → STREDNÉ
@@ -1566,7 +1565,8 @@ def spend_no_conv_alerts(per_campaign: dict, meta: dict, target_day: date, thres
     return alerts
 
 
-# Nálezy odvodené od iného typu: `skip_checks` s pôvodným typom vypne aj ich (OSVETA vypína CONV_DROP).
+# Nálezy odvodené od iného typu: `skip_checks` s pôvodným typom vypne aj ich (účet na dosah, ktorý vypína CONV_DROP,
+# nedostane ani MEASUREMENT_CHANGE).
 DERIVED_KINDS = {"MEASUREMENT_CHANGE": "CONV_DROP", "OFFLINE_UPLOAD_UNAVAILABLE": "OFFLINE_UPLOAD"}
 
 

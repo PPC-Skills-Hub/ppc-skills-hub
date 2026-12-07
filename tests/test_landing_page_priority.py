@@ -119,7 +119,7 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(pages[-1]["verdict"], "vynechať")
 
     def test_just_below_cpc_is_edge_not_skip(self):
-        # Svetloshop SK, vnútorné reflektory 10/2026: maxCPC 2,03 € oproti CPC 2,15 € (pomer 0,94)
+        # Kategória tesne pod cenou za klik: maxCPC 2,03 € oproti CPC 2,15 € (pomer 0,94) je hranica, nie vynechať.
         pages = [page("/c12", 292, 30, 2130, 2.15)]
         lp.classify(pages, roas=3.6, min_conv=10)
         self.assertAlmostEqual(pages[0]["ratio"], 0.94, places=2)
@@ -128,7 +128,7 @@ class Verdicts(unittest.TestCase):
 
 class AdsCrossCheck(unittest.TestCase):
     def test_conflict_when_ga4_underrates_long_purchase(self):
-        # Svetloshop SK 10/2026: záhradné brány, GA4 2 nákupy, Search v Ads 63 konverzií a ROAS 4,84
+        # Dlhý nákup: GA4 vidí 2 nákupy, Search v Ads 63 konverzií a ROAS 4,84 → konflikt, nie „nekonvertuje“.
         p = {"verdict": "nekonvertuje", "ads_clicks": 4604, "ads_cost": 3727.0, "ads_conv": 63.0, "ads_value": 18022.0}
         self.assertAlmostEqual(lp.ads_roas(p), 4.84, places=2)
         self.assertEqual(lp.ads_conflict(p, roas=3.6), "Ads nad cieľom")
@@ -186,7 +186,7 @@ class Prices(unittest.TestCase):
         self.assertEqual(sorted(prices), [89, 176.9, 179, 239.9])   # bez „iPhone 11“ (chýba 64GB) a bez Pro Max
 
     def test_own_shop_left_out_of_serp(self):
-        # notebookbazar 10/2026: SERP vracal vlastnú ponuku notebookbazar (219 €) ako „najlacnejšiu na trhu“
+        # SERP vracal vlastnú ponuku obchodu (219 €) ako „najlacnejšiu na trhu“; vlastná doména a subdoména von.
         items = [{"type": "organic", "domain": "www.notebookbazar.sk", "title": "ThinkPad L13 Gen 3", "price": {"current": 219}},
                  {"type": "organic", "domain": "shop.notebookbazar.sk", "title": "ThinkPad L13 Gen 3", "price": {"current": 219}},
                  {"type": "organic", "domain": "www.backmarket.sk", "title": "ThinkPad L13 Gen 3", "price": {"current": 260}}]
@@ -224,7 +224,7 @@ class Prices(unittest.TestCase):
         self.assertEqual(budget["used"], 0)                 # bez volania DataForSEO
 
     def test_refurbished_notebook_title(self):
-        # notebookbazar 10/2026: časť za „|“ a „Windows 11“ nesmú zhodu zablokovať; iná konfigurácia (8GB) áno
+        # Časť za „|“ a „Windows 11“ nesmú zhodu zablokovať; iná konfigurácia (8GB) áno.
         ours = "Lenovo ThinkPad L14 Gen 3 i5, 16GB/256GB, Windows 11 - B | Záruka: 1 rok"
         offers = [("Lenovo ThinkPad L14 Gen 3 Intel Core i5-1235U 16GB 256GB SSD", 480.0),
                   ("Lenovo ThinkPad L14 G3 14\" (2022) - Core i5 - Gen 12 (U) - 8GB - SSD 256 GB", 486.44),
@@ -233,7 +233,7 @@ class Prices(unittest.TestCase):
         self.assertEqual(lp.core_title(ours), "Lenovo ThinkPad L14 Gen 3 i5, 16GB/256GB, Windows 11 - B")
 
     def test_model_line_after_brand(self):
-        # SERP DataForSEO, Rakúsko 19. 10. 2026: „Lumex LumaDrive P Serie 4“ nesmie spárovať E ani LumaPro
+        # Rad modelu za značkou: „… P Serie 4“ nesmie spárovať rad E ani iný rad tej istej značky.
         ours = "Pohon záhradnej brány Lumex LumaDrive P série 4"
         offers = [("Lumex Garagentorantrieb LumaDrive P Serie 4", 334.5),
                   ("Lumex Garagentorantrieb LumaDrive E Serie 4", 279.83),
@@ -302,7 +302,7 @@ class NewShop(unittest.TestCase):
                 {"name": "d", "products": 2, "aov": 100.0, "cpc": 0.10},    # pod 3 produkty
                 {"name": "e", "products": 10, "aov": 100.0, "cpc": None, "asked": True},  # KP bez hľadanosti
                 {"name": "f", "products": 10, "aov": 100.0, "cpc": None},   # KP sa nepýtal (limit --kp)
-                {"name": "g", "products": 30, "aov": 6.49, "cpc": 1.96}]    # cena za meter: treba 121 % (Svetloshop SK)
+                {"name": "g", "products": 30, "aov": 6.49, "cpc": 1.96}]    # cena za meter: treba 121 %
         out = {c["name"]: c for c in lp.classify_new_shop(cats, 4.0, ref_cr=0.012)}
         self.assertEqual([out[k]["verdict"] for k in "abcdefg"],
                          ["postaviť", "hranica", "vynechať", "tenká", "bez CPC", "neoverené", "over AOV"])

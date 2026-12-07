@@ -1,7 +1,6 @@
 """Regresné testy k automatickým migráciám kampaní Googlom (21. 10. 2026).
 
-Google prepína kampane na AI Max alebo voľnú zhodu sám a change_event to neukáže (notebookbazar SEA Použité notebooky,
-16. 10. 2026). Dátum je pole kampane z API v25.1+ (knižnica google-ads 33.0.0). Archív zmien ho ukladá ako zmenu
+Google prepína kampane na AI Max alebo voľnú zhodu sám a change_event to neukáže. Dátum je pole kampane z API v25.1+ (knižnica google-ads 33.0.0). Archív zmien ho ukladá ako zmenu
 od „Google (automatická migrácia)“, denná kontrola hlási GOOGLE_MIGRATION. Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """

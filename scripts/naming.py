@@ -90,7 +90,7 @@ def group_target_mismatch(name: str, bidding_type: str, campaign_expected: str |
     own_groups: (názov skupiny, effective_target_roas, effective_target_cpa_micros) skupín so zdrojom AD_GROUP,
     inheriting: počet zapnutých skupín, ktoré cieľ dedia z kampane. Vráti (skratka v názve, popis skutočnosti),
     alebo None, keď všetky platné ciele sedia s názvom (alebo sa názov nedá overiť).
-    Svetloshop SK 11/2026: `shop_conv_troas450_sk_ziarovky`, kampaň 450 %, jediná skupina 520 %.
+    Príklad: názov s `troas450`, kampaň 450 %, jediná zapnutá skupina s vlastným cieľom 520 %.
     """
     token = strategy_token(name)
     if token is None or campaign_expected is None or not own_groups:

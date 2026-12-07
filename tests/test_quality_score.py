@@ -79,7 +79,7 @@ class Measure(unittest.TestCase):
     def test_change_and_low_share(self):
         self.assertAlmostEqual(qs.pct_change(2.0, 1.68), -0.16)
         self.assertIsNone(qs.pct_change(None, 1.0))
-        self.assertTrue(qs.is_unreliable(0.0999, 0.0999))                           # Klimaservis 10/2026: „pod 10 %“
+        self.assertTrue(qs.is_unreliable(0.0999, 0.0999))                           # API vráti „pod 10 %“
         self.assertFalse(qs.is_unreliable(0.0999, 0.2))
 
     def test_control_same_campaign_then_account(self):
@@ -99,7 +99,7 @@ class Measure(unittest.TestCase):
 class Headlines(unittest.TestCase):
     def test_missing_words(self):
         heads = qs.roots("Klimatizácia pre firmy") | qs.roots("Montáž FVE na kľúč")
-        self.assertTrue(qs.missing_in_headlines("solárne panely", heads))          # Klimaservis 10/2026
+        self.assertTrue(qs.missing_in_headlines("solárne panely", heads))
         self.assertFalse(qs.missing_in_headlines("klimatizácia pre firmy", heads))
         self.assertFalse(qs.missing_in_headlines("klimatizácie firmám", heads))     # iný tvar, rovnaký koreň
 

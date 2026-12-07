@@ -1,6 +1,6 @@
 """Regresné testy k scripts/search_forecast.py (výber slov, ponuky, financovanie, interval, bod zvratu).
 
-Modelové prípady sú z Svetloshop SK, záhradné brány (Keyword Planner 2. 11. 2026). Bežia bez API a bez zápisov:
+Modelové prípady sú z jednej kategórie e-shopu (Keyword Planner). Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
@@ -135,7 +135,7 @@ class Rates(unittest.TestCase):
 
 
 class CeilingAgainstReality(unittest.TestCase):
-    """Svetloshop SK 12/2026: strop prognózy oproti kampaniam, ktoré v účte bežia."""
+    """Strop prognózy oproti kampaniam, ktoré v účte bežia."""
 
     def test_reachable_keeps_rank_loss_not_budget_loss(self):
         self.assertAlmostEqual(sf.reachable_clicks(1103, 0.58, 0.24), 1445.3, places=0)

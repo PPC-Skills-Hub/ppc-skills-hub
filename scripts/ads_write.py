@@ -8,7 +8,7 @@ Zápisy do Google Ads s poistkami
     v kóde:
       - náhľad (validate_only) je predvolený, zapisuje sa až s --apply; Google zápis overí v oboch prípadoch,
       - maska update obsahuje presne zadané polia, aj s hodnotou False / 0 / "" (field_mask() ich vynecháva,
-        zápis potom „prejde“ a nič nezmení: svetloshop_cz 23. 9. 2026),
+        zápis potom „prejde“ a nič nezmení),
       - odstránenie len s allow_remove=True (predvolene sa pozastavuje),
       - nová kampaň len so stavom PAUSED (zapína sa po overení, CLAUDE.md a rozbeh B0),
       - zmena rozpočtu nad BUDGET_JUMP_PCT a cieľa tROAS/tCPA nad TARGET_JUMP_PCT len s allow_large=True,
@@ -212,7 +212,7 @@ def guard(infos: list[dict], current: dict, allow_remove: bool = False, allow_la
                     stop.append(f"{label}: {path} {old} → {new} ({change:+.0f} %), viac než ±{TARGET_JUMP_PCT} %. "
                                 f"Ak to používateľ schválil, daj allow_large=True.")
             elif leaf in TARGET_LEAVES and res == "ad_group":
-                # Vlastný cieľ skupiny prebíja cieľ kampane (Svetloshop SK 11/2026: kampaň 450 %, skupina 520 %).
+                # Vlastný cieľ skupiny prebíja cieľ kampane (kampaň môže mať 450 % a skupina 520 %).
                 # Zrušený cieľ skupiny = skupina zdedí cieľ kampane, ktorý môže byť iný.
                 if not new and old and not allow_bidding_change:
                     stop.append(f"{label}: {path} {old} → bez vlastného cieľa, skupina zdedí cieľ kampane. Over, "
@@ -303,7 +303,7 @@ class WriteRun:
         """Úprava s maskou presne zo zadaných ciest (aj False / 0 / "").
 
         Hodnota None pole vymaže: cesta ide do masky, pole ostane nenastavené. Tak sa ruší napr. vlastný cieľ
-        skupiny (ad_group.target_roas); hodnotu 0 Google odmietne (RangeError TOO_LOW, Svetloshop SK 19. 11. 2026).
+        skupiny (ad_group.target_roas); hodnotu 0 Google odmietne (RangeError TOO_LOW).
         """
         mop, op = self._mop(resource)
         op.update.resource_name = resource_name
@@ -419,7 +419,7 @@ class WriteRun:
             found = self._exists(res, created + removed)
             # Uzol stromu produktov (listing group) nahradený v tom istom behu dostane to isté ID: Google ho skladá
             # z hodnoty uzla. Odstránený a nový zdroj sú potom jeden resource name a „stále existuje“ je správne
-            # (notebookbazar 4. 12. 2026: UNIT „notebook“ → SUBDIVISION „notebook“, falošná nezhoda zastavila beh).
+            # (napr. uzol UNIT nahradený uzlom SUBDIVISION s tou istou hodnotou; falošná nezhoda by zastavila beh).
             reused = set(created) & set(removed)
             problems += [f"{res} {n}: po vytvorení ho účet nevracia" for n in created if n not in found]
             problems += [f"{res} {n}: po odstránení stále existuje" for n in removed

@@ -1,7 +1,7 @@
 """Regresný test konverzačných atribútov v /feed-audit (scripts/feed_audit.py v1.6, 31. 10. 2026).
 
 Atribúty pre AI Mode z GML 5/2026 sa rátajú za všetky produkty, varianty (item_group_title, variant_option) len
-v skupinách s aspoň dvoma produktmi: notebookbazar má item_group_id pri každom produkte zvlášť. Beží bez API:
+v skupinách s aspoň dvoma produktmi: feed môže mať item_group_id pri každom produkte zvlášť. Beží bez API:
     .venv/bin/python -m unittest discover -s tests -v
 """
 

@@ -138,7 +138,7 @@ class PrecisionTest(unittest.TestCase):
         self.assertIsNone(inc.precision(0.1, 0.0))
 
     def test_shares_from_ga4_not_ads(self):
-        # Ads pripisuje brandu 3,5× viac nákupov než GA4 (notebookbazar 10/2026); podiel pre test je z GA4
+        # Ads pripisuje brandu niekoľkonásobne viac nákupov než GA4; podiel pre test je z GA4
         c = {"conv": 60.0, "value": 50000.0, "ga4_tr": 17.0, "ga4_rev": 4400.0}
         den = {"tr": 243.0, "rev": 150000.0, "gtr": 69.0, "grev": 40000.0}
         ga4 = inc.campaign_shares(c, den)
@@ -159,7 +159,7 @@ class PrecisionTest(unittest.TestCase):
 
 class NonbrandTest(unittest.TestCase):
     def test_nonbrand_is_not_brand(self):
-        # notebookbazar 10/2026: „nonbrand“ v názve sa zaradilo ako brand (aj v landing_page_priority.py)
+        # „nonbrand“ v názve sa zaradilo ako brand (aj v landing_page_priority.py)
         self.assertEqual(inc.classify("s_conv_sk_nonbrand-bazar-notebooky_evergreen", "SEARCH", ["notebookbazar"]), "search")
         self.assertEqual(inc.classify("SK | Search | Non-brand", "SEARCH", []), "search")
         self.assertEqual(inc.classify("s_conv_sk_brand_evergreen", "SEARCH", ["notebookbazar"]), "brand")
@@ -316,7 +316,7 @@ class EpisodeEffectTest(unittest.TestCase):
 class RangeTest(unittest.TestCase):
     def test_required_if(self):
         be = 1.23 / 0.6                                                  # bod zvratu 2,05
-        self.assertAlmostEqual(inc.required_if(197.0, be), be / 197.0)   # notebookbazar brand: ~1 %
+        self.assertAlmostEqual(inc.required_if(197.0, be), be / 197.0)   # brand s vysokým ROAS: ~1 %
         self.assertAlmostEqual(inc.required_if(40.0, 50.0, lead=True), 0.8)
         self.assertIsNone(inc.required_if(3.0, None))
 

@@ -73,13 +73,13 @@ VSTUP
 POUŽITIE
     python3 scripts/rsa_lint.py clients/novostav/ads/2026-11-rsa-ponuky-priestorov.md \\
         --facts clients/novostav/brief.md --url https://novostav.sk/priestory-na-prenajom/
-    python3 scripts/rsa_lint.py ad.csv --facts fakty.md --keyword "prenájom kancelárie žilina" --acronyms LEED,ALFA
+    python3 scripts/rsa_lint.py ad.csv --facts fakty.md --keyword "zimné pneumatiky bratislava" --acronyms ABS,SUV
     python3 scripts/rsa_lint.py subor.md --ad 2            # len druhá reklama v súbore (číslo alebo časť názvu)
 
     --facts     súbor s podkladmi (brief, text landing page, schválené assety); opakovateľné
     --url       landing page, ktorej text (title, meta description, obsah) sa pridá k podkladom; opakovateľné
     --keyword   kľúčové slovo, ktoré má mať nadpis so všetkými slovami (poradie a predložky nerozhodujú); opakovateľné
-    --acronyms  slová veľkými písmenami, ktoré sú značkou alebo skratkou (LEED,ITALPANNELLI)
+    --acronyms  slová veľkými písmenami, ktoré sú značkou alebo skratkou (ABS,SUV)
     --ad        kontrolovať len reklamu s týmto poradím alebo časťou názvu
     --channel   rsa | pmax | dg: typ všetkých reklám v súbore (inak sa určí z nadpisov sekcií)
     --today     YYYY-MM-DD: referenčný dátum pre odpočet (predvolene dnes)
@@ -519,7 +519,7 @@ def parse_countdowns(text: str) -> list[Countdown]:
 
 
 def same_word(a: str, b: str) -> bool:
-    """Dva tvary toho istého slova (kancelárie / kancelárií, Žilina / Žiliny), nie len rovnaký začiatok
+    """Dva tvary toho istého slova (pneumatiky / pneumatík, Bratislava / Bratislavy), nie len rovnaký začiatok
     (Center / centre): spoločný začiatok aspoň 5 písmen a líšia sa najviac poslednými dvoma písmenami kratšieho."""
     fa, fb = fold(a), fold(b)
     if fa == fb:

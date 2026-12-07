@@ -21,28 +21,28 @@ class Poisson(unittest.TestCase):
         self.assertEqual(ar.poisson_cdf(2, 0.0), 1.0)
 
     def test_large_counts_do_not_overflow(self):
-        # Svetloshop SK brand: stovky konverzií; pôvodný súčet s lam**i pretiekol.
+        # Brand so stovkami konverzií: pôvodný súčet s lam**i pretiekol.
         self.assertAlmostEqual(ar.poisson_cdf(400, 400.0), 0.513, places=2)
 
 
 class SegmentTest(unittest.TestCase):
     def test_exclude_needs_three_expected(self):
-        # Svetloshop HU Shopping záhradné brány: vek 25–34, 0 konverzií pri 4,2 očakávaných.
+        # Vekový segment v Shoppingu: 0 konverzií pri 4,2 očakávaných.
         t = ar.segment_test(41669, 0, 41669 * 10, 42)
         self.assertEqual(t["verdict"], "exclude")
         self.assertEqual(ar.segment_test(100, 0, 1000, 20)["verdict"], "thin")     # očakávané 2
 
     def test_costly_and_strong(self):
-        # Svetloshop HU Display remarketing: vek 55–64, 3 konverzie pri 13,5 očakávaných.
+        # Display remarketing: 3 konverzie pri 13,5 očakávaných.
         self.assertEqual(ar.segment_test(24122, 3, 89300, 50)["verdict"], "costly")
-        # Svetloshop CZ záhradné vrata: záujmový segment 14,5 konverzie pri 4,4 očakávaných.
+        # Záujmový segment: 14,5 konverzie pri 4,4 očakávaných.
         self.assertEqual(ar.segment_test(6720, 14.5, 89158, 57.9)["verdict"], "strong")
 
     def test_inline(self):
         self.assertEqual(ar.segment_test(1000, 10, 10000, 100)["verdict"], "inline")
 
     def test_by_chance(self):
-        # Svetloshop SK 67 segmentov publík → ~3,4 náhodných nálezov; 2 nájdené sú v pásme náhody.
+        # 67 segmentov publík → ~3,4 náhodných nálezov; 2 nájdené sú v pásme náhody.
         self.assertAlmostEqual(ar.by_chance(67), 3.35)
 
     def test_chance_text(self):
@@ -58,13 +58,13 @@ class Lists(unittest.TestCase):
         return {**base, **kw}
 
     def test_can_serve(self):
-        # Svetloshop SK: „All Visitors – shop.svetloshop.sk“ 0 / 0 → nebeží; svetloshop.sk 2 000 / 4 500 → beží.
+        # Zoznam starej domény 0 / 0 → nebeží; zoznam hlavnej domény 2 000 / 4 500 → beží.
         self.assertFalse(ar.can_serve(self.ul()))
         self.assertTrue(ar.can_serve(self.ul(size_search=2000, size_display=4500)))
         self.assertTrue(ar.can_serve(self.ul(size_search=40, size_display=190)))   # stačí jedna sieť
 
     def test_lookalike_has_no_size(self):
-        # Pekarex: lookalike segmenty Demand Gen vracajú 0, nie je to nález.
+        # Lookalike segmenty Demand Gen vracajú 0, nie je to nález.
         self.assertIsNone(ar.can_serve(self.ul(type="LOOKALIKE")))
         self.assertIsNone(ar.can_serve(self.ul(type="SIMILAR")))
 
@@ -102,11 +102,11 @@ class Demographics(unittest.TestCase):
         self.assertEqual(ar.bid_suggestion("strong", "MANUAL_CPC", 10, 11.5), "+15 %")
         self.assertIsNone(ar.bid_suggestion("costly", "TARGET_ROAS", 13.5, 3))      # Smart Bidding ignoruje
         self.assertIsNone(ar.bid_suggestion("inline", "MANUAL_CPC", 10, 10))
-        # Svetloshop HU Shopping na Ručnej CPC: Shopping úpravu ponuky pre vek neprijme.
+        # Shopping na Ručnej CPC: Shopping úpravu ponuky pre vek neprijme.
         self.assertIsNone(ar.bid_suggestion("costly", "MANUAL_CPC", 9.7, 3, "SHOPPING"))
 
     def test_rest_of_account(self):
-        # Svetloshop CZ: 18–24 vylúčené v 3 skupinách záhradných vrat, zvyšok účtu 2 973 Kč a 8 konverzií.
+        # 18–24 vylúčené v 3 skupinách, zvyšok účtu 2 973 Kč a 8 konverzií.
         rows = [{"ad_group_id": 1, "value": "AGE_RANGE_18_24", "cost": 500.0, "conv": 0.0},
                 {"ad_group_id": 9, "value": "AGE_RANGE_18_24", "cost": 2973.0, "conv": 8.0},
                 {"ad_group_id": 9, "value": "AGE_RANGE_25_34", "cost": 100.0, "conv": 1.0}]

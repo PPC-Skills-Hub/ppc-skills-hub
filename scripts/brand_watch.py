@@ -50,7 +50,7 @@ IS_MIN = 0.90
 BUDGET_LOST_MAX = 0.10
 MIN_CLICKS = 30
 WINDOW_WEEKS = 4
-BRAND_WORDS = ["znack"]     # okrem „brand“; vlastnú značku nepridávame, nesú ju v názve aj nebrandové kampane (Kurzonline)
+BRAND_WORDS = ["znack"]     # okrem „brand“; vlastnú značku nepridávame, nesú ju v názve aj nebrandové kampane
 
 
 # ---------- čisté výpočty ----------

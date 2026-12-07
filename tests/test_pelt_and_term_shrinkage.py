@@ -79,7 +79,7 @@ class Pelt(unittest.TestCase):
         self.assertIsNone(sm.rate_drop(ctr_days([(40, 0.015), (20, 0.008), (30, 0.015)]), 100))
 
     def test_launch_week_spike_is_not_the_peak(self):
-        # OSVETA 9/2026: prvý týždeň 2,80 %, potom 27 dní 2,19 %. Usadenie po spustení nie je únava.
+        # Prvý týždeň 2,80 %, potom 27 dní 2,19 %. Usadenie po spustení nie je únava.
         self.assertIsNone(sm.rate_drop(ctr_days([(7, 0.028), (53, 0.0215)]), 100))
         # Týždňový výkyv uprostred (2,28 → 2,72 → 2,16 %) tiež nie.
         self.assertIsNone(sm.rate_drop(ctr_days([(20, 0.0228), (7, 0.0272), (10, 0.0216)]), 100))
@@ -185,7 +185,7 @@ class CreativeFatigue(unittest.TestCase):
 
 class Automation(unittest.TestCase):
     def test_generated_videos_are_flagged(self):
-        # Pekarex 12. 11. 2026: multi-asset reklama s dizajnovými verziami a videami z obrázkov.
+        # Multi-asset reklama s dizajnovými verziami a videami z obrázkov.
         a = dv.automation_summary({"GENERATE_ANIMATED_IMAGES_FROM_OTHER_ASSETS": "OPTED_OUT",
                                    "GENERATE_DESIGN_VERSIONS_FOR_IMAGES": "OPTED_IN",
                                    "GENERATE_VIDEOS_FROM_OTHER_ASSETS": "OPTED_IN"})
@@ -239,7 +239,7 @@ class TermShrinkage(unittest.TestCase):
         self.assertAlmostEqual(t["cvr_eb"], 0.04, places=6)
 
     def test_spread_in_one_campaign_is_not_lost_in_account(self):
-        # notebookbazar 12. 11. 2026: v brande sa dopyty líšia (2 % oproti 10 %), nebrand je v rámci náhody. V súčte za účet
+        # V brande sa dopyty líšia (2 % oproti 10 %), nebrand je v rámci náhody. V súčte za účet
         # vyšlo „nelíšia sa“; odhad po kampaniach rozdiel v brande nájde a nebrand nechá pri miere kampane.
         brand = [term(520, 11, 2), term(60, 6, 2), term(80, 9, 2), term(40, 5, 2), term(30, 3, 2), term(25, 3, 2)]
         pool = [term(100, 4) for _ in range(20)] + brand
@@ -253,7 +253,7 @@ class TermShrinkage(unittest.TestCase):
         self.assertTrue(ng.strong_winner(other))
 
     def test_conversion_without_click_does_not_crash(self):
-        # Svetloshop SK 12. 11. 2026: dopyt s 1 konverziou a 0 klikmi (konverzia z kliku pred oknom) zhodil výpis.
+        # Dopyt s 1 konverziou a 0 klikmi (konverzia z kliku pred oknom) zhodil výpis.
         t = term(0, 1)
         ng.shrink_terms([t], {1: 0.04}, self.pool())
         self.assertIsNone(t["cvr_raw"])

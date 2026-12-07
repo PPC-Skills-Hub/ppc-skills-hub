@@ -15,7 +15,7 @@ import monthly_report as mr  # noqa: E402
 
 class Reach(unittest.TestCase):
     def test_overlap_from_campaign_sum(self):
-        # Pekarex 10/2026: účet 266 970, kampane spolu 297 825 → 10 % zo súčtu sú ľudia rátaní viackrát.
+        # Účet 266 970, kampane spolu 297 825 → 10 % zo súčtu sú ľudia rátaní viackrát.
         campaigns = [{"users": 172563}, {"users": 64935}, {"users": 59174}, {"users": 1153}]
         self.assertAlmostEqual(mr.overlap(266970, campaigns), 0.1036, places=3)
         self.assertIsNone(mr.overlap(0, campaigns))

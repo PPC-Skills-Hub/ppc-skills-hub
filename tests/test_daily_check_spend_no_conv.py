@@ -1,8 +1,8 @@
 """Regresné testy k nálezu SPEND_NO_CONV (útrata bez konverzií) v scripts/daily_check.py.
 
 Nález (17. 11. 2026) dáva v dennej kontrole navrch kampane s útratou a nulou konverzií. CONV_DROP
-stráži prepad konverzií účtu, nie kampaň, ktorá dlhodobo míňa bez konverzie (Svetloshop SK Demand Gen brány: 220 € za
-14 dní, CPA účtu 25 €, 0 konverzií za 60 dní). Bežia bez API a bez zápisov:
+stráži prepad konverzií účtu, nie kampaň, ktorá dlhodobo míňa bez konverzie (Demand Gen kampaň s útratou
+niekoľkonásobku CPA účtu a bez konverzie za 60 dní). Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
@@ -93,7 +93,7 @@ class SpendNoConv(unittest.TestCase):
         self.assertEqual(run(per, met, {"spend_no_conv_min_abs": 8000.0}), [])   # 8 000 HUF → pod prahom
 
     def test_unreliable_account_cpa_skipped(self):
-        # Účet so 4 konverziami za 30 dní (Klimaservis, OSVETA): CPA účtu nie je merítko
+        # Účet so 4 konverziami za 30 dní: CPA účtu nie je merítko
         per = {1: series(10.0, 0.0), 2: series(20.0, 0.0)}
         per[1]["conversions"][TARGET - timedelta(days=20)] = 4.0
         met = {1: meta("a"), 2: meta("b")}

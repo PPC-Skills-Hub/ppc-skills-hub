@@ -159,7 +159,7 @@ class BrandExclusionTest(unittest.TestCase):
 
 
 class DeadTreeIdsTest(unittest.TestCase):
-    """Audit checklist bod 11: item ID v strome, ktoré feed nemá (Svetloshop CZ: „-334“ vs. „-334_…“)."""
+    """Audit checklist bod 11: item ID v strome, ktoré feed nemá (strom „-334“, feed už „-334_…“)."""
 
     def test_dead_ids(self):
         nodes = [{"campaign": "CZ | SHO | Vnitřní žiarovky", "group": "g", "item": "-334", "included": True},

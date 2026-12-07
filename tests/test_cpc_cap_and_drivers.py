@@ -56,7 +56,7 @@ class CapCheck(unittest.TestCase):
         self.assertIsNone(ba.cap_check(campaign(channel="PERFORMANCE_MAX"), 100.0, 200))
         self.assertIsNone(ba.cap_check(campaign("MANUAL_CPC", cap=1.0), 100.0, 200))
         self.assertEqual(ba.cap_check(campaign(cap=1.0), 30.0, 60)["state"], "MÁLO KLIKOV")
-        # Itpodpora 10/2026: Max. kliknutia s pár klikmi = zámer, nie „málo klikov“.
+        # Max. kliknutia s pár klikmi = zámer, nie „málo klikov“.
         self.assertEqual(ba.cap_check(campaign("TARGET_SPEND", cap=3.5), 167.0, 52)["state"], "ZÁMER")
         self.assertEqual(ba.cap_check(campaign("TARGET_SPEND", cap=5.0), 100.0, 200)["state"], "BEZ ÚČINKU")
 

@@ -21,7 +21,7 @@ def shop(mobile: dict, desktop: dict) -> dict:
     return {"mobile": mobile, "desktop": desktop}
 
 
-# Okno pred poklesom v tvare Svetloshop SK (bez begin_checkout): nákupy 40 + 20, zapojené relácie 3 000 + 500
+# Okno pred poklesom e-shopu bez begin_checkout: nákupy 40 + 20, zapojené relácie 3 000 + 500
 PREV = shop({"sessions": 3000, "view_item": 4000, "add_to_cart": 400, "purchase": 40},
             {"sessions": 500, "view_item": 600, "add_to_cart": 180, "purchase": 20})
 

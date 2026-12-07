@@ -10,7 +10,7 @@ UTM setup pre Google Ads účet (štandard nástroja).
        utm_source=google&utm_medium=cpc&utm_campaign={_campaign}&utm_id={campaignid}
        &utm_term={keyword}{product_id}&utm_content={creative}&utm_source_platform=Google+Ads
      (utm_term: Search = kľúčové slovo, Shopping/PMax = ID kliknutého produktu). Účet s naším predchádzajúcim
-     štandardom (PREVIOUS_SUFFIXES) aktualizuje bez --force-suffix. Pilot na Svetloshop SK overený v GA4 22. 10. 2026
+     štandardom (PREVIOUS_SUFFIXES) aktualizuje bez --force-suffix. Pilot na jednom účte overený v GA4
      (PILOT_VERIFIED = True), nový suffix teda dostane každý účet; zmena účtu len po schválení používateľa.
   3. Synchronizuje custom parameter `campaign` ({_campaign}) na aktívnych
      kampaniach (ENABLED, experiment_type = BASE; s --include-paused aj PAUSED)
@@ -64,8 +64,8 @@ PREVIOUS_SUFFIXES = [
     "&utm_term={keyword}&utm_content={creative}&utm_source_platform=Google+Ads",   # do 2026-10-19
 ]
 # Pilot {product_id}: pred overením dostali nový suffix len PILOT_ACCOUNTS, ostatné účty predchádzajúci štandard
-# (inak len s --rollout). Overený v GA4 na Svetloshop SK 2026-10-22 (clients/svetloshop/log.md), odvtedy platí pre všetky účty.
-PILOT_ACCOUNTS = {"1000403257"}   # Svetloshop SK, od 2026-10-19
+# (inak len s --rollout). Overený v GA4 na pilotnom účte, odvtedy platí pre všetky účty.
+PILOT_ACCOUNTS = {"1000403257"}   # pilotný účet, od 2026-10-19
 PILOT_VERIFIED = True
 PARAM_KEY = "campaign"
 
@@ -186,7 +186,7 @@ def main():
         if cust.final_url_suffix in (SUFFIX, target):
             print("\n✅ Účtový suffix je už nastavený podľa štandardu.")
             if target != SUFFIX:
-                print("   ⏸  Nový suffix s {product_id} je v pilote na Svetloshop SK a čaká na overenie v GA4 (log Svetloshop SK,\n"
+                print("   ⏸  Nový suffix s {product_id} je v pilote na pilotnom účte a čaká na overenie v GA4 (log klienta,\n"
                       "      operations/terminy.csv). Tento účet ostáva na predchádzajúcom; po overení a schválení --rollout.")
         elif cust.final_url_suffix in PREVIOUS_SUFFIXES and not cust.tracking_url_template:
             set_suffix = True
@@ -201,7 +201,7 @@ def main():
             set_suffix = True
             print(f"\n→ Nastavím účtový suffix:\n   {target}")
             if target != SUFFIX:
-                print("   (bez {product_id}: nový štandard čaká na overenie pilotu na Svetloshop SK)")
+                print("   (bez {product_id}: nový štandard čaká na overenie pilotu)")
 
     param_changes = []
     for r in camps:

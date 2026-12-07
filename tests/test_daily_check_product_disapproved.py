@@ -1,6 +1,6 @@
-"""Regresné testy k PRODUCT_DISAPPROVED v scripts/daily_check.py (3. 12. 2026). Prípady z účtov v deň zavedenia: Svetloshop SK sieťovina „Product page
-unavailable“ a Lumex Lumina „Promotional overlay“ pod prahom FEED_DROP; notebookbazar a notebookbazarcz zamietnuté predané
-kusy bez klikov (šum). Bez API a bez zápisov."""
+"""Regresné testy k PRODUCT_DISAPPROVED v scripts/daily_check.py. Modelové prípady: pár produktov so zamietnutím
+„Product page unavailable“ a „Promotional overlay“ pod prahom FEED_DROP; zamietnuté predané kusy bez klikov (šum).
+Bez API a bez zápisov."""
 
 import sys
 import unittest

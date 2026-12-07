@@ -25,7 +25,7 @@ VÝPOČET
     ostatných („požičaná ponuka“). Strop klikov slova = hľadanosť × CTR. Rozpočet ide na slová od najhľadanejšieho
     (alebo v poradí zo súboru --only), každé do svojho stropu. Miera konverzie: stredný = posledných 90 dní,
     priaznivý a opatrný = hranice 90 % intervalu (Wilson) z tých istých 90 dní, nie najlepší a najhorší mesiac;
-    6 mesiacov len na porovnanie (Svetloshop SK záhradné brány: 90 dní 0,54 %, 6 mesiacov 1,26 %, trend sa zmenil).
+    6 mesiacov len na porovnanie (pri zmene trendu sa 90 dní a 6 mesiacov môžu líšiť aj viac než dvojnásobne).
 
     Skript LEN ČÍTA (účet) a nič nemení. Keyword Planner volá `keyword_planner.py`, nie tento skript.
 
@@ -116,11 +116,11 @@ def spelled(keyword: str) -> int:
 def merge_variants(rows: list[dict]) -> tuple[list[dict], list[tuple[str, str, list[str]]]]:
     """Blízke varianty, ktoré v kampani zachytí jedno slovo, ako jeden riadok plánu.
 
-    Keyword Planner pri nápadoch vracia blízke varianty ako samostatné riadky (overené 2. 12. 2026 na
-    vonkajších žiarovky: 11 dvojíc s identickou hľadanosťou, ponukami aj mesačným radom). Pravidlá:
+    Keyword Planner pri nápadoch vracia blízke varianty ako samostatné riadky (overené 2. 12. 2026: aj
+    desiatka dvojíc s identickou hľadanosťou, ponukami aj mesačným radom v jednej téme). Pravidlá:
     - rovnaké slová (diakritika, poradie) s identickými číslami = jedno hľadanie, ráta sa raz;
-    - rovnaké slová s rôznymi číslami = Planner ich meria zvlášť („vonkajšie žiarovky“ 4 400, „vonkajsie ziarovky“
-      1 300, iná špička), slovo v účte zachytí oba tvary: hľadanosť a mesačný rad sa sčítajú, ponuky ostanú
+    - rovnaké slová s rôznymi číslami = Planner ich meria zvlášť (tvar s diakritikou a bez nej, každý s inou
+      hľadanosťou a špičkou), slovo v účte zachytí oba tvary: hľadanosť a mesačný rad sa sčítajú, ponuky ostanú
       z najhľadanejšieho tvaru;
     - iné slová s identickými číslami od SAME_NUMBERS_MIN hľadaní a s nerovným radom = Planner ich zlúčil ako
       blízke varianty („tree removal austin“ a „… tx“), ráta sa raz. Pod prahom sa čísla zhodujú náhodou.

@@ -18,7 +18,7 @@ class Competitors(unittest.TestCase):
         self.assertTrue(cg.ignored("dom.bazos.sk", "svetloshop.sk", []))
         self.assertTrue(cg.ignored("www.heureka.sk", "svetloshop.sk", []))
         self.assertTrue(cg.ignored("shop.svetloshop.sk", "svetloshop.sk", []))
-        self.assertFalse(cg.ignored("www.najreflektory.sk", "svetloshop.sk", []))
+        self.assertFalse(cg.ignored("www.konkurent-b.sk", "svetloshop.sk", []))
         self.assertTrue(cg.ignored("www.hornbach.sk", "svetloshop.sk", ["hornbach."]))
 
     def test_score_is_sum_of_three_signals(self):
@@ -31,7 +31,7 @@ class Competitors(unittest.TestCase):
 
     def test_domain_stem(self):
         self.assertEqual(cg.domain_stem("www.hornbach.sk"), "hornbach")
-        self.assertEqual(cg.domain_stem("reflektory-online.sk"), "reflektoryonline")
+        self.assertEqual(cg.domain_stem("obchod-online.sk"), "obchodonline")
 
 
 class Pages(unittest.TestCase):

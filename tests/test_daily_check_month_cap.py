@@ -1,7 +1,7 @@
 """Regresné testy k mesačnému stropu rozpočtu (MONTH_CAP) v scripts/daily_check.py.
 
-Prípad, ktorý ho vyvolal (30. 10. 2026): Svetloshop HU 29. 10. hlásila VYSOKÝ SPEND_DROP −55 %, hoci Google len brzdil
-kampaň Reflektory na mesačnom strope (30 000 HUF/deň, od 1. 882 072 zo stropu 912 000). Bežia bez API a bez zápisov:
+Prípad, ktorý ho vyvolal: denná kontrola hlásila VYSOKÝ SPEND_DROP, hoci Google len brzdil kampaň blízko
+mesačného stropu (30,4 × denný rozpočet, takmer celý minutý ku koncu mesiaca). Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
 

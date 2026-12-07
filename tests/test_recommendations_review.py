@@ -40,7 +40,7 @@ class Rules(unittest.TestCase):
 
 class BudgetVerdict(unittest.TestCase):
     def test_marginal_return_below_target_is_dismissed(self):
-        # Svetloshop SK 18. 11. 2026, PMax Reflektory: +1 204 € za +2 384 € hodnoty pri cieli 350 %.
+        # Navýšenie: +1 204 € za +2 384 € hodnoty pri cieli 350 %.
         verdict, why = rr.budget_verdict(delta(cost=1204, value=2384), "roas", 3.5)
         self.assertEqual(verdict, rr.DISMISS)
         self.assertIn("198 %", why)
@@ -108,7 +108,7 @@ class Uplift(unittest.TestCase):
         return {**rec("CAMPAIGN_BUDGET"), "campaign_ids": [campaign_id], "verdict": verdict}
 
     def test_budget_uses_campaign_value(self):
-        # Svetloshop SK 18. 11. 2026: PMax Reflektory 2,78 b., Shopping brány 0,24 b. z 5,77 b. za typ.
+        # Dve kampane: 2,78 b. a 0,24 b. z 5,77 b. za typ.
         recs = [self.budget("pmax"), self.budget("brany")]
         rr.attach_uplift(recs, {"CAMPAIGN_BUDGET": 5.77},
                          {("CAMPAIGN_BUDGET", "pmax"): 2.78, ("CAMPAIGN_BUDGET", "brany"): 0.24})
@@ -143,13 +143,13 @@ class Uplift(unittest.TestCase):
         self.assertEqual(rr.projected_score(0.95, 10.0), 100.0)
 
     def test_account_without_score_has_no_projection(self):
-        # Notebookbazar CZ 18. 11. 2026: Google skóre neuvádza.
+        # Účet, pri ktorom Google skóre neuvádza.
         self.assertIsNone(rr.projected_score(0.0, 5.0))
         self.assertEqual(rr.projection_text(0.0, 5.0), "—")
 
 
 class SharedAccount(unittest.TestCase):
-    """Kontrola 19. 11. 2026, bod 6: zdieľaný účet s campaign_prefix (OSVETA „VA | OSVETA |“)."""
+    """Kontrola 19. 11. 2026, bod 6: zdieľaný účet s campaign_prefix (kampane klienta majú spoločnú predponu)."""
     PREFIX = "VA | OSVETA |"
 
     def recs(self):
@@ -186,7 +186,7 @@ class Texts(unittest.TestCase):
         self.assertEqual(rr.estimate_text(delta(), "EUR"), "—")
 
     def test_estimate_rounded_to_zero_is_a_dash(self):
-        # itpodpora.sk 18. 11. 2026: odhad 0,2 EUR sa vypísal ako „náklady +0 EUR“.
+        # Odhad 0,2 EUR sa vypísal ako „náklady +0 EUR“.
         self.assertEqual(rr.estimate_text(delta(cost=0.2, clicks=0.3), "EUR"), "—")
 
     def test_estimate_names_value_and_cost(self):

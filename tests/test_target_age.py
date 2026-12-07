@@ -1,6 +1,6 @@
 """Regresné testy k scripts/target_age.py (pravidlá cieľovky, mimo cieľovky, súhrn).
 
-Modelové prípady sú z Svetloshop SK, Demand Gen záhradné brány (cieľovka 25–64, 2. 11. 2026). Bez API:
+Modelové prípady: kampaň Demand Gen s cieľovkou 25–64. Bez API:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
@@ -37,7 +37,7 @@ class Outside(unittest.TestCase):
         self.assertIsNone(ta.outside("AGE_RANGE_UNDETERMINED", t))
         self.assertFalse(ta.outside("AGE_RANGE_25_34", (30, 50)))     # prekryv sa ráta ako v cieľovke
 
-    def test_summary_svetloshop_dg(self):
+    def test_summary_demand_gen(self):
         # skupina s vlastným publikom 25. 10.–1. 11.: 65+ 15,04 €, 18–24 0,47 € z 49,02 €
         rows = [{"age": "AGE_RANGE_18_24", "impressions": 284, "cost": 0.47, "conv": 0},
                 {"age": "AGE_RANGE_45_54", "impressions": 4173, "cost": 7.57, "conv": 0},

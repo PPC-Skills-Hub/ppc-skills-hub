@@ -46,15 +46,15 @@ class Flags(unittest.TestCase):
         self.assertEqual(be.flag_days(clicks, conv), [])
 
     def test_single_over_day_is_not_flagged(self):
-        # Svetloshop HU 16. 9. 2026: 20 oproti 5 v jeden deň, osamotený deň sám na nález nestačí.
+        # 20 oproti 5 v jeden deň: osamotený deň sám na nález nestačí.
         clicks, conv = series(56, 100), series(56, 5)
         conv["2026-07-06"] = 20
         self.assertEqual(be.flag_days(clicks, conv), [])
 
     def test_single_extreme_day_is_flagged(self):
-        # notebookbazar 26. 8. 2026 pri prechode na serverové meranie: 26,5 konverzie oproti bežným 2–7.
+        # Prechod na serverové meranie: 26,5 konverzie oproti bežným 2–7.
         clicks, conv = series(56, 180), series(56, 4)
-        conv["2026-07-06"], clicks["2026-07-06"] = 26.5, 114      # skutočné čísla: kliky boli pod 70 % očakávania
+        conv["2026-07-06"], clicks["2026-07-06"] = 26.5, 114      # kliky pod 70 % očakávania
         flags = be.flag_days(clicks, conv)
         self.assertEqual([(f["kind"], f["start"]) for f in flags], [("over", "2026-07-06")])
 
@@ -75,7 +75,7 @@ class Flags(unittest.TestCase):
         self.assertEqual(be.flag_days(clicks, conv), [])
 
     def test_traffic_spike_is_not_flagged(self):
-        # Rastúci účet (itpodpora, Klimaservis 09/2026): kliky nad očakávaním nie sú chyba merania.
+        # Rastúci účet: kliky nad očakávaním nie sú chyba merania.
         clicks, conv = series(56, 100), series(56, 10)
         clicks["2026-07-06"] = 300
         self.assertEqual(be.flag_days(clicks, conv), [])
@@ -122,8 +122,8 @@ class Marks(unittest.TestCase):
 
 
 class Season(unittest.TestCase):
-    def test_lift_svetloshop_black_friday_2025(self):
-        # Svetloshop SK 28. 11. – 1. 12. 2025: 40,6 nákupu z 1 438 klikov oproti 233,5 z 11 806 = +43 %.
+    def test_lift_black_friday_2025(self):
+        # Black Friday: 40,6 nákupu z 1 438 klikov oproti 233,5 z 11 806 = +43 %.
         lift = be.event_lift(40.6, 1438, 233.5, 11806)
         self.assertAlmostEqual(lift, 1.4275, places=3)
         result = be.size_adjustment([{"lift": lift, "conv": 40.6}])

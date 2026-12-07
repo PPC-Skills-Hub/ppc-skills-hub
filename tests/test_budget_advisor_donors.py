@@ -9,7 +9,7 @@ import budget_advisor  # noqa: E402
 
 class SavingsDonorsTest(unittest.TestCase):
     def test_brand_preverit_bez_plnenia_ciela_nie_je_darca(self):
-        # Svetloshop HU 4. 12. 2026: brand na cieľový podiel zobrazení má PREVERIŤ bez ratio_main, časť 3 spadla.
+        # Brand na cieľový podiel zobrazení má PREVERIŤ bez ratio_main, časť 3 spadla.
         rows = [
             {"name": "brand", "verdict": "PREVERIŤ", "ratio_main": None},
             {"name": "tesnenia", "verdict": "ROZPOČET NEPRIDÁVAŤ", "ratio_main": 0.70},

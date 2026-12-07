@@ -151,7 +151,7 @@ class RsaRules(unittest.TestCase):
         return a
 
     def test_stated_count_mismatch_is_fail(self):
-        # notebookbazar 9/2026: popis uvedený (71), v skutočnosti 73 znakov
+        # Popis uvedený (71), v skutočnosti 73 znakov
         a = self.ad(["A", "B", "C"])
         a.add("popis", "Každý notebook je profesionálne otestovaný a 100 % funkčný. Záruka 1 rok.", stated=71)
         self.assertIn("FAIL", levels(lints(a), "v skutočnosti 73"))
@@ -184,7 +184,7 @@ class RsaRules(unittest.TestCase):
         self.assertIn("FAIL", levels(res, "symbol alebo emoji"))
         self.assertIn("WARN", levels(res, "VEĽKÉ písmená (ZADARMO)"))
         self.assertIn("FAIL", levels(res, "telefónne číslo"))
-        self.assertEqual(levels(lints(self.ad(["LEED GOLD", "B", "C"]), acronyms={"LEED", "GOLD"}), "VEĽKÉ"), [])
+        self.assertEqual(levels(lints(self.ad(["EKO PLUS", "B", "C"]), acronyms={"EKO", "PLUS"}), "VEĽKÉ"), [])
 
     def test_duplicates(self):
         res = lints(self.ad(["Sekční záhradná vrata", "Sekcni záhradná vrata", "Sekční záhradná vrata"]))
@@ -194,7 +194,7 @@ class RsaRules(unittest.TestCase):
     def test_same_word(self):
         self.assertTrue(rl.same_word("Žilina", "Žiliny"))
         self.assertTrue(rl.same_word("kancelárie", "kancelárií"))
-        self.assertFalse(rl.same_word("Center", "centre"))     # Novostav: falošné „slovo sa opakuje“
+        self.assertFalse(rl.same_word("Center", "centre"))     # falošné „slovo sa opakuje“
 
     def test_price_makes_headline_a_different_message(self):
         res = lints(self.ad(["Záhradná vrata", "Záhradná vrata od 15 811 Kč", "Dvoukřídlá vrata"]),

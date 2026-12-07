@@ -1,9 +1,8 @@
 """Regresné testy: balík zmien rovnakej páky, dôvod preskočenia s pákou susedného zásahu a jeden dominantný deň
 v kontrole v scripts/change_impact.py (1. 12. 2026).
 
-Modelové prípady z overenia: notebookbazar notebooky 17. 11. rozpočet 97 → 50 a 19. 11. 50 → 140 (balík jednej páky);
-zhluk poloha + rozpočet (rôzne páky, nevyhodnocuje sa); notebookbazar 12. 10., keď jeden deň brandu tvoril 87 % hodnoty
-kontroly v okne pred. Bez API a bez zápisov:
+Modelové prípady: rozpočet 97 → 50 a o dva dni 50 → 140 (balík jednej páky); zhluk poloha + rozpočet (rôzne páky,
+nevyhodnocuje sa); jeden deň brandu tvorí 87 % hodnoty kontroly v okne pred. Bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
@@ -45,7 +44,7 @@ def run(rows: list[dict], day: date, today: date, daily: dict) -> dict:
 
 
 class SameLeverBundle(unittest.TestCase):
-    """notebookbazar notebooky: 17. 11. rozpočet 97 → 50, 19. 11. 50 → 140. Samostatne sa nevyhodnotí ani jedna zmena."""
+    """17. 11. rozpočet 97 → 50, 19. 11. 50 → 140. Samostatne sa nevyhodnotí ani jedna zmena."""
 
     def setUp(self):
         self.rows = [budget(date(2026, 11, 17), "97", "50"), budget(date(2026, 11, 19), "50", "140")]
@@ -109,7 +108,7 @@ class SameLeverBundle(unittest.TestCase):
 
 class BoundaryUnchanged(unittest.TestCase):
     def test_change_seven_days_after_previous_is_evaluated_alone(self):
-        """Kurzonline 13. 10. (7 dní po predošlom zásahu) sa vyhodnocoval samostatne s oknom 6 dní; balík to nemení."""
+        """Zásah 7 dní po predošlom sa vyhodnocoval samostatne s oknom 6 dní; balík to nemení."""
         rows = [budget(date(2026, 10, 6), "20", "30"), budget(date(2026, 10, 13), "30", "40")]
         res = run(rows, date(2026, 10, 13), date(2026, 11, 10), flat(date(2026, 4, 1), date(2026, 11, 9)))
         self.assertNotIn("skipped", res)
@@ -135,7 +134,7 @@ class MixedLevers(unittest.TestCase):
 
 
 class ControlDominantDay(unittest.TestCase):
-    """notebookbazar 12. 10.: 1. 10. tvoril 87 % hodnoty kontroly v okne pred (13 dní po 100 € + 8 700 €)."""
+    """1. 10. tvoril 87 % hodnoty kontroly v okne pred (13 dní po 100 € + 8 700 €)."""
 
     def setUp(self):
         self.rows = [budget(date(2026, 10, 12), "50", "70")]

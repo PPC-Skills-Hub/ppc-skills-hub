@@ -17,7 +17,7 @@ def t(label, clicks, conv=0.0):
 
 class Themes(unittest.TestCase):
     def test_shift(self):
-        # Svetloshop SK 11/2026: „plastové reflektory“ 4 → 16 klikov pribudli medzi najväčšie
+        # Téma so 4 → 16 klikmi pribudla medzi najväčšie
         cur = [t("reflektory vnutorne", 356, 27.3), t("plastové reflektory", 16, 1), t("", 282, 9.8)]
         prev = [t("reflektory vnutorne", 211), t("plastové reflektory", 4), t("okna", 90)]
         s = mr.theme_shift(cur, prev, top=3)
@@ -48,7 +48,7 @@ class Budget(unittest.TestCase):
     days = [date(2026, 11, 1) + timedelta(days=i) for i in range(30)]
 
     def test_budget_by_day_from_archive(self):
-        # Svetloshop SK PMax reflektory: 88 → 70 € 30. 11. o 19:30, v ten deň ešte bežalo 88 €
+        # Rozpočet 88 → 70 € večer o 19:30; v ten deň ešte bežalo 88 €
         b = mr.budget_by_day(70.0, [("2026-11-30", 88.0, 70.0)], self.days)
         self.assertEqual(b[date(2026, 11, 30)], 88.0)
         self.assertEqual(b[date(2026, 11, 1)], 88.0)

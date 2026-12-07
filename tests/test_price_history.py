@@ -48,7 +48,7 @@ class DiffTest(unittest.TestCase):
                          [("nasa", "", "95.00"), ("trh", "110.00", "104.50")])
 
     def test_key_includes_merchant_center(self):
-        # notebookbazar: ten istý item_id v dvoch Merchant Center
+        # Ten istý item_id v dvoch Merchant Center (jeden klient, dva e-shopy)
         other = ph.key_of("1000665537", "SK", "PAR_A")
         rows, new = apply([], "2026-11-01", {A: info("PAR_A", 100.0), other: info("PAR_A", 120.0)}, {})
         self.assertEqual(len(new), 2)
@@ -112,7 +112,7 @@ class SummarizeTest(unittest.TestCase):
 
 
 class MarketNoiseTest(unittest.TestCase):
-    """Kalibrácia 21. 11. 2026: benchmark denne kmitá okolo stabilnej úrovne (silikón Würth 10,3–14,5 €)."""
+    """Benchmark trhu denne kmitá okolo stabilnej úrovne; kmitanie nie je zmena trhu."""
 
     def build(self, market_a):
         rows = []

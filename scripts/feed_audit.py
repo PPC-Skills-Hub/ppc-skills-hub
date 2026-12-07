@@ -204,8 +204,8 @@ VARIANT_ONLY = {"itemGroupTitle", "variantOptions"}   # zmysel majú len pri pro
 
 
 def conversational_coverage(products):
-    """Koľko produktov má konverzačné atribúty. Varianty = skupiny item_group_id s aspoň 2 produktmi (notebookbazar má
-    item_group_id pri každom produkte zvlášť, také „skupiny“ sa nerátajú)."""
+    """Koľko produktov má konverzačné atribúty. Varianty = skupiny item_group_id s aspoň 2 produktmi (niektoré
+    feedy majú item_group_id pri každom produkte zvlášť, také „skupiny“ sa nerátajú)."""
     attrs = [p.get("productAttributes", {}) for p in products]
     groups = Counter(a.get("itemGroupId") for a in attrs if a.get("itemGroupId"))
     in_variant = [a for a in attrs if groups.get(a.get("itemGroupId"), 0) >= 2]
@@ -495,7 +495,7 @@ def check_pages(samples, robots_cache=None, http=None, pause=PAGE_PAUSE):
                                                                    "Accept-Language": "sk,cs;q=0.8,hu;q=0.6,en;q=0.4"})
             html = r.text
             if r.status_code == 429:
-                # Obmedzenie počtu požiadaviek (notebookbazar/Shopify cez Cloudflare 10. 11. 2026: retry-after 60 s) hovorí
+                # Obmedzenie počtu požiadaviek (napr. Shopify cez Cloudflare, retry-after 60 s) hovorí
                 # o nás, nie o produkte. Stránku nehodnotíme a ďalšie stránky toho webu vynecháme.
                 throttled_hosts.add(host)
                 row.update(status=429, throttled=True, redirected=False, challenge=False, price_status="—",
@@ -642,7 +642,7 @@ def dead_tree_ids(nodes, feed_ids):
     """Item ID v strome produktov, ktoré feed nemá: API ich prijme bez chyby, v UI je pri nich
     červený krížik a nula zobrazení. Zahrnutý mŕtvy uzol nič nezobrazuje: produkt s novým ID padne do vetvy
     „ostatné“ (alebo nikam, ak ju strom vylučuje) a zámer vetvy sa stratí. Vylúčený mŕtvy uzol už nič nevylučuje.
-    Svetloshop CZ 22. 10. 2026: feed prešiel na ID „-334_…“, strom „Vnitřní žiarovky“ má ešte „-334“.
+    Typicky po zmene tvaru ID vo feede (napr. „-334“ → „-334_…“), keď strom ostal so starými ID.
     Vracia {"nodes", "dead", "by_campaign": {kampaň: {"included": [...], "excluded": [...]}}}."""
     feed_ids = {i.lower() for i in feed_ids}
     by_campaign = defaultdict(lambda: {"included": [], "excluded": []})

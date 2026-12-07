@@ -50,7 +50,7 @@ Konflikty negatívnych kľúčových slov (Google Ads)
     vypíše zvlášť, lebo skupina nového slova ešte nie je známa.
 
     REŽIM ÚNIKOV (--leaks): nájde existujúce negatíva, popri ktorých prechádzajú dopyty v inom
-    diakritickom tvare (negatívum „lumex" neblokuje dopyt „lumex"). Ku každému vypíše tvar,
+    diakritickom tvare (negatívum „škoda" neblokuje dopyt „skoda"). Ku každému vypíše tvar,
     ktorý chýba, a dopyty, ktoré sa napriek negatívu zobrazili. Úniky hľadá v krátkom okne, ale
     poistku počíta nad dlhým: zistí, ktoré konvertujúce dopyty z dlhého okna by chýbajúci tvar
     zablokoval (rovnaký typ zhody a dosah ako pôvodné negatívum), aj keď sa v krátkom okne
@@ -66,7 +66,7 @@ POUŽITIE
     python3 scripts/negative_conflicts.py --customer-id 1234567890
     python3 scripts/negative_conflicts.py --customer-id 1234567890 --list-coverage
     python3 scripts/negative_conflicts.py --customer-id 1234567890 --login-customer-id 1234567890
-    python3 scripts/negative_conflicts.py --customer-id 1234567890 --campaign-contains "VA | OSVETA |"
+    python3 scripts/negative_conflicts.py --customer-id 1234567890 --campaign-contains "KLIENT |"
     python3 scripts/negative_conflicts.py --customer-id 1234567890 \
         --candidates .claude/skills/google-ads-search-campaigns/negativa-sk-cz.md
     python3 scripts/negative_conflicts.py --customer-id 1234567890 --leaks

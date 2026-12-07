@@ -148,12 +148,12 @@ class ChannelPriority(unittest.TestCase):
     def test_not_set(self):
         text = pmax_review.channel_priority_text([], {}, 88.0, "EUR")
         self.assertIn("nenastavená", text)
-        # Novostav 24. 11. 2026: pri nenastavenej priorite rada tvrdila, že je už nastavená (zhoda podreťazca)
+        # Pri nenastavenej priorite rada tvrdila, že je už nastavená (zhoda podreťazca)
         self.assertFalse(pmax_review.priority_is_set(text))
         self.assertFalse(pmax_review.priority_is_set("Priorita kanálov: nepodarilo sa prečítať z API, over v rozhraní."))
 
     def test_set_with_cap_in_currency(self):
-        # Svetloshop SK, PMax Reflektory 24. 11. 2026: obsahová sieť nízka so stropom 5 % z 88 €
+        # Obsahová sieť nízka so stropom 5 % z 88 €
         text = pmax_review.channel_priority_text(
             [("TIER1", ["OWNED_AND_OPERATED"]), ("TIER2", ["SEARCH_PARTNER", "GOOGLE_DISPLAY"])],
             {"GOOGLE_DISPLAY": 5000}, 88.0, "EUR")

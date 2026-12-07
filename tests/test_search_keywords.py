@@ -86,7 +86,7 @@ class DuplicateKeywords(unittest.TestCase):
                          [("A", ["PHRASE"], 120), ("B", ["EXACT"], 5)])
 
     def test_split_by_area_is_not_finding(self):
-        # Novostav: Slovensko a Žilina sú rozdelené zámerne; nálezy idú pred rozdelené.
+        # Krajina a mesto sú rozdelené zámerne; nálezy idú pred rozdelené.
         kws = [live_in("tesnenie okien", "PHRASE", 1, "SK"), live_in("tesnenie okien", "PHRASE", 2, "KE"),
                live_in("servis okien", "PHRASE", 1, "SK"), live_in("servis okien", "PHRASE", 3, "SK2")]
         out = ss.duplicate_keywords(kws, [], {1: SK, 2: KE, 3: SK})

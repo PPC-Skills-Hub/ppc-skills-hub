@@ -45,8 +45,8 @@ class UtmName(unittest.TestCase):
         old = utm_setup.PILOT_VERIFIED
         try:
             utm_setup.PILOT_VERIFIED = False
-            self.assertEqual(utm_setup.target_suffix("1000403257"), utm_setup.SUFFIX)          # Svetloshop SK
-            self.assertEqual(utm_setup.target_suffix("1000615594"), utm_setup.PREVIOUS_SUFFIXES[0])  # notebookbazar
+            self.assertEqual(utm_setup.target_suffix("1000403257"), utm_setup.SUFFIX)          # pilotný účet
+            self.assertEqual(utm_setup.target_suffix("1000615594"), utm_setup.PREVIOUS_SUFFIXES[0])  # iný účet
             self.assertNotIn("{product_id}", utm_setup.target_suffix("1000615594"))
             self.assertEqual(utm_setup.target_suffix("1000615594", rollout=True), utm_setup.SUFFIX)
             utm_setup.PILOT_VERIFIED = True
@@ -97,7 +97,7 @@ if __name__ == "__main__":
 
 
 class GroupTargetMismatch(unittest.TestCase):
-    """Vlastný cieľ skupiny prebíja cieľ kampane (Svetloshop SK Žiarovky 19. 11. 2026: názov a kampaň 450 %, skupina 520 %)."""
+    """Vlastný cieľ skupiny prebíja cieľ kampane (názov a kampaň 450 %, jediná skupina 520 %)."""
 
     def test_single_group_override_is_reported(self):
         found = naming.group_target_mismatch("shop_conv_troas450_sk_ziarovky", "TARGET_ROAS", "troas450",

@@ -120,7 +120,7 @@ WINDOW_LENGTHS = (14, 13, 7, 6)
 # Balík rovnakej páky (1. 12. 2026). Susedné zásahy najviac BUNDLE_GAP dní od seba tvoria zhluk. Je to tá istá
 # hranica, pri ktorej evaluate() zmenu preskočí (medzi zásahmi menej než najkratšie okno), takže každý člen balíka
 # by sa sám aj tak nevyhodnotil a žiadna zmena sa nepočíta dvakrát (sama aj v balíku). Hranicu nemeníme, aby sme
-# nestratili dnešné vyhodnotenia (Kurzonline 13. 10. je 7 dní po spustení a vyhodnotí sa samostatne).
+# nestratili dnešné vyhodnotenia (zásah 7 dní po spustení kampane sa vyhodnotí samostatne).
 BUNDLE_GAP = WINDOW_LENGTHS[-1]
 BUNDLE_LEVERS = {"rozpocet", "troas", "tcpa"}   # číselné páky, ktoré sa dajú spojiť: prvá hodnota pred → posledná po
 
@@ -697,8 +697,7 @@ def assess(iv: dict, result: dict, known: list[str], daily, actions, index, toda
 
 def control_dominant_day(daily, control_ids: list[str], start: date, end: date) -> dict | None:
     """Jeden deň, ktorý tvorí väčšinu hodnoty konverzií kontroly v okne, aj s kampaňou, ktorá ho tvorí najviac.
-    notebookbazar 12. 10. 2026: 1. 10. tvoril 87 % hodnoty kontroly v okne pred (brand), riadok „oproti kontrole“ +72 %
-    stál celý na ňom."""
+    Jeden výnimočný deň brandu v kontrole vie sám vyrobiť celý rozdiel v riadku „oproti kontrole“."""
     o = dominant_day(daily, control_ids, start, end)
     if o is None:
         return None
@@ -1077,7 +1076,8 @@ def brand_campaign_ids(client: str, account: dict, names: dict[str, str]) -> set
 def control_brand(daily, control_ids: list[str], brand_ids: set[str], names: dict[str, str],
                   start: date, end: date) -> dict:
     """Brandové kampane v kontrole a ich podiel na nákladoch kontroly v okne pred. Brand sa z kontroly nevyraďuje
-    (overenie 1. 12. 2026: verdikt nezmenil ani raz, pri notebookbazar by vylúčenie kontrolu zmazalo); len sa uvedie."""
+    (na histórii verdikt nezmenil ani raz a pri účte s brandom vo väčšine kampaní by vylúčenie kontrolu zmazalo);
+    len sa uvedie."""
     in_control = [cid for cid in control_ids if cid in brand_ids]
     total = window_sum(daily, control_ids, start, end)["cost"]
     brand = window_sum(daily, in_control, start, end)["cost"]

@@ -56,7 +56,7 @@ OBMEDZENIA
       ich porovnaj.
     - Archív zmien siaha k dátumu v `_pokrytie.json`; staršie zmeny skript nevidí a povie to.
     - Podiel zobrazení len pre vyhľadávacie kampane.
-    - PMax: viditeľné dopyty pokrývajú len časť kampane (Svetloshop SK 11/2026: 52 % nákladov), témy majú aj skryté
+    - PMax: viditeľné dopyty pokrývajú len časť kampane (často okolo polovice nákladov), témy majú aj skryté
       dopyty, ale bez nákladov. Výsledok bez brandu odčíta len viditeľný brand. Simulácia rozpočtu je dnešná
       (posledný týždeň), nie za obdobie reportu; brzda podľa Googlu je dnešný stav.
     - Zásah za účet je z Google Ads API od v26.2 (`metrics.unique_users FROM customer`). Je to odhad Googlu, ráta

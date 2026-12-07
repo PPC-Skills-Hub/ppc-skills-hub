@@ -1,6 +1,6 @@
 """Regresné testy k časti 4 v scripts/budget_advisor.py: priestor na rast pri cieli a plán po fázach (16. 10. 2026).
 
-Strop rozpočtu podľa ceny ĎALŠIEHO eura v simulácii, hrubá simulácia (Svetloshop CZ: ďalší bod až pri 12-násobku),
+Strop rozpočtu podľa ceny ĎALŠIEHO eura v simulácii, hrubá simulácia (ďalší bod až pri 12-násobku rozpočtu),
 fázy po +20 % s čakacou dobou. Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
@@ -19,12 +19,12 @@ def point(x, cost, conv, value=0.0):
     return {"x": x, "cost": cost, "clicks": 0.0, "conv": conv, "value": value}
 
 
-# Novostav PMax 10/2026 (týždeň simulácie): cena ďalšej konverzie rastie 5 → 28 €.
+# Lead gen PMax (týždeň simulácie): cena ďalšej konverzie rastie 5 → 28 €.
 NOVOSTAV = [point(2.3, 16.2, 7.96), point(5.2, 36.5, 11.94), point(6.6, 45.9, 13.39), point(9.4, 66.0, 16.06),
            point(11.4, 80.0, 17.68), point(14.1, 98.5, 19.61), point(20.9, 146.0, 23.88), point(37.0, 259.2, 31.84),
            point(81.2, 568.2, 47.10), point(124.8, 873.4, 58.10)]
 
-# Svetloshop CZ PMax Reflektory 10/2026: výnos ďalšej koruny klesá 169 % → 41 %.
+# E-shop PMax: výnos ďalšej koruny klesá 169 % → 41 %.
 REFLEKTORY = [point(615.3, 4306.8, 0, 16770.3), point(1038.4, 7268.9, 0, 21764.5), point(1295.9, 9071.5, 0, 24322.3),
             point(1495.1, 10465.7, 0, 26117.4), point(2006.8, 14047.3, 0, 30262.2), point(2883.8, 20186.5, 0, 36274.2)]
 
@@ -54,7 +54,7 @@ class EfficientCeiling(unittest.TestCase):
         self.assertIsNone(r["stop"])
 
     def test_coarse_simulation(self):
-        # Svetloshop CZ Záhradná vrata: rozpočet 1 000, ďalší bod až pri 11 906 Kč/deň.
+        # Rozpočet 1 000, ďalší bod až pri 11 906 Kč/deň.
         pts = [point(493.5, 3027.7, 0, 293.7), point(1000.0, 5577.2, 0.19, 1684.9),
                point(11906.2, 77701.6, 14.26, 131699.1), point(19982.6, 110636.2, 21.62, 148871.6)]
         r = ba.efficient_ceiling(pts, 1000.0, "roas", 4.0, "value")

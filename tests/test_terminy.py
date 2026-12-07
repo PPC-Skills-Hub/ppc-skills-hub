@@ -44,7 +44,7 @@ class Due(unittest.TestCase):
 
 
 class AbTests(unittest.TestCase):
-    """Audit 20. 10.: test s uloženým návrhom, ale bez `start`, nesmie zostať nevidený (Svetloshop SK, titulky brán)."""
+    """Test s uloženým návrhom, ale bez `start`, nesmie zostať nevidený."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

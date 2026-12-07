@@ -143,8 +143,8 @@ class Matching(unittest.TestCase):
         ("HP EliteBook 840 G8 16GB 256GB", "hp", "HP EliteBook 840 G8 i7 16GB 256GB", "model"),
         ("Dell Latitude 5420 i5-1145G7 16GB 256GB", "dell", "Dell Latitude 5420 i5-1135G7 16GB 256GB", "model"),
         ("Dell Latitude 5420 i5-1145G7 16GB 256GB", "dell", "Dell Latitude 5420 core-i5-1145g7 16gb 256gb", "presná"),
-        # Beh notebookbazar oproti konkurent-a.sk 19. 11. 2026: päťka z „Ryzen 5“ nesmie zastúpiť číslo modelu, Detachable
-        # a Rugged sú iné zariadenie, dotyková verzia len rovnaký model
+        # Päťka z „Ryzen 5“ nesmie zastúpiť číslo modelu, Detachable a Rugged sú iné zariadenie, dotyková verzia
+        # len rovnaký model
         ("HP EliteBook 845 G8 Ryzen 5 Pro, 16GB/512GB, Windows 11 - B", "hp",
          "HP EliteBook 835 G8 hp elitebook 835 g8 ryzen 5 pro 5650u 23ghz16gb ram512gb ssd", None),
         ("HP EliteBook 835 G8 Ryzen 5 Pro, 16GB/512GB, Windows 11 - B", "hp",
@@ -200,8 +200,8 @@ class Matching(unittest.TestCase):
 
 
 class OurProducts(unittest.TestCase):
-    """Kontrola 19. 11. 2026, bod 7: notebookbazar má to isté ID v MC notebookbazar (EUR) aj v MC notebookbazarcz (CZK); párovanie
-    len cez ID nechalo z 705 produktov v EUR 326 a náklady oboch záznamov sčítalo do toho, ktorý zostal."""
+    """Rovnaké ID v dvoch MC (EUR a CZK): párovanie len cez ID nechalo z 705 produktov v EUR 326 a náklady oboch
+    záznamov sčítalo do toho, ktorý zostal."""
     EUR = {"mc": 100000001, "feed_label": "EUR_1000708620", "channel": "ONLINE", "item_id": "SKU-1",
            "title": "HP EliteBook 840 G8 i5 16GB 256GB", "brand": "HP", "price": 100.0, "currency": "EUR"}
     CZK = {"mc": 1000665537, "feed_label": "SK", "channel": "ONLINE", "item_id": "sku-1",

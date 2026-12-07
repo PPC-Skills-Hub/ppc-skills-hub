@@ -30,7 +30,7 @@ class AffordableCpc(unittest.TestCase):
         self.assertTrue(r["low"] < r["cpc"] < r["high"])
 
     def test_eshop_value_per_click_over_roas(self):
-        # Svetloshop SK, overenie 1. 12. 2026: 6 872 klikov, 241 konv., hodnota 30 571 € → 1,24 € (1,11–1,37)
+        # 6 872 klikov, 241 konv., hodnota 30 571 € → 1,24 € (1,11–1,37)
         r = km.affordable_cpc(6872, 240.94, 30571.43, ROAS_360)
         self.assertAlmostEqual(r["cpc"], 30571.43 / 6872 / 3.6, places=6)
         self.assertAlmostEqual(r["cpc"], 1.24, places=2)
@@ -71,7 +71,7 @@ class Affordability(unittest.TestCase):
 
 class AffordableBlock(unittest.TestCase):
     def test_few_conversions_no_column(self):
-        # Klimaservis, overenie 1. 12. 2026: 1 684 klikov, 3 konverzie → interval pokrýva celé pásmo, len „málo dát“
+        # 1 684 klikov, 3 konverzie → interval pokrýva celé pásmo, len „málo dát“
         lines, limit, themes = km.affordable_block(stats(1684, 3, 80.0, 2001.45), CPA_40, {}, 90, "EUR", None)
         self.assertIsNone(limit)
         self.assertEqual(themes, {})

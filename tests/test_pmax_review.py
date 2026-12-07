@@ -25,14 +25,14 @@ class Index(unittest.TestCase):
         self.assertIsNone(pr.index(m(100, 10), "cpa", None))
 
     def test_group_equal_to_campaign_is_on_target(self):
-        # Svetloshop CZ 10/2026: jediná skupina, meradlo = ROAS kampane; bez zaokrúhlenia vyšlo 0,9999… → „zaostáva“.
+        # Jediná skupina, meradlo = ROAS kampane; bez zaokrúhlenia vyšlo 0,9999… → „zaostáva“.
         g = m(38932.17, 31.0, 74480.19)
         idx = pr.index(g, "roas", g["value"] / g["cost"])
         self.assertEqual(pr.group_tier(g, idx, 1000), "v cieli")
 
 
 class Automation(unittest.TestCase):
-    # Svetloshop SK 4. 11. 2026: API vracia 5 z 7 typov, dizajnové verzie obrázkov a videá z webu nenastavené.
+    # API vracia 5 z 7 typov, dizajnové verzie obrázkov a videá z webu nenastavené.
     SVETLOSHOP = {"TEXT_ASSET_AUTOMATION": "OPTED_OUT", "FINAL_URL_EXPANSION_TEXT_ASSET_AUTOMATION": "OPTED_OUT",
              "GENERATE_IMAGE_EXTRACTION": "OPTED_OUT", "GENERATE_IMAGE_ENHANCEMENT": "OPTED_OUT",
              "GENERATE_ENHANCED_YOUTUBE_VIDEOS": "OPTED_OUT"}
@@ -44,7 +44,7 @@ class Automation(unittest.TestCase):
         self.assertEqual(a["unset"], ["dizajnové verzie obrázkov", "videá z webu"])
 
     def test_opted_in_and_demand_gen_type_ignored(self):
-        # OSVETA: zapnuté typy; typ Demand Genu sa do 7 typov PMax nepočíta.
+        # Zapnuté typy; typ Demand Genu sa do 7 typov PMax nepočíta.
         a = pr.automation_summary({"GENERATE_IMAGE_EXTRACTION": "OPTED_IN", "GENERATE_VIDEOS_FROM_OTHER_ASSETS": "OPTED_IN"})
         self.assertEqual(a["on"], ["obrázky z webu"])
         self.assertEqual(len(a["unset"]), 6)
@@ -111,7 +111,7 @@ class Serving(unittest.TestCase):
 
 class Placements(unittest.TestCase):
     def test_flag_suspect_domains(self):
-        # Novostav 10/2026: bezcenné domény na .shop / .top / .online a náhodné názvy.
+        # Bezcenné domény na .shop / .top / .online a náhodné názvy.
         self.assertEqual(pr.placement_flag("WEBSITE", "xqpzee.shop"), "koncovka .shop")
         self.assertEqual(pr.placement_flag("WEBSITE", "https://www.okieu.top/clanok"), "koncovka .top")
         self.assertEqual(pr.placement_flag("WEBSITE", "xqpzee.com"), "náhodný názov")

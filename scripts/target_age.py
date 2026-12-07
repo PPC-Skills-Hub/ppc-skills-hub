@@ -15,7 +15,7 @@ Cieľový vek: koľko zobrazení a nákladov ide mimo cieľovky (Google Ads)
       - Demand Gen, Display, Video (Google vyberá ľudí, nie dopyty): nález nad 20 % nákladov mimo cieľovky;
         Search, Shopping, PMax len informácia (zámer určuje dopyt, vylúčenie veku berie kupujúcich);
       - skupina so zapnutým optimalizovaným cielením bez „nerozširovať demografiu“
-        (`ad_group.exclude_demographic_expansion`): vek v publiku nič nezaručí (Svetloshop SK 2. 11. 2026);
+        (`ad_group.exclude_demographic_expansion`): vek v publiku nič nezaručí;
       - vek mimo cieľovky, ktorý konvertuje (3+ konverzie a cena za konverziu do ceny kampane): cieľovka možno
         nesedí, preveriť s klientom.
 

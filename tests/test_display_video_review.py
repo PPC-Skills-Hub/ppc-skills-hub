@@ -1,6 +1,7 @@
 """Regresné testy k scripts/display_video_review.py (umiestnenia, aplikácie a YouTube, video, Demand Gen).
 
-Modelové prípady sú z účtov 1. 11. 2026 (Svetloshop HU, Pekarex, OSVETA, Svetloshop SK). Bežia bez API a bez zápisov:
+Modelové prípady sú zo skutočných situácií v účtoch (e-shop, lead gen, kampane na dosah). Bežia bez API a bez
+zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
@@ -24,9 +25,9 @@ class Goal(unittest.TestCase):
         self.assertEqual(dv.campaign_goal("TARGET_CPV", "value"), "awareness")
 
     def test_click_strategy_follows_account_metric(self):
-        # Svetloshop HU: Display remarketing na Max. kliknutiach, e-shop → hodnotí sa cez konverzie.
+        # Display remarketing na Max. kliknutiach, e-shop → hodnotí sa cez konverzie.
         self.assertEqual(dv.campaign_goal("TARGET_SPEND", "value"), "conv")
-        # OSVETA, Pekarex: bez poľa metric → dosah a návštevnosť.
+        # Účet bez poľa metric → dosah a návštevnosť.
         self.assertEqual(dv.campaign_goal("MANUAL_CPC", None), "awareness")
         self.assertEqual(dv.campaign_goal("MANUAL_CPC", None, "conv"), "conv")
 
@@ -51,7 +52,7 @@ class ReferenceCpa(unittest.TestCase):
 
 class ClassifyPlacement(unittest.TestCase):
     def test_converting_placement_is_protected(self):
-        # Svetloshop HU: comfortweather.com CTR 6,4 %, ale 8 z 12 konverzií kampane.
+        # Umiestnenie s CTR 6,4 %, ale 8 z 12 konverzií kampane.
         p = plc(cost=12658, conv=8, clicks=249, impressions=3890)
         self.assertEqual(dv.classify_placement(p, 8611, "conv", True), "protect")
 
@@ -62,7 +63,7 @@ class ClassifyPlacement(unittest.TestCase):
 
     def test_accidental_clicks_need_five(self):
         self.assertEqual(dv.classify_placement(plc(cost=1, clicks=2, impressions=20), 25, "conv", True), "tail")
-        p = plc(cost=1.65, clicks=17, impressions=111, url="minigame.com")   # OSVETA GDN PL
+        p = plc(cost=1.65, clicks=17, impressions=111, url="minigame.com")
         self.assertEqual(dv.classify_placement(p, None, "awareness", True), "exclude_clicks")
 
     def test_cpm_campaign_has_no_accidental_rule(self):
@@ -70,7 +71,7 @@ class ClassifyPlacement(unittest.TestCase):
         self.assertEqual(dv.classify_placement(p, None, "awareness", False), "tail")
 
     def test_youtube_channel_is_judged_by_type_not_one_by_one(self):
-        # Pekarex Demand Gen: 64 kanálov s CTR nad 5 % po centoch; kliky robí formát, nie kanál.
+        # Demand Gen: 64 kanálov s CTR nad 5 % po centoch; kliky robí formát, nie kanál.
         p = plc(cost=0.14, clicks=12, impressions=214, kind="YOUTUBE_CHANNEL", url="youtube.com/channel/UCx")
         self.assertEqual(dv.classify_placement(p, None, "awareness", True), "tail")
 
@@ -102,7 +103,7 @@ class Scores(unittest.TestCase):
 
 class TypeFinding(unittest.TestCase):
     def test_apps_below_click_share(self):
-        # Svetloshop HU: aplikácie 14 % klikov pri CTR 4,7× weby → len informácia.
+        # Aplikácie 14 % klikov pri CTR 4,7× weby → len informácia.
         by_type = {"WEBSITE": {"clicks": 882, "impressions": 55472, "conv": 12, "cost": 45660},
                    "MOBILE_APPLICATION": {"clicks": 145, "impressions": 1946, "conv": 0, "cost": 3513},
                    "YOUTUBE_CHANNEL": {"clicks": 14, "impressions": 103, "conv": 0, "cost": 624}}
@@ -111,7 +112,7 @@ class TypeFinding(unittest.TestCase):
         self.assertAlmostEqual(f["ratio"], 4.7, places=1)
 
     def test_youtube_clicks_on_click_campaign(self):
-        # Pekarex Demand Gen na Max. kliknutiach: YouTube 82 % klikov, CTR 7,03 % oproti 0,99 %, 1 konverzia.
+        # Demand Gen na Max. kliknutiach: YouTube 82 % klikov, CTR 7,03 % oproti 0,99 %, 1 konverzia.
         by_type = {"WEBSITE": {"clicks": 2450, "impressions": 247475, "conv": 0, "cost": 57.4},
                    "YOUTUBE_CHANNEL": {"clicks": 11107, "impressions": 157994, "conv": 1, "cost": 66.4}}
         self.assertIsNone(dv.type_finding(by_type, "YOUTUBE_CHANNEL", judge_conv=True))
@@ -134,7 +135,7 @@ class Video(unittest.TestCase):
         self.assertEqual([w["ad_id"] for w in weak], [2])      # 3 má pod 1 000 zobrazení
 
     def test_single_ad_format_is_not_compared(self):
-        # Pekarex: Shorts 2,3 % a in-stream 44 % sú rôzne skupiny, jedna reklama v skupine sa neporovnáva.
+        # Shorts 2,3 % a in-stream 44 % sú rôzne skupiny, jedna reklama v skupine sa neporovnáva.
         self.assertEqual(dv.weak_ads([self.ad(1, 22328, 514, "SHORTS")]), [])
 
     def test_bumper_uses_completion(self):
@@ -149,7 +150,7 @@ class Video(unittest.TestCase):
         self.assertEqual(dv.biggest_drop((0.80, 0.51, 0.47, 0.44))[0], "25 → 50 %")
 
     def test_partners(self):
-        # OSVETA YT PL: partneri 28 % nákladov s vyššou mierou ako YouTube → bez nálezu.
+        # Partneri 28 % nákladov s vyššou mierou ako YouTube → bez nálezu.
         nets = {"YOUTUBE": {"cost": 556, "views": 39095, "impressions": 145301},
                 "CONTENT": {"cost": 217, "views": 25375, "impressions": 44309}}
         self.assertFalse(dv.partner_finding(nets)["flag"])
@@ -175,7 +176,7 @@ class DemandGen(unittest.TestCase):
         self.assertEqual(dv.creative_flags({"type": "DEMAND_GEN_VIDEO_RESPONSIVE_AD", "videos": 1}), ["jedno video"])
 
     def test_budget_is_information(self):
-        # Svetloshop SK: 15 €/deň pri cene za konverziu 25 € = 0,6×; pod 10× hlási, do výsledku sa nepočíta.
+        # 15 €/deň pri cene za konverziu 25 € = 0,6×; pod 10× hlási, do výsledku sa nepočíta.
         b = dv.budget_check(15, None, 25)
         self.assertTrue(b["flag"] and b["estimate"])
         res, _ = dv.dg_result({"cost": 47, "conv": 0}, 25, None, "conv", 30, 0, young=True)

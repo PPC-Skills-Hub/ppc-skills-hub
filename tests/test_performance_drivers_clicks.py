@@ -97,7 +97,7 @@ class CtrFocus(unittest.TestCase):
     """Kontext ku CTR sa viaže na kanál, ktorý zložku tvorí (kontrola 2. 12. 2026)."""
 
     def test_demand_gen_drives_ctr(self):
-        # Svetloshop SK: Demand Gen −556 z −561 klikov pripísaných CTR; pozícia v Searchi to nevysvetľuje.
+        # Demand Gen −556 z −561 klikov pripísaných CTR; pozícia v Searchi to nevysvetľuje.
         parts = {"dg": {"ctr": -556.0, "impr_other": 300.0}, "s1": {"ctr": -20.0, "demand": 5.0},
                  "shop": {"ctr": 15.0}, "new": {"onoff": 40.0}}
         channels = {"dg": "Demand Gen", "s1": "Search", "shop": "Shopping", "new": "Search"}
@@ -135,7 +135,7 @@ class Conclusion(unittest.TestCase):
         self.assertNotIn("hodnotenie", text)              # zložka pod pol kliku sa nevypisuje
 
     def test_main_goes_with_direction_of_change(self):
-        # Novostav 11/2026: kliky +13 %, najväčšie číslo v mínuse nesmie byť „hlavná zložka“ rastu. Rozpočet
+        # Kliky +13 %, najväčšie číslo v mínuse nesmie byť „hlavná zložka“ rastu. Rozpočet
         # a hodnotenie sa prelievajú, rátajú sa spolu (+422) a hlavná je tá, ktorá ide smerom podielu.
         text, main = pdr.clicks_conclusion({"demand": 203.0, "budget": -705.0, "rank": 1127.0, "ctr": -486.0},
                                            1057, 1197)
@@ -150,7 +150,7 @@ class Conclusion(unittest.TestCase):
         self.assertEqual(main, "budget")
 
     def test_campaign_row_uses_same_rule(self):
-        # OSVETA HU 11/2026: kliky 1 158 → 790; rozpočet +727 je najväčšie číslo, pokles však robí dopyt a hodnotenie.
+        # Kliky 1 158 → 790; rozpočet +727 je najväčšie číslo, pokles však robí dopyt a hodnotenie.
         top, main, _, _ = pdr.main_part({"demand": -363.0, "budget": 727.0, "rank": -492.0, "ctr": -240.0}, -368)
         self.assertEqual((top, main), ("demand", "demand"))
 

@@ -29,8 +29,8 @@ OBMEDZENIA
       odporúčaniach jedného typu sa delí rovnomerne, súčet za typ sedí s rozhraním.
     - Skóre po odmietnutí je horná hranica. Google uvádza nárast pri uplatnení odporúčania a pri odmietnutí len to, že sa
       skóre zmení. Odmietnuté odporúčanie sa môže vrátiť a nové pribúdajú.
-    - Zoznam odporúčaní z API nemusí obsahovať každú kartu z rozhrania (Svetloshop SK 18. 11. 2026: „Zapnite AI Max“ v ňom
-      nebola). Ich nárast skóre report uvedie ako typy mimo zoznamu.
+    - Zoznam odporúčaní z API nemusí obsahovať každú kartu z rozhrania (napr. karta „Zapnite AI Max“
+      v ňom chýbala). Ich nárast skóre report uvedie ako typy mimo zoznamu.
     - Nový typ odporúčania, ktorý pravidlá nepoznajú, ide do skupiny „posúdiť“.
     - Zdieľaný účet (campaign_prefix): skóre optimalizácie a predplatné API vracia len za celý účet, oddeliť ich
       pre klienta nejde. Nárast skóre odporúčania s kampaňami viacerých klientov patrí všetkým.
@@ -354,8 +354,7 @@ def fetch_uplift(ga, customer_id: str, campaigns: dict[str, dict]) -> tuple[dict
 def scope_to_prefix(recs: list[dict], prefix: str) -> list[dict]:
     """Zdieľaný účet (campaign_prefix): len odporúčania s kampaňou klienta. Odporúčanie len cudzích kampaní vypadne,
     pri spoločnom ostanú kampane klienta a značka „mixed“ (odhad a nárast skóre sú za všetky jeho kampane).
-    Odporúčanie bez kampane platí pre celý účet, nie pre klienta: značka „account“ (kontrola 19. 11. 2026,
-    bod 6; OSVETA v účte VA)."""
+    Odporúčanie bez kampane platí pre celý účet, nie pre klienta: značka „account“."""
     out = []
     for r in recs:
         if not r["campaign_ids"]:

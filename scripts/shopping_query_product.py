@@ -57,7 +57,7 @@ OBMEDZENIA
     - Vylučujúce slová po produktoch v Shoppingu ani PMax pridať nejde (autor): slabý pár sa rieši titulkom,
       cenou alebo štruktúrou, nie vylúčením.
     - Režim clicks je napísaný podľa autorovej inštrukcie a overený len na modelových dátach (testy). Produkt
-      v URL (`utm_term={keyword}{product_id}`) je štandard od 22. 10. 2026 (pilot na Svetloshop SK od 19. 10. overený);
+      v URL (`utm_term={keyword}{product_id}`) je štandard od 22. 10. 2026 (overený na pilotnom e-shope);
       ktoré účty ho už majú, ukáže `scripts/utm_setup.py --customer-id …` a log klienta.
 """
 
@@ -97,7 +97,7 @@ MANUAL_DIM = {"utm_content": "sessionManualAdContent", "utm_term": "sessionManua
 def item_keys(item_id: str) -> list[str]:
     """Kľúče, pod ktorými sa ID položky z GA4 môže zhodovať s offer ID v Merchant Center:
     presné, bez Shopify predpony (`shopify_SK_123_456` → `123_456`), číselné časti (ID produktu a varianty)
-    a číselná predpona pred „_“ (ClickEshop/Svetloshop: `40_PAR/ALO/9010-240` → `40`)."""
+    a číselná predpona pred „_“ (napr. ClickEshop: `40_ABC/123-45` → `40`)."""
     raw = (item_id or "").strip().lower()
     keys = [raw]
     stripped = re.sub(r"^shopify_[a-z]{2}_", "", raw)

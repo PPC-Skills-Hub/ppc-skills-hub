@@ -46,11 +46,11 @@ class IgnoredCap(unittest.TestCase):
         self.assertIn("Max. kliknutia so stropom", r["text"])
 
     def test_ignored_even_with_few_clicks(self):
-        # notebookbazar 10/2026: nová kampaň s pár klikmi; strop nefunguje bez ohľadu na počet klikov.
+        # Nová kampaň s pár klikmi: strop nefunguje bez ohľadu na počet klikov.
         self.assertEqual(ba.cap_check(capped("MAXIMIZE_CONVERSIONS", cap=1.2), 40.0, 60)["state"], "NEPLATÍ")
 
     def test_portfolio_with_target_keeps_band(self):
-        # Svetloshop SK Reflektory: Max. hodnota s tROAS na portfóliu, strop drží.
+        # Max. hodnota s tROAS na portfóliu: strop drží.
         r = ba.cap_check(capped(target_source="portfólio", target_kind="roas", target=3.6), 1000.0, 1000)
         self.assertEqual(r["state"], "V PÁSME")
 

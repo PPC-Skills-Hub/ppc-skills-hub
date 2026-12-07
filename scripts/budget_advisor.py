@@ -91,7 +91,7 @@ SIGNÁL PRE BIDDING (kontroly pred verdiktom)
     - Mäkké konverzie: zobrazenie stránky, košík, začatie objednávky, zapojenie, trasa, odchodový klik, stiahnutie
       a pokračovanie na YouTube, ak sú započítané v konverziách. Do verdiktu (počet, plnenie cieľa, prah 30) nejdú
       a dôvod kampane ich vymenuje: Smart Bidding sa na nich učí, hoci nie sú nákup ani dopyt. Hlavička vypíše
-      takéto akcie v účte. Prípad: Svetloshop HU 10/2026, 74 košíkov popri 94 nákupoch v štyroch kampaniach.
+      takéto akcie v účte (košíky sa v konverziách vedľa nákupov objavujú častejšie, než by sa čakalo).
     - Pri účte na počet konverzií hlavička upozorní na započítané dopytové akcie s počítaním „každá“ (MANY_PER_CLICK):
       jeden človek sa ráta viackrát. Pri e-shope naopak na nákup s „jedna“ (opakované objednávky sa nerátajú).
     - Konverzné okno: akcia, ktorej aspoň 10 % konverzií príde v poslednej tretine okna (oneskorenie z klikov
@@ -254,8 +254,8 @@ CAP_HYGIENE = 3.0
 CAP_CHANNELS = {"SEARCH", "SHOPPING"}
 CAP_BY_DESIGN = {"TARGET_SPEND", "TARGET_IMPRESSION_SHARE"}   # strop je tu hlavné nastavenie, pomer 2–4× neplatí
 # Search: strop na portfóliu Max. konverzií / Max. hodnoty BEZ cieľa Google ignoruje (dokumentácia Google Ads API
-# „Bid strategy types“, 14. 10. 2026; notebookbazar 13.–21. 10. 2026: 13 z 62 dní×slov nad stropom 1,20 €, klik až 9,43 €).
-# S cieľom na portfóliu strop drží (Svetloshop SK Reflektory, tROAS 360 % + 3,20 €: od 16. 10. žiadny klik nad stropom).
+# „Bid strategy types“, 14. 10. 2026; v účtoch sa to potvrdilo: kliky aj niekoľkonásobne nad stropom).
+# S cieľom na portfóliu strop drží (v účte s tROAS na portfóliu ani jeden klik nad stropom).
 CAP_IGNORED = {"MAXIMIZE_CONVERSIONS", "MAXIMIZE_CONVERSION_VALUE"}
 # Prah pre cieľ (brána B4 plánu rozbehu, operations/playbooks/rozbeh-kampane-skill.md): kampaň bez vlastného cieľa
 # s 30 (tCPA) / 50 (tROAS) konverziami. Štart cieľa podľa bidding playbooku: tCPA na aktuálnej cene až 20 % nad ňou,
@@ -337,7 +337,7 @@ def savings_donors(rows: list[dict]) -> list[dict]:
 
     Rozpor v portfóliu nie je slabý výkon (kampaň cieľ prekonáva, len sa nezhoduje s ostatnými). PREVERIŤ bez plnenia
     cieľa (brand na cieľový podiel zobrazení: verdikt je o strope CPC, nie o návratnosti) medzi darcov nepatrí;
-    predtým na ňom časť 3 spadla (Svetloshop HU 4. 12. 2026).
+    predtým na ňom časť 3 spadla.
     """
     return [c for c in rows
             if c["verdict"] in ("ROZPOČET NEPRIDÁVAŤ", "PREVERIŤ")
@@ -436,8 +436,8 @@ def fetch_campaigns(ga, customer_id: str, prefix: str | None) -> dict[str, dict]
 def fetch_ad_group_targets(ga, customer_id: str, start: date, end: date) -> tuple[list[dict], dict[str, float]]:
     """Účinný cieľ zapnutých skupín (aj odkiaľ je) a ich náklady v okne.
 
-    Vlastný cieľ skupiny prebíja cieľ kampane aj portfólia (Svetloshop SK Žiarovky 11/2026: kampaň 450 %, jediná
-    aktívna skupina 520 %; skript hodnotil oproti 450 %). Náklady sú zvlášť, lebo dotaz s metrikami nevráti
+    Vlastný cieľ skupiny prebíja cieľ kampane aj portfólia (kampaň s jedinou aktívnou skupinou s vlastným cieľom
+    sa inak hodnotí oproti nesprávnemu cieľu). Náklady sú zvlášť, lebo dotaz s metrikami nevráti
     skupinu bez zobrazení.
     """
     query = """
@@ -787,8 +787,8 @@ def fetch_simulations(ga, customer_id: str) -> dict[str, list[dict]]:
 
     tCPA má aj metódu SCALING: body sú násobky dnešného cieľa (0,75×, 1×, 1,25×…), cieľ kampane aj jej skupín sa
     v nej škáluje spolu. Uložíme násobok a na eurá ho prepočíta `response` z cieľa kampane. Pre tROAS ani rozpočet
-    Google násobok v bodoch nemá (Google Ads API v23–v26), tam ostáva len UNIFORM. Svetloshop CZ brand 12/2026 mal
-    simuláciu cieľa len v tvare SCALING a skript ju predtým zahodil ako „bez simulácie“."""
+    Google násobok v bodoch nemá (Google Ads API v23–v26), tam ostáva len UNIFORM. Kampaň môže mať simuláciu cieľa
+    len v tvare SCALING; skript ju predtým zahodil ako „bez simulácie“."""
     query = """
         SELECT campaign_simulation.campaign_id, campaign_simulation.type, campaign_simulation.modification_method,
                campaign_simulation.start_date, campaign_simulation.end_date,
@@ -1258,7 +1258,8 @@ def start_strategy(clicks_month: float) -> str:
 
 def contact_note(contact: float, conv: float) -> str:
     """Lead gen: podiel kategórie „Kontakt“ na konverziách návrhu. Býva v nej skutočný dopyt aj klik na telefón či
-    e-mail, preto nie je mäkká; od polovice treba najprv overiť, čo to je (Novostav 9.–11. 2026: 98 klikov, 3 formuláre)."""
+    e-mail, preto nie je mäkká; od polovice treba najprv overiť, čo to je (klikov môže byť mnohonásobne viac
+    než formulárov)."""
     share = contact / conv if conv else 0.0
     if not contact:
         return ""
@@ -1341,7 +1342,7 @@ def cap_check(c: dict, cost90: float, clicks90: int) -> dict | None:
     if ignored and cap:
         return out | {"state": "NEPLATÍ",
                       "text": f"strop{where} Google v Searchi pri Max. konverziách/hodnote bez cieľa ignoruje "
-                              f"(dokumentácia Google Ads API; notebookbazar 10/2026 kliky až 9,43 € pri strope 1,20 €), "
+                              f"(dokumentácia Google Ads API; v účtoch kliky aj niekoľkonásobne nad stropom), "
                               f"proti drahým klikom kampaň chránená nie je; {protect}"}
     # Pri Max. kliknutiach a brande je nízky pomer zámer; pár klikov tu nevadí, „bez účinku“ sa posúdi až z dát.
     if design and cap and (clicks90 < CAP_MIN_CLICKS or out["ratio"] <= CAP_HIGH):
@@ -1388,8 +1389,8 @@ def tis_gap(c: dict) -> dict | None:
     None bez cieľa alebo bez nameraného podielu. „short“, keď je dosiahnutý podiel o TIS_GAP a viac pod cieľom.
     Príčina: rozpočet rieši decide_lever skôr; tu strop CPC (Google ho hlási, alebo priemerné CPC je od
     TIS_CAP_PRESSURE stropu), inak hodnotenie (kvalita reklamy, konkurent v aukcii). Do 12/2026 skript cieľ
-    s dosiahnutým podielom neporovnával a brand mimo rozpočtu dostal vždy NIČ (Svetloshop HU: cieľ 90 % na absolútnom
-    vrchu, dosiahnuté 48 %). Prahy zo skillu bid-strategy-auditor, pracovné."""
+    s dosiahnutým podielom neporovnával a brand mimo rozpočtu dostal vždy NIČ, aj keď bol ďaleko pod cieľom.
+    Prahy zo skillu bid-strategy-auditor, pracovné."""
     target, location = c.get("tis_target"), c.get("tis_location")
     achieved = c.get("tis_achieved")
     if not target or achieved is None or location not in TIS_LOCATIONS:
@@ -1605,7 +1606,7 @@ def raise_pricing(c: dict, minfo: dict) -> str:
 def best_allocation(curves: dict[str, list[dict]], total: float, gain_key: str) -> dict[str, float] | None:
     """Rozdelenie `total` medzi kampane s najvyšším súčtom prínosu podľa kriviek (dynamické programovanie na mriežke).
 
-    Prednáška opisuje postup po krokoch (každé ďalšie euro dostane kampaň s najvyšším prírastkom). Ten je správny
+    Postup po krokoch (každé ďalšie euro dostane kampaň s najvyšším prírastkom) je jednoduchší, no správny je
     len pri krivkách, ktoré všade klesajú; simulácie Googlu také vždy nie sú, preto sa prehľadávajú všetky
     rozdelenia na mriežke po 0,5 % súčtu. Každá kampaň ostáva v rozsahu svojej simulácie. None, ak sa to nedá."""
     ids = list(curves)
@@ -1652,7 +1653,7 @@ def efficient_ceiling(points: list[dict], now: float, kind: str, target: float, 
         return None
     above = [p for p in points if p["x"] > now]
     if above and above[0]["x"] > now * COARSE_GAP:
-        # Najbližší bod je ďaleko (Svetloshop CZ 10/2026: 1 000 → 11 906 Kč/deň). Priemer cez taký skok o malom kroku
+        # Najbližší bod je ďaleko (napr. viac než desaťnásobok dnešného rozpočtu). Priemer cez taký skok o malom kroku
         # nič nepovie; strop sa neurčí, platí jeden krok a meranie.
         return {"ceiling": now, "steps": [], "stop": None, "coarse": above[0]["x"], "extra_cost": 0.0, "extra_gain": 0.0}
     ceiling, prev, steps, stop = now, base, [], None

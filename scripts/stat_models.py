@@ -19,11 +19,11 @@ Zdieľané štatistické modely nástroja (bez API).
                   kreatívy v Demand Gen (CTR a miera konverzie reklamy po dňoch). Na rozdiel od cusum_shift
                   nepotrebuje základ z prvých 4 týždňov, zlom nájde kdekoľvek v okne.
 
-POZNÁMKY Z KALIBRÁCIE (22. 10. 2026, 240 dní, 11 účtov, simulovaný denný beh)
+POZNÁMKY Z KALIBRÁCIE (240 dní histórie viacerých účtov, simulovaný denný beh)
     - Pomer konverzií ku klikom (Poisson) je pre meranie nepoužiteľný: 9–14 „posunov“ za pol roka na účet, väčšinou
       skutočné zmeny miery konverzie (sezóna, mix kampaní, ponuky), nie zlomy v meraní.
-    - Podiel jednej z dvoch nákupných akcií (binomicky): Svetloshop SK, CZ a HU 0 nálezov za pol roka, notebookbazar nález pri
-      známych zmenách merania (zlom od 17. 8. 2026, +142 %). Pri k 0,5 / h 5 rovnaké epizódy ako pri 0,3 / 4.
+    - Podiel jednej z dvoch nákupných akcií (binomicky): účty so stabilným meraním za pol roka bez nálezu, účet so
+      známou zmenou merania s nálezom pri nej. Pri k 0,5 / h 5 rovnaké epizódy ako pri 0,3 / 4.
     - Lead gen účty dve merania toho istého nemajú, kontrola sa pri nich nespustí.
 """
 
@@ -33,8 +33,8 @@ import math
 import statistics
 from datetime import date
 
-# Detekcia bodu zmeny. Kalibrované 22. 10. 2026 na histórii sledovaných účtov (poznámky v hlavičke): pri týchto
-# hodnotách sa známy zlom notebookbazar (8/2026) zachytí a dvojice meraní Svetloshop za pol roka nič nehlásia.
+# Detekcia bodu zmeny. Kalibrované na histórii účtov (poznámky v hlavičke): pri týchto hodnotách sa známy zlom
+# merania zachytí a stabilné dvojice meraní za pol roka nič nehlásia.
 CUSUM_BASELINE_DAYS = 28    # základ: prvé 4 týždne okna
 CUSUM_K = 0.3               # tolerancia na deň (v smerodajných odchýlkach), menšie odchýlky sa nesčítavajú
 CUSUM_H = 4.0               # prah súčtu, od ktorého je posun signál

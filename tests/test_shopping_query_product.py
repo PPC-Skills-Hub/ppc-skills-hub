@@ -14,7 +14,7 @@ import shopping_query_product as sq  # noqa: E402
 
 
 class ItemMapping(unittest.TestCase):
-    # ID z GA4 a Merchant Center overené na Svetloshop SK a notebookbazar 19. 10. 2026
+    # Tvary ID z GA4 a Merchant Center: varianta s predponou produktu a Shopify.
     PRODUCTS = [{"offer_id": "40_PAR/ALO/9010", "title": "Vonkajší reflektor hliníkový", "product_type": "Reflektory > Vonkajšie"},
                 {"offer_id": "10093459374419_51731511345491", "title": "Lenovo ThinkPad P15v Gen3", "product_type": "Notebooky"},
                 {"offer_id": "X1", "title": "Soudal tmel 280 ml", "product_type": ""}]
@@ -22,10 +22,10 @@ class ItemMapping(unittest.TestCase):
     def setUp(self):
         self.index = sq.catalog_index(self.PRODUCTS)
 
-    def test_variant_id_matches_product_prefix(self):            # Svetloshop: varianta v GA4, základ v MC
+    def test_variant_id_matches_product_prefix(self):            # varianta v GA4, základ v MC
         self.assertEqual(sq.find_product("40_PAR/ALO/9010-240-NO-NO", "", self.index)["offer_id"], "40_PAR/ALO/9010")
 
-    def test_shopify_prefix(self):                                # notebookbazar: shopify_ZZ_<produkt>_<varianta>
+    def test_shopify_prefix(self):                                # Shopify: shopify_ZZ_<produkt>_<varianta>
         p = sq.find_product("shopify_ZZ_10093459374419_51731511345491", "", self.index)
         self.assertEqual(p["title"], "Lenovo ThinkPad P15v Gen3")
         p = sq.find_product("Shopify_SK_51731511345491", "", self.index)  # len varianta
@@ -50,7 +50,7 @@ class Queries(unittest.TestCase):
         self.assertFalse(sq.same_word("5530", "5520"))
 
     def test_basket_purchase_is_not_title_candidate(self):
-        # Svetloshop SK 10/2026: dopyt „reflektory“ predal aj PUR penu v tom istom košíku
+        # Dopyt na kategóriu predal aj doplnkový tovar v tom istom košíku; do titulku slovo nepatrí.
         pena = "12x Soudal SOUDAFOAM GUN PROFESSIONAL - profesionálna PUR pena"
         self.assertFalse(sq.related("reflektory", pena))
         self.assertEqual(sq.missing_title_words("reflektory", pena), [])
@@ -58,11 +58,11 @@ class Queries(unittest.TestCase):
         self.assertEqual(sq.missing_title_words("sekčné záhradné brány lumex", lumex), ["sekcne"])
 
     def test_other_model_is_not_title_candidate(self):
-        # notebookbazar 10/2026: „dell precision 5530“ predal Dell Latitude 7440 — do titulku Latitude nepatrí
+        # Dopyt na jeden model predal iný model tej istej značky — do titulku jeho slová nepatria.
         self.assertEqual(sq.missing_title_words("dell precision 5530", "Dell Latitude 7440 i7, 32GB/512GB"), [])
 
     def test_other_model(self):
-        # notebookbazar 10/2026: „dell precision 5530“ predal Lenovo ThinkPad P15v
+        # Dopyt na model predal iný model inej značky.
         self.assertEqual(sq.other_model("dell precision 5530", "Lenovo ThinkPad P15v Gen3 i7, 32GB/512GB"), ["5530"])
         self.assertEqual(sq.other_model("thinkpad p15v", "Lenovo ThinkPad P15v Gen3 i7"), [])
         self.assertEqual(sq.other_model("použite notebooky", "Lenovo ThinkPad P15v"), [])
@@ -119,7 +119,7 @@ if __name__ == "__main__":
 
 
 class Currency(unittest.TestCase):
-    # Svetloshop HU 24. 11. 2026: sumy v HUF sa vypisovali s „€“ (mena bola v skripte napevno).
+    # Sumy v inej mene sa vypisovali s „€“ (mena bola v skripte napevno).
     def test_account_currency_is_used(self):
         self.assertEqual(sq.currency_labels("HUF", "HUF"), ("HUF", "HUF", None))
 

@@ -32,7 +32,7 @@ class Service(unittest.TestCase):
 
 class Window(unittest.TestCase):
     def test_twelve_months_to_last_spend(self):
-        # notebookbazar „Notebookbazar.SK SEA: Použité notebooky“ naposledy míňala 7/2025 → okno 8/2024–7/2025.
+        # Stará kampaň naposledy míňala 7/2025 → okno 8/2024–7/2025.
         self.assertEqual(lc.history_window(["2025-06-01", "2025-07-01"]), ("2024-08-01", "2025-07-31"))
         self.assertEqual(lc.history_window(["2026-03-01"]), ("2025-04-01", "2026-03-31"))
         self.assertEqual(lc.history_window(["2025-12-01"]), ("2025-01-01", "2025-12-31"))
@@ -41,7 +41,7 @@ class Window(unittest.TestCase):
 
 class Budget(unittest.TestCase):
     def test_higher_cpc_wins(self):
-        # Svetloshop SK záhradné brány: stará kampaň 0,94 €, dnešný non-brand 1,36 € → 1,36 €.
+        # Stará kampaň 0,94 €, dnešný non-brand 1,36 € → 1,36 €.
         self.assertEqual(lc.expected_cpc(0.94, 1.36)[0], 1.36)
         self.assertEqual(lc.expected_cpc(0.70, None)[0], 0.70)
         self.assertIsNone(lc.expected_cpc(None, None)[0])

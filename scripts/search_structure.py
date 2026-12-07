@@ -565,7 +565,7 @@ def brand_alias_candidates(terms: list[dict], brand: list[str]) -> list[dict]:
         for span in spans:
             compact = span.replace(" ", "")
             for w in words:
-                if compact == w:        # rozdelená alebo zlepená („notebook bazar“, „itpodpora“ pri „it podpora“)
+                if compact == w:        # rozdelená alebo zlepená („moja firma“ pri „mojafirma“ a naopak)
                     hit = True
                 elif " " in span or compact[:1] != w[:1] or abs(len(compact) - len(w)) > 2:
                     continue

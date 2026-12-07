@@ -55,7 +55,7 @@ class AccountBudgetTest(unittest.TestCase):
         self.assertIn("nemá platný rozpočet účtu", alert.message)
 
     def test_past_budget_ignored_when_current_exists(self):
-        # Novostav: starý rozpočet 11.–17. 9. 2025 a súčasný bez konca
+        # Starý rozpočet 11.–17. 9. 2025 a súčasný bez konca
         old = budget(start="2025-09-11 00:00", end="2025-09-17 00:00")
         self.assertIsNone(dc.account_budget_alert([old, budget(start="2025-09-17 00:00")], NOW, 10.0, "EUR"))
 

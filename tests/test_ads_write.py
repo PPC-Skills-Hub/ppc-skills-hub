@@ -1,7 +1,7 @@
 """Regresné testy spoločného modulu zápisov (scripts/ads_write.py, 31. 10. 2026).
 
 Poistky (odstránenie, kampaň PAUSED, skok rozpočtu a cieľa, zmena cieľa Smart Biddingu), maska aj s False / 0
-(svetloshop_cz 23. 9. 2026: primary_for_goal = False cez field_mask() „prešlo“ a nič nezmenilo), overenie spätným
+(primary_for_goal = False cez field_mask() „prešlo“ a nič nezmenilo), overenie spätným
 čítaním a log zápisov. Google Ads API nahrádza falošná služba, nič sa nikam neposiela:
     .venv/bin/python -m unittest discover -s tests -v
 """
@@ -216,7 +216,7 @@ class WriteRunTest(unittest.TestCase):
         self.assertNotIn(KEYWORD, self.data)
 
     def test_replaced_listing_group_with_same_id_is_not_a_problem(self):
-        """notebookbazar 4. 12. 2026: UNIT nahradený SUBDIVISION s tou istou hodnotou dostane to isté ID; overenie
+        """UNIT nahradený SUBDIVISION s tou istou hodnotou dostane to isté ID; overenie
         nesmie hlásiť „po odstránení stále existuje“."""
         run = self.run_(allow_remove=True)
         original = self.ads.mutate
@@ -261,7 +261,7 @@ class GuardTest(unittest.TestCase):
                                   allow_bidding_change=True), [])
 
     def test_ad_group_target_guard(self):
-        # Svetloshop SK 19. 11. 2026: cieľ skupiny prebíjal cieľ kampane; zrušenie = skupina zdedí cieľ kampane.
+        # Cieľ skupiny prebíjal cieľ kampane; zrušenie = skupina zdedí cieľ kampane.
         ag = "customers/123/adGroups/9"
         cur = {ag: {"name": "Vnútorné žiarovky", "target_roas": 5.2}}
         stop = aw.guard(self.info({"target_roas": 0.0}, res="ad_group", rn=ag), cur)
@@ -303,7 +303,7 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(lines[1], "  UPDATE conversion_action Tel: primary_for_goal True → False")
 
     def test_repeated_message_field_is_plain(self):
-        # Svetloshop SK 2. 11. 2026: Audience.dimensions (opakované proto-plus správy) padalo v náhľade na JSON.
+        # Audience.dimensions (opakované proto-plus správy) padalo v náhľade na JSON.
         mop = REAL.get_type("MutateOperation")
         op = mop.audience_operation
         op.update.resource_name = "customers/123/audiences/9"
@@ -320,7 +320,7 @@ class GuardTest(unittest.TestCase):
         self.assertIn("dimensions", aw.plan_lines([info], {})[0])
 
     def test_same_ignores_order_of_message_list(self):
-        # Google uložil vek pred segment; overenie hlásilo nezhodu, hoci obsah sedel (Svetloshop SK 2. 11. 2026).
+        # Google uložil vek pred segment; overenie hlásilo nezhodu, hoci obsah sedel.
         seg = {"audience_segments": {"segments": [{"user_list": {"user_list": "x"}}]}}
         age = {"age": {"age_ranges": [{"min_age": 18, "max_age": 64}], "include_undetermined": True}}
         self.assertTrue(aw.same([age, seg], [seg, age]))

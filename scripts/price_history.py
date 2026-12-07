@@ -13,8 +13,8 @@ História cien produktov (naša cena a benchmark trhu)
     Nálezy v dennej kontrole nerobí (používateľ 31. 10. 2026: denné upozornenia na ceny netreba, chýbala história).
     Históriu číta `report` (čo sa s cenami dialo v období) a performance_drivers.py (odsek Ceny pri rozklade ROAS).
 
-    Benchmark má len produkt s GTIN, ktorý predávajú aj iní (31. 10. 2026: Svetloshop SK 65 z 324 produktov, CZ 16 zo 186,
-    HU 5 zo 148, notebookbazar 11, notebookbazarcz 32). Report preto uvádza, akú časť nákladov benchmark pokrýva.
+    Benchmark má len produkt s GTIN, ktorý predávajú aj iní (pri vlastnej výrobe alebo úzkom sortimente to býva len
+    zlomok katalógu). Report preto uvádza, akú časť nákladov benchmark pokrýva.
 
 POUŽITIE
     python3 scripts/price_history.py snapshot [--client svetloshop] [--quiet]     # denne cez launchd
@@ -60,8 +60,8 @@ FIELDS = ["datum", "mc", "feed_label", "item_id", "zdroj", "pred", "po", "mena",
 OURS, MARKET = "nasa", "trh"
 BENCHMARK_MIN_PCT = 1.0    # záznam: menší pohyb sa neukladá (surový rad pre medián, kalibrácia 21. 11. 2026)
 MARKET_WINDOW_DAYS = 7     # report: medián benchmarku za toľko dní na začiatku a na konci obdobia
-MARKET_CHANGE_PCT = 5.0    # report: posun mediánu produktu od tohto % je zmena trhu (~p90 denného šumu Svetloshop SK)
-MARKET_LEVEL_PCT = 3.0     # report: hladina trhu do ± tohto % je v pásme šumu (deň oproti dňu až 4,4 % pri HU)
+MARKET_CHANGE_PCT = 5.0    # report: posun mediánu produktu od tohto % je zmena trhu (~p90 denného šumu benchmarku)
+MARKET_LEVEL_PCT = 3.0     # report: hladina trhu do ± tohto % je v pásme šumu (deň oproti dňu aj vyše 4 %)
 GAP_SHARE = 0.5            # snapshot: benchmark pod touto časťou produktov z histórie = diera, vypíše sa
 TOP_PRODUCTS = 10
 

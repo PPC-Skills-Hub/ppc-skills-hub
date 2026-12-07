@@ -1,11 +1,12 @@
 """Regresné testy, kontrola 1. 12. 2026.
 
-1. Simulácie tCPA metódou SCALING (body sú násobky cieľa) sa prepočítajú na eurá (Svetloshop CZ brand ich mal len tak).
-2. Brand na cieľový podiel zobrazení: dosiahnutý podiel na mieste cieľa oproti cieľu (Svetloshop HU: 90 % abs. vrch, 46 %).
-3. Čerpanie: celkový rozpočet na obdobie a dátum konca kampane (OSVETA Zimná výzva 2026).
-4. Kampane bez zdieľaného zoznamu vylučujúcich slov (Novostav, OSVETA, Klimaservis, Svetloshop CZ).
+1. Simulácie tCPA metódou SCALING (body sú násobky cieľa) sa prepočítajú na eurá (brandová kampaň ich mala len tak).
+2. Brand na cieľový podiel zobrazení: dosiahnutý podiel na mieste cieľa oproti cieľu (cieľ 90 % absolútny vrch,
+   dosiahnutých 46 %).
+3. Čerpanie: celkový rozpočet na obdobie a dátum konca kampane.
+4. Kampane bez zdieľaného zoznamu vylučujúcich slov.
 5. Brand v témach dopytov PMax vrátane skrytých.
-6. Víťazný dopyt zhodný s pozastaveným slovom sa nenavrhuje ako nové slovo (notebookbazar „notebook bazar“).
+6. Víťazný dopyt zhodný s pozastaveným slovom sa nenavrhuje ako nové slovo (brand zadaný rozdelene).
 Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """

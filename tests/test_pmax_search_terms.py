@@ -1,7 +1,7 @@
 """Regresné testy k dopytom Performance Max v negative-keywords (22. 10. 2026).
 
-Svetloshop SK 10/2026: ngram_search_terms.py a negative_conflicts.py čítali len search_term_view, ktorý PMax neobsahuje.
-PMax Reflektory (2 490 € vo vyhľadávaní za 30 dní) príkaz negative-keywords vôbec nevidel. Dopyty PMax sú
+ngram_search_terms.py a negative_conflicts.py čítali len search_term_view, ktorý PMax neobsahuje, takže príkaz
+negative-keywords nevidel ani PMax kampaň s väčšinou nákladov vo vyhľadávaní. Dopyty PMax sú
 v campaign_search_term_view segmentované sieťou; zlúčiť treba len vyhľadávanie. Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """

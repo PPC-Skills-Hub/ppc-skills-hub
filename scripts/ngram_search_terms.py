@@ -581,9 +581,9 @@ def winning_terms(rows, active_keywords: dict, inactive_keywords: dict | None = 
     `active_keywords`: text kľúčového slova bez diakritiky -> zoznam (kampaň, skupina, zhoda, id skupiny).
     `inactive_keywords` (fetch_inactive_keywords): dopyt zhodný s pozastaveným slovom ostáva medzi „nie sú slovom“,
     ale dostane "paused" (kde a čo je pozastavené) a nenavrhuje sa ako nové slovo. Rovnako dopyt, ktorý spustilo
-    slovo s tým istým textom, ktoré dnes aktívne nie je (pozastavený Search: itpodpora, notebookbazar 12/2026). Overenie
-    1. 12. 2026: 6 z 30 víťazných dopytov, napr. notebookbazar „notebook bazar“ 8,2 konv. pri pozastavenom „notebook bazar“ [BROAD]
-    v tej istej skupine. Konverzie pod 0,5 sú frakčná atribúcia a za víťaza sa nerátajú."""
+    slovo s tým istým textom, ktoré dnes aktívne nie je (pozastavený Search). Pri účte s pozastaveným Searchom to
+    býva nezanedbateľná časť víťazných dopytov, napr. brandový dopyt s konverziami pri pozastavenom rovnakom slove
+    vo voľnej zhode v tej istej skupine. Konverzie pod 0,5 sú frakčná atribúcia a za víťaza sa nerátajú."""
     terms = {}
     for r in rows:
         t = terms.setdefault((r["ad_group_id"], r["term"]), {
@@ -631,10 +631,10 @@ def shrink_terms(terms: list[dict], campaign_cvr: dict[int, float], pool: list[d
     rámec náhody. Odhad dopytu = CVR × (konverzie + α) ÷ (očakávané konverzie + β). Pár klikov = odhad pri
     kampani, stovky klikov = odhad pri vlastnom výsledku. Ťahá sa ku kampani, nie k účtu: brand a nebrand majú
     mieru konverzie rádovo inú. `campaign_cvr` má byť z tých istých viditeľných dopytov (visible_cvr), nie z úplných
-    metrík slov: viditeľné dopyty konvertujú inak než skryté a porovnanie by bolo posunuté (Svetloshop SK 12. 11. 2026:
-    +12 %).
+    metrík slov: viditeľné dopyty konvertujú inak než skryté a porovnanie by bolo posunuté (rádovo o desiatku
+    percent).
     Rozptyl sa odhaduje zvlášť pre každú kampaň s aspoň MIN_CONV_FOR_CAMPAIGN_CVR konverziami a spolu pre ostatné:
-    v súčte za účet sa rozdiely v jednej kampani stratia (notebookbazar 12. 11. 2026, brand). Keď sa dopyty kampane nelíšia
+    v súčte za účet sa rozdiely v jednej kampani stratia (typicky v brande). Keď sa dopyty kampane nelíšia
     nad rámec náhody (β None), odhad = miera kampane a "cvr_spread" je False.
     Každému dopytu z `terms` doplní "cvr_raw", "cvr_eb", "cvr_campaign" (None, keď kampaň mieru nemá alebo dopyt
     nemá kliky) a "cvr_spread". Vracia {"campaigns": {campaign_id: prior}, "rest": prior, "with_spread": počet
@@ -666,7 +666,7 @@ def visible_cvr(pool: list[dict]) -> dict[int, float]:
     """Miera konverzie viditeľných dopytov po kampaniach (campaign_id → CVR) ako stred pre shrink_terms.
     Vlastnú mieru má kampaň s aspoň MIN_CONV_FOR_CAMPAIGN_CVR konverziami alebo MIN_CLICKS_FOR_CAMPAIGN_CVR klikmi
     (nízka miera z veľa klikov je tiež informácia), inak mieru všetkých dopytov spolu. Bez druhej podmienky
-    dostala nebrandová kampaň Svetloshop SK s mierou 0,4 % mieru účtu ťahanú brandom (12. 11. 2026)."""
+    dostala nebrandová kampaň s nízkou mierou (desatiny percenta) mieru účtu ťahanú brandom."""
     by = defaultdict(lambda: [0, 0.0])
     for t in pool:
         by[t["campaign_id"]][0] += t["clicks"]

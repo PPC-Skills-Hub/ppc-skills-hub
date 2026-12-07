@@ -1,6 +1,6 @@
-"""Regresné testy k zmene merania v dennej kontrole (31. 10. 2026).
+"""Regresné testy k zmene merania v dennej kontrole.
 
-Novostav 22. 10. 2026: kliky na e-mail a telefón prepnuté na sekundárne, denná kontrola potom 7 dní hlásila KRITICKÝ
+Lead gen účet: kliky na e-mail a telefón prepnuté na sekundárne, denná kontrola potom 7 dní hlásila KRITICKÝ
 CONV_DROP. MEASUREMENT_CHANGE porovná okná len cez akcie, ktoré sa dnes počítajú do Konverzií; CONV_SETTINGS hlási
 zmenu nastavenia akcií z dennej snímky (v change_event zmeny konverzných akcií nie sú). Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
@@ -23,7 +23,7 @@ def action(name: str, include: bool, primary: bool | None = None, status: str = 
             "include": include, "counting": counting, "category": category}
 
 
-# Nastavenie Novostav po 22. 10.: kliky sekundárne, formulár primárny
+# Nastavenie po prepnutí: kliky sekundárne, formulár primárny
 ACTIONS = {PHONE: action("Kliknutie na telefónne číslo", False),
            EMAIL: action("Kliknutie na emailovú adresu", False),
            FORM: action("Odoslanie formulára z webu", True, category="SUBMIT_LEAD_FORM")}
@@ -34,7 +34,7 @@ PREV = {PHONE: {"name": "Kliknutie na telefónne číslo", "conv": 9.0},
 
 
 class MeasurementSplitTest(unittest.TestCase):
-    def test_novostav_secondary_clicks_leave_comparison(self):
+    def test_secondary_clicks_leave_comparison(self):
         split = dc.measurement_split(PREV, {}, ACTIONS)
         self.assertEqual((split["prev_kept"], split["now_kept"]), (1.0, 0.0))
         self.assertEqual([x[0] for x in split["left"]], ["Kliknutie na telefónne číslo",

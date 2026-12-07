@@ -1,6 +1,6 @@
 """Regresné testy k signálu pre bidding v scripts/budget_advisor.py (16. 10. 2026).
 
-Mäkké konverzie mimo verdiktu (Svetloshop HU: košík v konverziách), stav stratégie podľa Googlu, dlhšia čakacia
+Mäkké konverzie mimo verdiktu (košík v konverziách), stav stratégie podľa Googlu, dlhšia čakacia
 doba pri neskorých konverziách, portfólio a zmrazenie. Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
@@ -175,7 +175,7 @@ def week(impressions: float, share: float, budget: float, rank: float) -> list[f
 
 
 class ImpressionShareTrend(unittest.TestCase):
-    """Svetloshop SK SEA Reflektory 10/2026: hodnotenie sa zlepšilo, začal brzdiť rozpočet."""
+    """Search kampaň: hodnotenie sa zlepšilo, začal brzdiť rozpočet."""
 
     def test_swap_is_detected(self):
         weeks = {w: week(1000, 0.44, 0.19, 0.37) for w in WEEKS[:4]}
@@ -199,7 +199,7 @@ class ImpressionShareTrend(unittest.TestCase):
         self.assertFalse(t["flag"])
 
     def test_two_small_moves_named(self):
-        # Novostav SEA Žilina: podiel +14 bodov, rozpočet −7 a hodnotenie −6; ani jedna strata sama nie je 10.
+        # Podiel +14 bodov, rozpočet −7 a hodnotenie −6; ani jedna strata sama nie je 10.
         self.assertIn("rozpočet -7, hodnotenie -6", ba.is_cause({"share": 14, "budget": -7, "rank": -6}))
 
     def test_quiet_campaign_not_flagged(self):

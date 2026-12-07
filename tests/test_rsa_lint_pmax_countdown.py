@@ -1,7 +1,7 @@
 """Regresné testy scripts/rsa_lint.py: odpočet {COUNTDOWN} a bloky PMax / Demand Gen (1. 12. 2026).
 
-Overenie 1. 12. 2026: lint sekciu PMax v súbore Novostav ticho preskočil, tabuľku „Nadpisy (max. 40)“ Demand Gen
-Svetloshop nenašiel vôbec a odpočet rátal doslova (48 znakov namiesto 8 + text). Bez API a bez zápisov.
+Predtým lint sekciu PMax v súbore s textami ticho preskočil, tabuľku „Nadpisy (max. 40)“ Demand Gen nenašiel vôbec
+a odpočet rátal doslova (48 znakov namiesto 8 + text). Bez API a bez zápisov.
 """
 
 import sys

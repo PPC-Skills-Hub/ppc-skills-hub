@@ -5,8 +5,8 @@ Merchant API v1 – čítanie Merchant Center cez service account.
 Prístup:
   - Service account: <service-account>@<projekt>.iam.gserviceaccount.com
   - Kľúč: ~/.claude/credentials/merchant-service-account.json (chmod 600)
-  - Cloud projekt je zaregistrovaný
-    (developerRegistration:registerGcp) k MC notebookbazar 100000001, 2026-09-21.
+  - Cloud projekt musí byť zaregistrovaný
+    (developerRegistration:registerGcp) k jednému MC; registrácia platí aj pre ostatné MC.
   - V každom MC, ktoré chceme čítať, musí byť service account pridaný ako
     používateľ: „Prístup len na čítanie" + „Výkonnosť a štatistiky".
   - LEN ČÍTANIE. Scope `content` technicky dovoľuje zápis, ale MC rola je read-only.

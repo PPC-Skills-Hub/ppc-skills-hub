@@ -1,8 +1,7 @@
 """Regresné testy k scripts/feed_audit.py, sekcia B6 „Budúce vynútenie“ (1. 12. 2026).
 
 Varovanie image_too_small_for_high_resolution je dnes NOT_IMPACTED, preto ho sekcie B a B2 medzi ⛔ neukázali.
-Od 31. 1. 2027 Google vyžaduje obrázok aspoň 500 × 500 px. Svetloshop SK: 84 produktov, 8 % nákladov Shoppingu a PMax.
-Bežia bez API a bez zápisov:
+Od 31. 1. 2027 Google vyžaduje obrázok aspoň 500 × 500 px. Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
 

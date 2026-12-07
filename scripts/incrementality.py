@@ -37,8 +37,8 @@ ESTIMATE
     3. Brand cez Search Console (token MCP servera gsc, len čítanie, chyba odhad nezastaví): organické brandové
        kliknutia a kliknutia brandových kampaní ako dve čísla (rôzne definície, nedávať do pomeru); pri epizódach
        brandu, koľko kliknutí prevzala organika. Dni po poslednom dni dát GSC sú „bez dát“, nie nula. Regresia na
-       bežných dňoch (organické ~ platené kliknutia) sa nepoužíva: na Svetloshop SK vyšla s opačným znamienkom (dopyt
-       hýbe oboma) a podiel zobrazení brandu kolíše kvôli širším dopytom (overené 26. 10. 2026).
+       bežných dňoch (organické ~ platené kliknutia) sa nepoužíva: vie vyjsť s opačným znamienkom (dopyt hýbe
+       oboma) a podiel zobrazení brandu kolíše kvôli širším dopytom.
 
 ÚČEL
     Vykázaný ROAS kampane hovorí, koľko konverzií Google kampani pripísal, nie koľko by bez nej nevzniklo.
@@ -66,8 +66,8 @@ METRIKY VÝSLEDKU
                                   väčší. Je však skreslená oboma smermi, preto ORIENTAČNÁ: kto pri vypnutej
                                   reklame príde priamo, v nej chýba (IF vyjde vyšší), a nákupy, ktoré reklama
                                   spôsobila, ale GA4 ich pripísal priamej návšteve, v nej tiež chýbajú (IF vyjde
-                                  nižší). Ads hlási bežne viac konverzií než GA4 nákupov z Google (Svetloshop SK
-                                  a notebookbazar 10/2026: o 26 %, resp. 55 %). Ktorý smer prevláda, ukáže až prvý test,
+                                  nižší). Ads hlási bežne viac konverzií než GA4 nákupov z Google (o štvrtinu
+                                  až o polovicu). Ktorý smer prevláda, ukáže až prvý test,
                                   v ktorom sa zmerajú obe metriky.
     Nákupy majú menej šumu než obrat (pri drahom sortimente jedna objednávka pohne týždňom).
 
@@ -76,8 +76,8 @@ PODIEL KAMPANE A IF
     (obrat) v GA4 za 56 dní (--share-from posunie začiatok za zmenu merania). Je na rovnakom základe ako výsledok
     testu, preto sa z neho počíta presnosť. IF je potom „voči GA4“: o koľko klesnú nákupy ÷ koľko ich GA4 kampani
     pripisoval; na základ Ads sa prepočíta × (nákupy GA4 ÷ konverzie Ads kampane). Podiel z Ads by bol nafúknutý:
-    Ads pripisuje kampaniam 1,3- až 3,5-krát viac nákupov než GA4 (Svetloshop SK, notebookbazar 10/2026; notebookbazar meria GA4
-    zhruba polovicu nákupov, ktoré vidí serverové meranie). Report ukazuje pomer Ads ÷ GA4 pri každej kampani.
+    Ads pripisuje kampaniam bežne 1,3- až 3,5-krát viac nákupov než GA4 (GA4 navyše môže merať len časť nákupov,
+    ktoré vidí serverové meranie). Report ukazuje pomer Ads ÷ GA4 pri každej kampani.
     Skupiny „Shopping + PMax“ a „celý Google Ads“ sa vyhodnotia ako jedna kampaň (vypnú sa naraz): väčší podiel,
     otázka „koľko prináša Shopping, resp. Google Ads spolu“.
 
@@ -113,8 +113,8 @@ NASTAVENIE
     `site` klienta v operations/keyword-monitor-config.json; bez nich časť 3 povie, že chýba.
 
 OBMEDZENIA (známe, riešia sa vo fáze 2)
-    - GA4 určuje región z IP adresy. Mobilní operátori a firmy sa často hlásia z hlavného mesta (Svetloshop SK, notebookbazar:
-      Bratislavský kraj má v GA4 34–41 % nákupov). Google Ads vypína reklamu podľa vlastnej polohy, GA4 nákup
+    - GA4 určuje región z IP adresy. Mobilní operátori a firmy sa často hlásia z hlavného mesta (kraj hlavného
+      mesta môže mať v GA4 aj vyše tretiny nákupov). Google Ads vypína reklamu podľa vlastnej polohy, GA4 nákup
       zaradí podľa IP, časť testovej skupiny sa preto môže merať v kontrole a odhad IF vyjde nižší, než je.
       Presnejšie by boli objednávky podľa PSČ doručenia z e-shopu.
     - Podiel z GA4 je podľa poslednej relácie. Kampaň, ktorá nákup spustila, ale GA4 ho pripísal inej relácii

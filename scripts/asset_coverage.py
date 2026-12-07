@@ -115,8 +115,8 @@ def fetch_link_urls(ga, customer_id: str, campaign_contains: str | None = None) 
     sources = [
         ("účet", f"SELECT {fields}, customer_asset.field_type FROM customer_asset "
                  f"WHERE customer_asset.status = 'ENABLED'", "customer_asset"),
-        # experiment_type = BASE: ramená ukončených experimentov majú stav ENABLED, ale nezobrazujú sa (CLAUDE.md;
-        # notebookbazar „… Trial 514“ 31. 10. 2026 mal dva odkazy na zrušené stránky)
+        # experiment_type = BASE: ramená ukončených experimentov majú stav ENABLED, ale nezobrazujú sa (CLAUDE.md);
+        # ich odkazy by sa hlásili ako chyby, hoci reklamy nebežia.
         ("kampaň", f"SELECT {fields}, campaign.name, campaign.status, campaign.experiment_type, "
                    f"campaign_asset.field_type FROM campaign_asset WHERE campaign_asset.status = 'ENABLED' "
                    f"AND campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE'", "campaign_asset"),

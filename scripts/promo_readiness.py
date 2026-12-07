@@ -561,7 +561,7 @@ def fetch_ads_purchases(ga, customer_id: str, start: date, end: date) -> dict[st
 
 def fetch_ga4_sales(property_id: str, start: date, end: date, paid: bool = False) -> dict[tuple[str, int], dict]:
     """(deň, hodina) → {"sessions" (zapojené relácie), "buy" (nákupy), "rev" (tržby)} v GA4; `paid` = len google / cpc.
-    Zapojené relácie, lebo všetky nafukujú roboty (notebookbazarcz 15. 11. 2026: 3 771 relácií, 74 zapojených)."""
+    Zapojené relácie, lebo všetky nafukujú roboty (zapojená môže byť len malá časť všetkých)."""
     rows = ga4_report(property_id, start.isoformat(), end.isoformat(), ["date", "hour"],
                       ["engagedSessions", "ecommercePurchases", "purchaseRevenue"],
                       equals={"sessionSourceMedium": PAID_SOURCE} if paid else None)
@@ -733,7 +733,7 @@ def sales_section(ga, cid: str, prop: str | None, sales: dict, ga_cutoff: int | 
     print(f"| Dnes | {t[0]:.0f} | {money(t[1], currency)} | {sk_num(t[1] / t[0], 2) if t[0] else '–'} |")
     for label, k, c in refs:
         print(f"| {label.capitalize()} | {sk_num(k)} | {money(c, currency)} | {sk_num(c / k, 2) if k else '–'} |")
-    # Oproti vlaňajšku sa neupozorňuje: CPC medziročne rastie aj bez akcie (notebookbazar 12/2026: 28 dní 0,66 €, vlani 0,53 €).
+    # Oproti vlaňajšku sa neupozorňuje: CPC medziročne rastie aj bez akcie.
     notes = [n for n in (cpc_note(t[0], t[1], k, c, label) for label, k, c in refs if not label.startswith("vlani"))
              if n]
     for n in notes:

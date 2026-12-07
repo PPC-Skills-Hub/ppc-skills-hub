@@ -25,7 +25,7 @@ VSTUPY
         Vyradia sa stránky, ktorých adresa je odkazom produktu v Merchant Center (aj keď je produkt vnorený
         pod kategóriou, napr. Shopify `/collections/x/products/y`), a stránky podľa `--exclude` (predvolene
         košík, pokladňa, účet, vyhľadávanie, blog, kontakt, domovská stránka). `--include` zúži výber na
-        stránky, ktoré mu zodpovedajú (napr. `/c[0-9]+$` pri Svetloshop).
+        stránky, ktoré mu zodpovedajú (napr. `/c[0-9]+$`, keď adresy kategórií končia číslom).
     CPC (v tomto poradí)
         1. stránka: reálne CPC z Search kampaní bez značky, ktoré na stránku vedú (aspoň MIN_PAGE_CLICKS kliknutí),
         2. Keyword Planner: priemerné CPC nápadov z adresy stránky (url seed), vážené hľadanosťou, bez slov
@@ -121,7 +121,7 @@ NOVÝ E-SHOP BEZ DÁT V GA4 (--new-shop)
         uvedie. „tenká“ = pod THIN_PRODUCTS produktov, „bez CPC“ = Keyword Planner nemá hľadanosť, „neoverené“ =
         na kategóriu sa pre limit --kp nepýtal. „over AOV“ = potrebné CR vyšlo nad NEW_SHOP_AOV_SUSPECT: cena vo
         feede je zrejme za meter alebo kus (tovar na mieru, príslušenstvo), skutočnú hodnotu objednávky zadaj
-        v --categories (overené na Svetloshop SK 27. 11. 2026: reflektory 6,49 € vo feede, potrebné CR 121 %).
+        v --categories (cena za meter vo feede vie dať potrebné CR aj nad 100 %).
     Skupiny „opraviť“ a „nekonvertuje“ tu nie sú (potrebujú návštevnosť). Po 4–8 týždňoch kampaní spusti skript
     bez --new-shop, už s GA4.
 
@@ -133,19 +133,17 @@ OBMEDZENIA
       Prázdna kategória s návštevnosťou môže skončiť ako „nekonvertuje“; pred stavbou ju over na webe.
     - Crawl berie odkazy na produkty v poradí HTML. Blok „odporúčame“ alebo „najpredávanejšie“ nad výpisom
       sa zaráta medzi prvé produkty; pri stránkovaní vidí len prvú stranu (na filter aj na prvých 20 stačí).
-    - SERP mieša nové kusy s použitými a stav ponuky neuvádza (notebookbazar 19. 10. 2026: použitý Precision 649 €
-      oproti novému 3 669 €). Produkty, ktoré v Merchant Center nemajú stav „new“, sa preto cez SERP neporovnávajú
+    - SERP mieša nové kusy s použitými a stav ponuky neuvádza (použitý kus môže stáť zlomok nového).
+      Produkty, ktoré v Merchant Center nemajú stav „new“, sa preto cez SERP neporovnávajú
       („neporovnateľné“). Vlastnú značku (private label) ostatní nepredávajú → „nedostatok dôkazov“.
     - Výsledky z webu klienta sa zo SERP vynechajú len pri organike (produktové bloky Googlu doménu nemajú).
-    - Overené 19. 10. 2026: Firecrawl `/v2/scrape` s `rawHtml` (Svetloshop, 6 produktov ako v HTML), DataForSEO SERP
-      (Soudal čistič PU peny 5,39 € oproti mediánu 4 ponúk 6,01 €). DataForSEO občas vráti „Internal SE Server
-      Error“: skript to raz zopakuje, potom produkt označí „neoverené“.
+    - Firecrawl `/v2/scrape` s `rawHtml` vráti produkty ako v HTML, DataForSEO SERP ceny ponúk produktu.
+      DataForSEO občas vráti „Internal SE Server Error“: skript to raz zopakuje, potom produkt označí „neoverené“.
     - CR a AOV sú z GA4 (atribúcia GA4, konverzie len od používateľov so súhlasom), CPC z Ads. Na triedenie to
       stačí, na presný strop ponuky nie: vzorec rozhoduje, čo postaviť, kampaň potom riadi cieľ ROAS.
     - GA4 pripíše nákup vstupnej stránke relácie, v ktorej nákup prebehol. Pri drahom tovare s dlhým
-      rozhodovaním sa zákazník vráti inou cestou (značka, priamo) a CR kategórie vyjde nízke. Overené na Svetloshop SK
-      19. 10. 2026: `/zahradne-brany/c2` za 180 dní 2 nákupy v GA4, Search kampaň na ňu ROAS 484 % v Ads.
-      Pri stránkach so Search kampaňou preto stĺpec ROAS Ads a upozornenie na rozpor; rozhoduje ROAS Ads.
+      rozhodovaním sa zákazník vráti inou cestou (značka, priamo) a CR kategórie vyjde nízke, hoci Search kampaň
+      na stránku má v Ads dobrý ROAS. Pri stránkach so Search kampaňou preto stĺpec ROAS Ads a upozornenie na rozpor; rozhoduje ROAS Ads.
     - Keyword Planner CPC je odhad trhu; url seed vracia aj voľnejšie súvisiace slová. Reálne CPC stránky má prednosť.
     - Jeden cieľ ROAS pre všetky stránky. Ak sa marža po kategóriách líši, spusti s cieľom kategórie zvlášť.
     - Len e-shop (nákupy v GA4). Pri lead gene je hraničný CPC v playbooku bidding-strategy-selector.
@@ -485,7 +483,7 @@ NOT_BRAND_RE = re.compile(r"(?<![a-z0-9])(non ?brand|bez (brandu|znacky)|brand e
 
 def is_brand_campaign(name: str, brand: list[str]) -> bool:
     folded = fold(name)
-    # „nonbrand“, „bez brandu“, „brand excluded“… v názve je opak brandu (notebookbazar `s_conv_sk_nonbrand-…`)
+    # „nonbrand“, „bez brandu“, „brand excluded“… v názve je opak brandu
     if NOT_BRAND_RE.search(folded):
         return False
     return "brand" in folded or any(fold(b) and fold(b) in folded for b in brand)
@@ -609,7 +607,7 @@ MODEL_FILLER = {"serie", "series", "rada", "rad", "typ", "type", "model", "gen",
 
 
 def model_line(title: str, brand: str) -> set[str]:
-    """Slová za značkou až po prvé číslo — rad a variant modelu („Lumex LumaDrive P série 4“ → lumadrive, p).
+    """Slová za značkou až po prvé číslo — rad a variant modelu („Bosch PowerDrill Pro 18 V“ → powerdrill, pro).
     Bez značky v titulku prázdne (vtedy rozhoduje len číslo modelu). Výplňové slová (séria, typ, gen) sa nerátajú."""
     words = fold(core_title(title)).split()
     brand_words = fold(brand).split() if brand else []

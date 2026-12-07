@@ -1,7 +1,7 @@
 """Regresné testy k témam dopytov (campaign_search_term_insight) v scripts/ngram_search_terms.py (16. 10. 2026).
 
-Svetloshop SK 10/2026: fragment „reflektory vonkajsie“ nemal ani za 90 dní konverziu na viditeľných dopytoch, téma
-„reflektory vonkajšie“ ich vrátane skrytých mala 66. Frázové negatívum by ju vyplo. Bežia bez API a bez zápisov:
+Fragment dopytu nemal ani za 90 dní konverziu na viditeľných dopytoch, téma s tým istým slovom ich vrátane
+skrytých mala desiatky. Frázové negatívum by ju vyplo. Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
 

@@ -1,7 +1,7 @@
 """Regresné testy k nálezu OFFLINE_UPLOAD (stav uploadu offline konverzií) v scripts/daily_check.py.
 
-notebookbazar a notebookbazarcz majú primárny
-nákup cez upload klikov zo serverového merania; zlyhaný upload notebookbazarcz zo 17. 8. 2026 sme našli až ručne. Bežia bez API:
+Pri primárnom nákupe cez upload klikov zo serverového merania sa zlyhaný upload pri nákupe raz za pár dní dá
+prehliadnuť celé týždne; CONV_DROP ho neodhalí. Bežia bez API:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
@@ -49,7 +49,7 @@ class OfflineUploadTest(unittest.TestCase):
         self.assertEqual(dc.upload_alerts(s, ACTIONS), [])
 
     def test_secondary_action_is_info(self):
-        # notebookbazar 23. 11. 2026: „Rc Purchase“ sekundárna, NEEDS_ATTENTION, EXPIRED_EVENT 50 %
+        # Sekundárna akcia, NEEDS_ATTENTION, EXPIRED_EVENT 50 %
         s = [summary("22", "NEEDS_ATTENTION", [(1, 1, 0)], [("EXPIRED_EVENT", 0.5)])]
         (a,) = dc.upload_alerts(s, ACTIONS)
         self.assertEqual(a.severity, "INFO")

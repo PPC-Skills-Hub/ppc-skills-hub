@@ -40,7 +40,7 @@ POUŽITIE
     python3 scripts/competitor_gap.py plan   --client svetloshop
     python3 scripts/competitor_gap.py fetch  --client svetloshop --confirm-paid [--max-cost 5]
     python3 scripts/competitor_gap.py report --client svetloshop
-    python3 scripts/competitor_gap.py plan   --client svetloshop --competitors-list reflektoryonline.sk,najreflektory.sk
+    python3 scripts/competitor_gap.py plan   --client svetloshop --competitors-list konkurent-a.sk,konkurent-b.sk
     python3 scripts/competitor_gap.py plan   --site novyklient.sk --geo SK --lang sk --seeds-file seeds.txt \
         --ga4-property 123456
 
@@ -142,7 +142,7 @@ HOWTO_RE = re.compile(r"(^|[/ -])(ako|jak|navod|poradca|pruvodce|sprievodca)([/ 
 # ---------- čisté výpočty (testované v tests/test_competitor_gap.py) ----------
 
 def domain_stem(domain: str) -> str:
-    """Značka z domény: www.hornbach.sk → hornbach, reflektory-online.sk → reflektoryonline."""
+    """Značka z domény: www.hornbach.sk → hornbach, obchod-online.sk → obchodonline."""
     host = bare_host(domain).split(":")[0]
     parts = host.split(".")
     core = parts[-2] if len(parts) >= 2 else parts[0]

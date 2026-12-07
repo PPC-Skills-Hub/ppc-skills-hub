@@ -149,7 +149,7 @@ def build_client(login_customer_id: str) -> GoogleAdsClient:
 
 
 # Automatické migrácie kampaní Googlom (v25.1): v change_event nie sú, čítajú sa z polí kampane.
-# Pole → (páka, hodnota „po“). Overené 21. 10. 2026: notebookbazar SEA Použité notebooky prepnutá na voľnú zhodu 16. 10.
+# Pole → (páka, hodnota „po“). Overené 21. 10. 2026 na kampani, ktorú Google prepol na voľnú zhodu.
 MIGRATIONS = {"aca_migration_date_time": ("ai_max_migracia", "AI Max"),
               "broad_match_migration_date_time": ("zhoda_migracia", "voľná zhoda")}
 MIGRATION_WHO = "Google (automatická migrácia)"

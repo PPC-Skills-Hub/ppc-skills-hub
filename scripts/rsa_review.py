@@ -82,7 +82,7 @@ OBMEDZENIA
     - Nový text s pár dňami dát vyzerá ako „takmer sa nezobrazuje“. Pozri dátum prvého zobrazenia v --json.
     - Štítok výkonu assetu (Najlepší / Dobrý / Slabý) v ad_group_ad_asset_view Google pri RSA už nevracia
       (overené 13. 10. 2026). V ad.responsive_search_ad.headlines ho vracia, ale takmer všade ako PENDING
-      (16. 10. 2026: použiteľný len v Svetloshop CZ), preto sa nevypisuje.
+      (16. 10. 2026: použiteľný len v jednom účte), preto sa nevypisuje.
     - Sila reklamy (Ad strength) hodnotí úplnosť a rozmanitosť textov, nie výkon. Vypisuje sa ako stav reklamy.
     - Súboj reklám v jednej reklamnej skupine skript nerobí: 16. 10. 2026 nemala žiadna skupina sledovaných
       účtov dve bežiace RSA so zobrazeniami.

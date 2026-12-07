@@ -1,7 +1,6 @@
 """Regresný test: vlastný cieľ skupiny prebíja cieľ kampane (scripts/budget_advisor.py, 19. 11. 2026).
 
-Svetloshop SK `shop_conv_troas450_sk_ziarovky`: kampaň mala tROAS 450 %, jediná zapnutá skupina `Vnútorné žiarovky`
-vlastných 520 %. budget_advisor.py čítal len cieľ kampane, plnenie rátal oproti 450 % a dal verdikt NIČ, hoci
+Kampaň s tROAS 450 % a jedinou zapnutou skupinou s vlastným cieľom 520 %. budget_advisor.py čítal len cieľ kampane, plnenie rátal oproti 450 % a dal verdikt NIČ, hoci
 bidding pracoval s 520 %. Bez API: .venv/bin/python -m unittest tests.test_ad_group_targets -v
 """
 

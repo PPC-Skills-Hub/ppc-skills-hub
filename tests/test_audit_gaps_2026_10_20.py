@@ -25,7 +25,7 @@ class WindowTail(unittest.TestCase):
         self.assertAlmostEqual(ba.window_tail(lag, 30), 0.25)
 
     def test_eshop_short_lag_is_fine(self):
-        lag = {1: 864.7, 2: 43.0, 3: 30.5, 4: 21.7, 21: 10, 30: 4}        # Svetloshop SK, objednávky
+        lag = {1: 864.7, 2: 43.0, 3: 30.5, 4: 21.7, 21: 10, 30: 4}        # e-shop, objednávky
         self.assertLess(ba.window_tail(lag, 30), ba.WINDOW_TAIL)
 
     def test_short_window(self):
@@ -79,7 +79,7 @@ class DeviceGap(unittest.TestCase):
         self.assertEqual(g["state"], "v rámci náhody")
 
     def test_few_conversions(self):
-        # Svetloshop SK Lumex Shopping 10/2026: 2 konverzie na počítači, 0 na mobile; z by vyšlo „mimo náhody“.
+        # 2 konverzie na počítači, 0 na mobile; z by vyšlo „mimo náhody“.
         self.assertEqual(qs.device_gap(dev(109, 2), dev(377, 0))["state"], "málo konverzií")
 
     def test_similar_rates(self):

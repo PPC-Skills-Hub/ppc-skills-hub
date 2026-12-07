@@ -90,10 +90,10 @@ class Classes(unittest.TestCase):
 
 
 class MonthCap(unittest.TestCase):
-    """Svetloshop HU 29. 10. 2026: Reflektory 30 000 HUF/deň, od 1. 882 072, strop 912 000. Bez stropu skript odhadol
-    942 072, hoci Google kampaň už brzdil."""
+    """Kampaň 30 000 HUF/deň, od 1. v mesiaci 882 072, strop 912 000. Bez stropu skript odhadol 942 072, hoci Google
+    kampaň už brzdil."""
 
-    def test_reflektory_capped(self):
+    def test_month_cap_applied(self):
         c = row(budget=30000.0, mtd=882072.0, rate=30000.0, budget_resource="p")
         bp.apply_month_cap([c], remaining=2)
         self.assertAlmostEqual(c["month_cap"], 912000.0 - 882072.0)
@@ -161,7 +161,7 @@ class Proposal(unittest.TestCase):
         self.assertAlmostEqual(bp.BUDGET_STEP * 100, ads_write.BUDGET_JUMP_PCT)
 
     def test_up_only_budget_limited_in_budget_ratio(self):
-        # Klimaservis 10/2026: b2b rozpočet neminie, pridanie patrí len kampaniam brzdeným rozpočtom, pomer 15 : 5 ostáva.
+        # Jedna kampaň rozpočet neminie, pridanie patrí len kampaniam brzdeným rozpočtom, pomer 15 : 5 ostáva.
         units = [unit("generic", 15.0, 15.0, "BRZDÍ ROZPOČET"), unit("baterie", 5.0, 5.0, "BRZDÍ ROZPOČET"),
                  unit("b2b", 6.0, 1.5, "NEMINIE"), unit("sluzby", 5.0, 3.5, "V ROZPOČTE")]
         p = bp.propose_budgets(units, 27.0, "up")

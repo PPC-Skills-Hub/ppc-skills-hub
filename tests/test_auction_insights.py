@@ -111,7 +111,7 @@ class Comparison(unittest.TestCase):
 
 
 class OutrankingAgainstMedian(unittest.TestCase):
-    """Svetloshop SK 16. 11. 2026: náš podiel zobrazení 71 → 82 % zdvihol víťazné zobrazenia voči všetkým o ~11 bodov."""
+    """Náš podiel zobrazení 71 → 82 % zdvihol víťazné zobrazenia voči všetkým o ~11 bodov."""
 
     def setUp(self):
         self.prev = [row(n, 20.0, 70.0) for n in "ABCDE"] + [row("Allegro", 56.0, 52.0)]

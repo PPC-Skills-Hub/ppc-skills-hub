@@ -18,7 +18,7 @@ def series(value: float) -> dict[str, float]:
 
 class ConvSpike(unittest.TestCase):
     def test_notebookbazar_server_meranie(self):
-        # notebookbazar 26. 8. 2026: 26,5 konverzie oproti bežným 2–7 pri prechode na serverové meranie.
+        # 26,5 konverzie oproti bežným 2–7 pri prechode na serverové meranie.
         clicks, conv = series(180), series(4)
         conv["2026-08-26"], clicks["2026-08-26"] = 26.5, 114
         alert = dc.conv_spike_alert(clicks, conv, TARGET)

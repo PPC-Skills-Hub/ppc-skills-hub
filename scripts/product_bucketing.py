@@ -938,7 +938,7 @@ def main():
     # Break-even (100 / marža) je spodná hranica, nie odporúčaný cieľ – násobky bucketov aplikované na break-even
     # by pri účte s vysokým dnešným tROAS cieľ zrútili.
     margin = args.margin or cfg.get("margin")
-    # Hodnoty konverzií s DPH (Svetloshop SK, notebookbazar) posúvajú bod zvratu: 1,23 ÷ 60 % = 205 %, nie 167 %.
+    # Hodnoty konverzií s DPH posúvajú bod zvratu: 1,23 ÷ 60 % = 205 %, nie 167 %.
     vat = args.value_vat or cfg.get("value_vat") or account_vat(args.client) or 1.0
     break_even = break_even_roas(margin, vat)
     cur = [(c["target_roas"], costs30.get(k, 0.0)) for k, c in camps.items() if c["target_roas"]]

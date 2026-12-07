@@ -51,7 +51,7 @@ OBMEDZENIA
     - Prahy 3× (vylúčiť) a 1× (sledovať) cena za konverziu: pri 1× ostane aj dobré umiestnenie bez konverzie
       náhodou v ~37 % prípadov, pri 3× v ~5 % (pravidlo výdavkov z core-ppc-reasoning.md).
     - Video reklamy sa porovnávajú len v rámci kampane a formátu (`segments.ad_format_type`): Shorts či in-feed
-      majú mieru zhliadnutia rádovo inú ako in-stream (Pekarex 10/2026: 13–15 % oproti 2,9 % v jednej kampani).
+      majú mieru zhliadnutia rádovo inú ako in-stream (aj v jednej kampani niekoľkonásobne vyššiu).
     - Rozpočet Demand Gen: Google uvádza 10× (príručka výkonu), 15× (pomocník, API) aj 20× (riešenie nízkeho
       rozpočtu) cieľovej ceny za konverziu. Skript hlási pod 10× a do výsledku sekcie to nepočíta: náš Demand Gen
       skill na SK/CZ pripúšťa štart s 15–20 €/deň.

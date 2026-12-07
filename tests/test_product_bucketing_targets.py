@@ -1,6 +1,6 @@
 """Regresné testy k cieľom skupín v scripts/product_bucketing.py (21. 10. 2026).
 
-1. Bod zvratu s DPH v hodnote: notebookbazar marža 60 %, hodnoty s DPH 23 % → 205 %, nie 167 %.
+1. Bod zvratu s DPH v hodnote: marža 60 %, hodnoty s DPH 23 % → 205 %, nie 167 %.
 2. Skupina pod 50 konverziami mesačne: Max. hodnota konverzií bez cieľa, cieľ len „neskôr“.
 3. Cena cieľa v zisku: PLATINUM s cieľom 0,9× pod dosiahnutým ROAS → o koľko musí narásť útrata.
 Bežia bez API a bez zápisov:
@@ -70,7 +70,7 @@ class ProfitPrice(unittest.TestCase):
         self.assertIn("smie klesnúť", pb.target_text(x))
 
     def test_target_raised_to_break_even(self):
-        # notebookbazar: cieľ obchodu 2,0 × 0,9 = 1,8 by bol pod bodom zvratu 2,05
+        # Cieľ obchodu 2,0 × 0,9 = 1,8 by bol pod bodom zvratu 2,05
         x = pb.bucket_target("PLATINUM", 6.0, 80.0, 2.0, 60, 1.23)
         self.assertAlmostEqual(x["troas"], 2.05)
         self.assertTrue(x["raised_to_break_even"])

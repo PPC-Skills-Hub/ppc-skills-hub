@@ -31,7 +31,7 @@ class Windows(unittest.TestCase):
 
 class BrandCampaign(unittest.TestCase):
     def test_nonbrand_is_not_brand(self):
-        # Kontrola 4. 11. tým započítala nebrandovú kampaň notebookbazar do brandu.
+        # Hľadanie „brand“ v názve by započítalo aj „nonbrand“.
         for name in ("s_conv_sk_nonbrand-bazar-notebooky_evergreen", "s_conv_maxcv_sk_nonbrand-x", "Search non-brand"):
             self.assertFalse(is_brand_campaign(name, bw.BRAND_WORDS), name)
 
@@ -94,7 +94,7 @@ class Changes(unittest.TestCase):
 
 class SettledLag(unittest.TestCase):
     def test_long_tail_extends_beyond_seven_days(self):
-        # Vzor notebookbazar: 18 % konverzií po 7 dňoch, 95 % až v košíku 14–21 dní.
+        # 18 % konverzií po 7 dňoch, 95 % až v košíku 14–21 dní.
         self.assertEqual(ci.settled_lag_days({1: 60, 7: 22, 14: 10, 21: 5, 30: 3}), 21)
 
     def test_same_day_is_at_least_one(self):

@@ -1,6 +1,6 @@
 """Regresné testy k režimu `feed_audit.py --titles` (scripts/title_words.py, 24. 11. 2026).
 
-Titulky, druhy a dopyty sú z Svetloshop SK (MC 100000002) a notebookbazar (MC 100000001). Bežia bez API:
+Titulky, druhy a dopyty sú modelové. Bežia bez API:
     .venv/bin/python -m unittest discover -s tests -v
 """
 

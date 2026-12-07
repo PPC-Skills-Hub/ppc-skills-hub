@@ -26,7 +26,7 @@ class PinStatus(unittest.TestCase):
         self.assertEqual(rr.pin_status({1: 1}), "flag")            # jeden nadpis na pine
         self.assertEqual(rr.pin_status({2: 2}), "flag")            # výnimka platí len pre pozíciu 1
         self.assertEqual(rr.pin_status({1: 3, 2: 3}), "flag")      # dve pripnuté pozície
-        self.assertEqual(rr.pin_status({1: 2, 2: 1}), "flag")      # Klimaservis 9/2026: poz. 1 aj 2
+        self.assertEqual(rr.pin_status({1: 2, 2: 1}), "flag")      # poz. 1 aj 2
 
 
 if __name__ == "__main__":

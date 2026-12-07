@@ -82,7 +82,7 @@ HTTP_TOP = 5
 # stratu objemu nevyrieši. 90 dní, nález len mimo náhody (|z| ≥ 1,96) a pri dostatku klikov na oboch zariadeniach.
 DEVICE_DAYS = 90
 DEVICE_MIN_CLICKS = 100
-DEVICE_MIN_CONV = 10              # pod 10 konverziami spolu test náhody neplatí (Svetloshop SK Lumex: 2 konverzie)
+DEVICE_MIN_CONV = 10              # pod 10 konverziami spolu test náhody neplatí (napr. kategória s 2 konverziami)
 DEVICE_FAIL = 0.5                 # mobil pod polovicou miery konverzie počítača
 DEVICE_WARN = 2 / 3
 DEVICE_CHANNELS = ("SEARCH", "SHOPPING", "PERFORMANCE_MAX")

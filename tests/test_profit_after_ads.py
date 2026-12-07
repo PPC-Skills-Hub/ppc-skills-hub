@@ -34,7 +34,7 @@ class Formulas(unittest.TestCase):
         self.assertAlmostEqual(ci.profit_after_ads(500, 100, 0.325), 62.5)
 
     def test_vat_in_value(self):
-        # notebookbazar: marža 60 %, hodnoty s DPH 23 % → bod zvratu 205 %, nie 167 %
+        # Marža 60 %, hodnoty s DPH 23 % → bod zvratu 205 %, nie 167 %
         self.assertAlmostEqual(ci.breakeven_roas(0.6, 1.23), 2.05)
         self.assertAlmostEqual(ci.profit_after_ads(1230, 100, 0.6, 1.23), 500.0)
 

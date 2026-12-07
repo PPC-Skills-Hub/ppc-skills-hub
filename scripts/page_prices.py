@@ -9,7 +9,7 @@
                 + číslo modelu (landing_page_priority.match_offers, to isté ako /market-expansion), vážené nákladmi
 
     Prečo: benchmark Merchant Center má len produkt
-    s GTIN, ktorý predávajú aj iní (Svetloshop SK ~7 % nákladov), a ceny v SERP sú platené (DataForSEO). Stránka kategórie
+    s GTIN, ktorý predávajú aj iní (často len malá časť nákladov), a ceny v SERP sú platené (DataForSEO). Stránka kategórie
     konkurenta je zadarmo a pokryje aj produkty bez GTIN, ak majú značku a číslo modelu.
 
 ZDROJE CENY NA STRÁNKE KATEGÓRIE (berie sa ten s najviac produktmi, vo výstupe ako „metóda“)
@@ -693,7 +693,7 @@ CONFIG_SIZE = re.compile(r"(\d+)\s?(gb|tb)\b")
 CPU_TIER = re.compile(r"\b(i[3579]|ryzen\s?[3579]|r[3579])\b")
 GRADE_WORDS = {"a", "b", "c", "d"}
 # Slová, ktoré robia z modelu iné zariadenie (Latitude 7320 Detachable ≠ Latitude 7320), a dotyková verzia. Strana
-# s ním a strana bez neho sa nepárujú, resp. dotyk len ako rovnaký model (notebookbazar oproti konkurent-a.sk 19. 11. 2026).
+# s ním a strana bez neho sa nepárujú, resp. dotyk len ako rovnaký model.
 DEVICE_WORDS = {"detachable", "rugged", "x360", "flip", "convertible"}
 TOUCH_WORDS = {"touch", "dotykovy", "touchscreen"}
 
@@ -727,7 +727,7 @@ def match_level(title: str, brand: str, offer_text: str) -> str | None:
     sizes, tiers = config_of(core)
     config_tokens = {s for s in sizes} | {t for t in tiers}
     # číslo za „ryzen“ je rad procesora, nie číslo modelu: inak „845 G8 Ryzen 5“ prešlo ako „835 G8 Ryzen 5“
-    # (polovica čísel modelu splnená päťkou; notebookbazar oproti konkurent-a.sk 19. 11. 2026)
+    # (polovica čísel modelu splnená päťkou)
     model = [t for i, t in enumerate(ours) if any(c.isdigit() for c in t) and t not in config_tokens
              and not CONFIG_SIZE.fullmatch(t) and not re.fullmatch(r"\d{4,5}[a-z]{1,2}\d?", t)
              and not (t.isdigit() and i and ours[i - 1] == "ryzen")]
@@ -862,7 +862,7 @@ def fetch_our_products(client_key: str, days: int) -> tuple[list[dict], str, str
 
 def product_key(row: dict) -> tuple[str, str, str]:
     """Identita produktu v Shoppingu: MC, feed label, ID (ako price_history.key_of). Samotné ID nestačí: jeden účet
-    môže mať to isté ID v dvoch MC alebo trhoch (notebookbazar: MC notebookbazar v EUR a MC notebookbazarcz v CZK, 705 ID, 19. 11. 2026)."""
+    môže mať to isté ID v dvoch MC alebo trhoch (e-shop pre dva trhy s rovnakými ID, raz v EUR, raz v CZK)."""
     return str(row["mc"]), row.get("feed_label") or "", str(row["item_id"]).lower()
 
 

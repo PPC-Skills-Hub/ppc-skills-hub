@@ -35,7 +35,7 @@ class RetroWindows(unittest.TestCase):
             ("late", "2025-12-11", "2025-12-21")])
 
     def test_metrics_and_gap(self):
-        # Svetloshop SK, nábeh 2025: ROAS podľa kliku 3,54, podľa dňa konverzie 4,69 → rozdiel +32 %.
+        # Nábeh akcie: ROAS podľa dňa kliku 3,54, podľa dňa konverzie 4,69 → rozdiel +32 %.
         t = {"cost": 1000.0, "clicks": 2000.0, "conv": 49.0, "value": 3540.0, "conv_d": 55.0, "value_d": 4690.0,
              "days": 21}
         m = be.window_metrics(t, True)
@@ -104,7 +104,7 @@ class RetroNotes(unittest.TestCase):
         self.assertIn("CPA vyšší o ~12 %", cpa)
 
     def test_no_overshoot_when_cpc_flat(self):
-        # Svetloshop SK 2025: CPC po BF na úrovni novembra, miera konverzie bežná → úprava nadol nepodložená
+        # CPC po akcii na úrovni pred ňou, miera konverzie bežná → úprava nadol nepodložená
         notes = be.retro_notes(self.base(cpc=0.52, cr=0.031, click=5.9), True)
         self.assertTrue(any("bez prestrelenia" in n for n in notes))
 
@@ -296,7 +296,6 @@ class Readiness(unittest.TestCase):
         self.assertEqual(pr.text_hits(["Použité notebooky", "Záruka 2 roky"]), (False, False))
 
     def test_levers(self):
-        # notebookbazar a notebookbazarcz 11. 11. 2026
         shop_troas = {"channel": "SHOPPING", "strategy": "TARGET_ROAS", "target_kind": "roas", "target_source": "kampaň"}
         # Pomocník Googlu 18111661 (24. 11. 2026): Standard Shopping s cieľom ROAS na kampani Promotion mode má.
         self.assertEqual((pr.levers(shop_troas)["sba"], pr.levers(shop_troas)["promo"]), (True, "áno"))
@@ -384,7 +383,7 @@ class DayOfEvent(unittest.TestCase):
         return [lvl for lvl, _ in pr.measurement_verdict(t, w)]
 
     def test_ga4_zero_purchases_is_critical(self):
-        # notebookbazar 20. 11. do 15:00: bežne 3,7 nákupu v GA4; nula pri bežnej návštevnosti = meranie alebo pokladňa
+        # Do 15:00 bežne 3,7 nákupu v GA4; nula pri bežnej návštevnosti = meranie alebo pokladňa
         w = {"sessions": 3609, "ga4_buy": 3.7, "ads_buy": 1.1}
         self.assertEqual(self.level({"sessions": 3911, "ga4_buy": 0, "ads_buy": 0}, w), ["KRITICKÉ"])
         self.assertEqual(self.level({"sessions": 3911, "ga4_buy": 10, "ads_buy": 3}, w), ["OK"])
@@ -399,7 +398,7 @@ class DayOfEvent(unittest.TestCase):
         self.assertEqual(self.level({"sessions": 3700, "ga4_buy": 6, "ads_buy": 0}, w), ["PREVERIŤ"])
 
     def test_small_shop_is_inconclusive(self):
-        # notebookbazarcz: bežne do 15:00 menej než 1 nákup
+        # Malý e-shop: bežne do 15:00 menej než 1 nákup
         self.assertEqual(self.level({"sessions": 233, "ga4_buy": 0, "ads_buy": 0},
                                     {"sessions": 300, "ga4_buy": 0.6, "ads_buy": 0.3}), ["INFO"])
 
@@ -447,14 +446,14 @@ class SalesPace(unittest.TestCase):
         self.assertAlmostEqual(le, math.exp(-2), places=6)
 
     def test_small_volume_is_inconclusive(self):
-        # notebookbazarcz: bežne do 15:00 menej než 1 nákup
+        # Malý e-shop: bežne do 15:00 menej než 1 nákup
         self.assertEqual(pr.sales_verdict(4, [0, 1, 0, 2, 1, 0, 1])[0], "NEROZHODNÉ")
 
     def test_clear_surplus_and_drop(self):
         base = [8, 9, 7, 8, 10, 8, 7, 9, 8, 8, 9, 7, 8, 8]
         self.assertEqual(pr.sales_verdict(20, base)[0], "ŤAHÁ")
         self.assertEqual(pr.sales_verdict(1, base)[0], "SLABŠIE")
-        # notebookbazar 3. 12. 2026 do 16:00: 6 nákupov oproti bežným ~7 je bežné kolísanie
+        # Do 16:00 6 nákupov oproti bežným ~7 je bežné kolísanie
         self.assertEqual(pr.sales_verdict(6, base)[0], "BEŽNE")
 
     def test_overdispersion_is_more_cautious(self):
@@ -474,7 +473,7 @@ class SalesPace(unittest.TestCase):
         self.assertAlmostEqual(curve[12], 0.5)
         self.assertEqual(pr.budget_exhaust_hour(50, 80, curve, 12), 20)   # tempo 100 za deň → 80 okolo 20:00
         self.assertIsNone(pr.budget_exhaust_hour(30, 80, curve, 12))      # tempo 60, rozpočet nemine
-        self.assertEqual(pr.budget_exhaust_hour(128, 115, curve, 19), 19)  # už minutý (notebookbazar notebooky 3. 12.)
+        self.assertEqual(pr.budget_exhaust_hour(128, 115, curve, 19), 19)  # už minutý
         self.assertIsNone(pr.budget_exhaust_hour(5, 80, curve, 1))        # pred 10 % dňa sa neodhaduje
 
     def test_aligned_last_year(self):

@@ -1,7 +1,7 @@
 """Regresné testy k vypínaniu typov nálezov pri účte (`skip_checks`) v scripts/daily_check.py.
 
-Prípad, ktorý ho vyvolal (18. 10. 2026): OSVETA je awareness účet bez konverzného cieľa, no denná kontrola
-hlásila KRITICKÝ CONV_DROP (3 → 0), lebo do konverzií padali webové formuláre. Bežia bez API a bez zápisov:
+Prípad, ktorý ho vyvolal: awareness účet bez konverzného cieľa, no denná kontrola hlásila KRITICKÝ CONV_DROP,
+lebo do konverzií padali webové formuláre. Bežia bez API a bez zápisov:
     .venv/bin/python -m unittest discover -s tests -v
 """
 
