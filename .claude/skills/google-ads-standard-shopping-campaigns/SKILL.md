@@ -89,12 +89,20 @@ k primárnemu feedu používateľ (service account má v MC len čítanie).
 **Pripojenie v Merchant Center (Next):**
 1. Ak to účet ešte nemá: Nastavenia → Doplnky (Add-ons) → **Advanced data source management** → Pridať. Bez
    tohto doplnku sa doplnkový zdroj pridať nedá.
-2. Nastavenia → Zdroje údajov → Doplnkové zdroje → Pridať doplnkové údaje o produktoch → Google Sheets → Sheet a hárok.
+2. Nastavenia → Zdroje údajov → Doplnkové zdroje → Pridať doplnkové údaje o produktoch → Google Sheets →
+   **vytvoriť nový Sheet zo šablóny**. MC si k nemu sám pridá ako editora svoj servisný účet
+   z domény `partnercontent.gserviceaccount.com`. Sheet pripravený vopred tento účet nemá a MC hlási
+   „File not found“, hoci Sheet existuje a človek, ktorý ho pripája, ho vidí. Do nového Sheetu potom zapíš `id`
+   a menené atribúty (náš service account ako Redaktor, alebo ručne). Riadky šablóny s nápovedou a vzorovým produktom
+   zmaž a nechaj len stĺpce, ktoré meníš. Vopred pripravený Sheet sa dá použiť, len keď ho zdieľaš s týmto účtom MC.
+   Jeho adresu vidno v zdieľaní ľubovoľného Sheetu, ktorý MC založil.
 3. Zdroj priradiť k primárnemu feedu (rovnaký jazyk a feed label). Zdroj, ktorý je len v zozname a nie je
    priradený, nič nemení.
 4. V pravidlách atribútov primárneho feedu (Zdroje údajov → primárny zdroj → Pravidlá atribútov) musí byť pri
    meniacom sa atribúte (title, description…) **Sheet nad primárnym zdrojom**. MC berie hodnotu z prvého zdroja,
-   ktorý ju má; pri opačnom poradí sa nič neprepíše.
+   ktorý ju má; pri opačnom poradí sa nič neprepíše. MC nový zdroj často sám dá navrch predvoleného pravidla
+   („All other attributes“) pre všetky atribúty; pri Sheete len so stĺpcami, ktoré meníš, to nevadí. Zdroj, ktorý je
+   v pravidle, MC nedovolí zmazať: najprv ho z pravidla odstráň a koncept pravidla použi (Apply).
 5. Over, že zdroj nemá **pozastavené aktualizácie**: pozastavený zdroj nové riadky nenačíta, hoci sa primárny feed
    obnovuje denne.
 6. **Overenie po pripojení:** vyžiadaj ručné načítanie zdroja, do hodiny skontroluj v MC 2–3 produkty (nový titulok

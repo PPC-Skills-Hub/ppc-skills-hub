@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.7 (7. 12. 2026)
+
+- **Doplnkový feed v Google Sheets (Shopping skill):** Sheet pre doplnkový zdroj zakladaj v Merchant Center
+  zo šablóny. MC si k nemu sám pridá svoj servisný účet (doména `partnercontent.gserviceaccount.com`); Sheet
+  pripravený vopred ho nemá a MC hlási „File not found“. Riadky šablóny s nápovedou a vzorovým produktom zmaž.
+  MC nový zdroj dáva navrch predvoleného pravidla atribútov a zdroj použitý v pravidle nedovolí zmazať, kým ho
+  z pravidla neodstrániš a koncept nepoužiješ.
+
 ## 1.0.6 (7. 12. 2026)
 
 - **Google Ads skripty rozpoznajú náhľad Googlu.** Tlačidlo Náhľad zastaví len zmeny v účte; e-mail by odišiel
