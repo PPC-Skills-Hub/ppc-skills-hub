@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.4 (7. 12. 2026)
+
+- **Skripty a testy:** komentáre, docstringy a texty výpisov sú prepísané všeobecne, bez príkladov z konkrétnych
+  účtov. Príklady použitia majú neutrálne hodnoty (`rsa_lint.py`, `competitor_gap.py`). Správanie skriptov sa
+  nemení.
+- **Hlavička A/B testu titulkov** (`scripts/shopping_ab_test.py`) je bez kalibračných poznámok, metodika ostáva
+  rovnaká.
+
 ## 1.0.3 (7. 12. 2026)
 
 - **A/B test titulkov a obrázkov (`/shopping-ab-test`): cena a marža vo vrstvách.** Kategória s aspoň 24 produktmi
