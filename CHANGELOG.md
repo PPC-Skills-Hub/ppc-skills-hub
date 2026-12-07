@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.3 (7. 12. 2026)
+
+- **A/B test titulkov a obrázkov (`/shopping-ab-test`): cena a marža vo vrstvách.** Kategória s aspoň 24 produktmi
+  sa pri rozdelení môže deliť aj podľa ceny (2–3 pásma) alebo marže (2 pásma), vnútri ostávajú pásma objemu
+  a dvojice. Ktorý variant (bez, cena, marža) sa použije, rozhodne A/A test na histórii: `split` ponechá ten,
+  pri ktorom test zachytí menší rozdiel, a všetky čísla vypíše. Na niektorých účtoch ďalšia vrstva test zostrí,
+  na iných by ho zhoršila, preto nie je zapnutá natvrdo. Pevná voľba: `--extra-strata bez|cena|marza`.
+- **Marža je nepovinná.** Berie sa z tabuľky marží ako pri `/product-bucketing` (`margins_file`
+  a `margin_categories`, alebo `--margins`). Keď tabuľka chýba, nie je na počítači alebo je prázdna, výstup
+  povie prečo a test beží s cenou alebo bez ďalšej vrstvy. Marža pomôže len vtedy, keď sa líši vnútri
+  kategórie vrstiev.
+- Tabuľka vrstiev ukazuje medián ceny (a marže) testovej a kontrolnej skupiny. Uložené testy sa nemenia.
+
 ## 1.0.2 (6. 12. 2026)
 
 - **Inštalácia:** `navod-instalacia.md` má inštaláciu Pythonu 3.13 a GitHub CLI, vlastný repozitár so zdrojom

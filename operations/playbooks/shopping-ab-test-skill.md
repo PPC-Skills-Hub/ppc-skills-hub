@@ -56,6 +56,20 @@ s `--scope-values`.
    (napr. „stropné“ pri svietidlách jednej značky), je to kandidát na vzorec testu.
 2. **Náhľad:** `split --client <klient> --test <názov>`. Ak je zachytiteľný rozdiel nad pravidlom vyššie, test
    nerob a povedz to. Pri `cluster model` sú varianty jedného modelu vždy v tej istej skupine.
+   **Ďalšia vrstva: cena alebo marža.** Kategória s aspoň 24 produktmi sa môže deliť aj podľa ceny (2–3 pásma)
+   alebo marže, vnútri ostávajú pásma objemu. Ktorý variant (bez, cena, marža), rozhodne A/A test: `split` vyskúša
+   každý, ktorý vytvorí aspoň jedno pásmo, a ponechá ten s menším priemerným zachytiteľným rozdielom; všetky čísla
+   vypíše pod A/A tabuľkou. Na jednom účte môže ďalšia vrstva zachytiteľný rozdiel výrazne zúžiť, na inom rozšíriť
+   (dvojice podľa objemu sú v menších vrstvách menej podobné). Tabuľka vrstiev ukazuje medián ceny (a marže) testu
+   a kontroly; veľký rozdiel v jednej vrstve pri malom počte produktov je náhoda dvojíc, nie chyba.
+   **Marža** môže byť ďalšou vrstvou namiesto ceny (2 pásma, hranica tam, kde sa marža mení). Zdroj je tabuľka
+   marží ako pri bucketingu (`margins_file` + `margin_categories` v `operations/product-bucketing-config.json`,
+   iný súbor `--margins`). Pomôže len vtedy, keď sa marža líši vnútri kategórie vrstiev (marža po hlbšej úrovni
+   product_type alebo po produktoch); marža po tej istej kategórii je vyrovnaná už vrstvou kategórie.
+   **Bez marže** (tabuľka chýba, nie je na tomto počítači alebo je prázdna) sa marža preskočí a test beží s cenou
+   alebo bez ďalšej vrstvy; dôvod je v hlavičke a pod A/A tabuľkou. Výsledok testu to neohrozí: hlavná metrika sú
+   kliky a vyváženie skupín zabezpečujú dvojice podľa objemu. Maržu kvôli testu od klienta nežiadaj; ak ju dodá
+   kvôli cieľom ROAS, test ju použije sám. Pevná voľba: `--extra-strata bez|cena|marza`.
 3. **Uloženie:** `split … --length <dni> --save`. Dĺžka sa už nemení.
 4. **Nové titulky** do stĺpca `novy_title` šablóny, len pri skupine TEST. Kontrolu nechaj bez zmeny.
 5. **Doplnkový feed cez Google Sheets:** stĺpce `id`
@@ -111,7 +125,8 @@ Po rozšírení na celý katalóg už kontrola nie je. Ďalší test (iný vzore
 ## Pracovné prahy
 
 Sú v hlavičke skriptu ako konštanty a nie sú od Googlu: najkratší test 14 dní, vrstvy a dvojice
-z 56 dní pred testom, hodnota atribútu s menej než 6 produktmi sa zlučuje, zachytiteľný rozdiel pri 80 % sile
+z 56 dní pred testom, hodnota atribútu s menej než 6 produktmi sa zlučuje, cenové pásmo najviac 3, marža 2 pásma s pokrytím
+maržou aspoň 80 %, oboje len pri aspoň 12 produktoch na pásmo, zachytiteľný rozdiel pri 80 % sile
 a 5 % hladine, upozornenie pri menej než 80 % zmenených titulkov v teste, test do ±35 % zachytiteľného rozdielu
 (len v playbooku). Keď ich zmeníš tu, zmeň ich aj v skripte.
 

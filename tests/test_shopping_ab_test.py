@@ -4,7 +4,9 @@ Modelové prípady rozdelenia a odhadu na vymyslených produktoch. Bežia bez AP
     .venv/bin/python -m unittest discover -s tests -v
 """
 
+import math
 import random
+from collections import Counter
 import sys
 import unittest
 from datetime import date
@@ -123,6 +125,138 @@ class Estimate(unittest.TestCase):
         rows = [("s", "TEST", [1, 1, 1, 0, 0], [1, 1, 1, 0, 0])]
         self.assertIsNone(ab.point(rows))
         self.assertIsNone(ab.lifts(None)["clicks"])
+
+
+class ExtraStrata(unittest.TestCase):
+    """Ďalšia vrstva (cena alebo marža): len vo veľkých kategóriách, bez údajov ako predtým, výber podľa A/A."""
+
+    @staticmethod
+    def priced(n: int, attr: str = "reflektory", missing: int = 0) -> dict:
+        """n jednotiek s cenou 10, 20, … a klesajúcimi klikmi (lacné produkty nemajú najviac klikov)."""
+        units = make_units({attr: [1000 - 7 * i for i in range(n)]})
+        for i, name in enumerate(sorted(units, key=lambda k: int(k.rsplit("-", 1)[1]))):
+            units[name]["price"] = None if i < missing else 10.0 * ((i * 7) % n + 1)
+        return units
+
+    @staticmethod
+    def with_margins(n: int, margins: list) -> dict:
+        """n jednotiek, marža podľa poradia z `margins` (opakuje sa po blokoch ako marža po podkategóriách)."""
+        units = make_units({"reflektory": [1000 - 7 * i for i in range(n)]})
+        block = math.ceil(n / len(margins))
+        for i, name in enumerate(sorted(units, key=lambda k: int(k.rsplit("-", 1)[1]))):
+            units[name]["margin"] = margins[i // block]
+        return units
+
+    def test_small_category_has_no_price_band(self):
+        units = self.priced(23)
+        ab.stratify(units, "cena")
+        self.assertFalse(any("cena" in u["stratum"] for u in units.values()))
+
+    def test_two_and_three_bands(self):
+        for n, names in ((24, {"nižšia cena", "vyššia cena"}), (36, {"nízka cena", "stredná cena", "vysoká cena"})):
+            units = self.priced(n)
+            ab.stratify(units, "cena")
+            found = {u["stratum"].split(" · ")[1] for u in units.values()}
+            self.assertEqual(found, names)
+
+    def test_bands_are_ordered_by_price(self):
+        units = self.priced(36)
+        ab.stratify(units, "cena")
+        band = {u["price"]: u["stratum"].split(" · ")[1] for u in units.values()}
+        self.assertEqual(band[min(band)], "nízka cena")
+        self.assertEqual(band[max(band)], "vysoká cena")
+
+    def test_volume_bands_stay_inside_price_band(self):
+        units = self.priced(36)
+        ab.stratify(units, "cena")
+        self.assertIn("reflektory · nízka cena · vyšší objem", {u["stratum"] for u in units.values()})
+
+    def test_default_and_missing_data_keep_old_strata(self):
+        units = self.priced(36)
+        ab.stratify(units)                      # default = bez ďalšej vrstvy
+        self.assertFalse(any("cena" in u["stratum"] for u in units.values()))
+        plain = make_units({"reflektory": [1000 - 7 * i for i in range(36)]})
+        for extra in ("cena", "marza"):
+            ab.stratify(plain, extra)
+            self.assertTrue(all(u["stratum"].count(" · ") == 1 for u in plain.values()))
+
+    def test_missing_price_gets_median_not_edge(self):
+        units = self.priced(36, missing=3)
+        ab.stratify(units, "cena")
+        bands = Counter(u["stratum"].split(" · ")[1] for u in units.values() if u["price"] is None)
+        self.assertEqual(set(bands), {"stredná cena"})   # nie medzi najlacnejšími ani najdrahšími
+
+    def test_margin_splits_at_boundary_and_keeps_equal_margins_together(self):
+        for n, margins in ((30, [25.0, 40.0, 40.0]), (30, [25.0, 35.0, 40.0])):   # hranice po 10/20: strana pod 12
+            units = self.with_margins(n, margins)
+            self.assertEqual(ab.margin_split(units, list(units)), [(None, list(units))])
+        units = self.with_margins(36, [25.0, 35.0, 40.0])   # 12 / 12 / 12: hranica po 12 aj 24, rovnako ďaleko
+        bands = dict(ab.margin_split(units, sorted(units)))
+        self.assertEqual({units[n]["margin"] for n in bands["nižšia marža"]}, {25.0})
+        self.assertEqual({units[n]["margin"] for n in bands["vyššia marža"]}, {35.0, 40.0})
+
+    def test_margin_same_everywhere_adds_nothing(self):
+        units = self.with_margins(40, [30.0])       # marža po tej istej kategórii, ako sú vrstvy
+        ab.stratify(units, "marza")
+        self.assertFalse(any("marža" in u["stratum"] for u in units.values()))
+        self.assertFalse(ab.has_extra_strata(units, "marza"))
+
+    def test_margin_needs_coverage(self):
+        units = self.with_margins(30, [20.0, 45.0])
+        for name in sorted(units)[:7]:                # 7 z 30 bez marže = 77 % pokrytie
+            units[name]["margin"] = None
+        self.assertEqual(ab.margin_split(units, list(units)), [(None, list(units))])
+
+    def test_margin_strata_end_to_end(self):
+        units = self.with_margins(24, [20.0, 45.0])
+        ab.stratify(units, "marza")
+        self.assertEqual({u["stratum"].split(" · ")[1] for u in units.values()}, set(ab.MARGIN_NAMES))
+        self.assertTrue(ab.has_extra_strata(units, "marza"))
+
+    def test_has_extra_strata_does_not_touch_units(self):
+        units = self.priced(24)
+        self.assertTrue(ab.has_extra_strata(units, "cena"))
+        self.assertTrue(ab.has_extra_strata(units, "bez"))
+        self.assertFalse(any("stratum" in u for u in units.values()))
+        self.assertFalse(ab.has_extra_strata(self.priced(23), "cena"))
+
+    def test_aa_score_ignores_missing_lengths(self):
+        self.assertAlmostEqual(ab.aa_score({14: {"clicks": 0.3}, 28: {"clicks": 0.2}, 42: {"clicks": None}}), 0.25)
+        self.assertEqual(ab.aa_score({14: {"clicks": None}}), float("inf"))
+
+    def test_prices_keep_majority_currency(self):
+        class Row:
+            def __init__(self, item, price, cur):
+                self.shopping_product = type("P", (), {"item_id": item, "price_micros": int(price * 1e6),
+                                                       "currency_code": cur})
+
+        class Ga:
+            def search(self, customer_id, query):
+                return [Row("A", 10, "EUR"), Row("A", 12, "EUR"), Row("B", 20, "EUR"), Row("C", 500, "CZK"),
+                        Row("D", 0, "EUR")]
+        self.assertEqual(ab.pull_prices(Ga(), "1"), {"a": 11.0, "b": 20.0})
+
+    def test_margins_missing_never_fail(self):
+        catalog = {"a": {"id": "A", "attrs": {"product_type_level1": "reflektory"}}}
+        self.assertEqual(ab.load_margins({}, catalog, None)[0], {})
+        margins, note = ab.load_margins({"margins_file": "clients/neexistuje/inputs/marze.csv"}, catalog, None)
+        self.assertEqual(margins, {})
+        self.assertIn("na tomto počítači nie je", note)
+
+    def test_margins_from_file_by_category(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8") as fh:
+            fh.write("Kategória;Čo do nej patrí;Marža (%)\nVzor vyplnenia;x;45%\nReflektory;;35 %\nBrány;;\n")
+        catalog = {"a": {"id": "A", "attrs": {"product_type_level1": "reflektory"}},
+                   "b": {"id": "B", "attrs": {"product_type_level1": "brány"}}}
+        margins, note = ab.load_margins({"margins_file": fh.name}, catalog, None)
+        self.assertEqual(margins, {"a": 35.0})       # prázdna bunka = bez marže, nie chyba
+        Path(fh.name).unlink()
+        empty = {"margins_file": fh.name}
+        with open(fh.name, "w", encoding="utf-8") as out:
+            out.write("Kategória;Marža (%)\nReflektory;\n")
+        self.assertIn("prázdna", ab.load_margins(empty, catalog, None)[1])
+        Path(fh.name).unlink()
 
 
 class Helpers(unittest.TestCase):

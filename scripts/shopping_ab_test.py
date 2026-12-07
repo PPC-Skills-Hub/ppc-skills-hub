@@ -22,7 +22,18 @@ AKO SA DELÍ
       neboli v oboch skupinách). Do testu idú produkty z katalógu, ktoré mali za posledných 56 dní aspoň jedno
       zobrazenie (s --include-idle aj ostatné).
     - Vrstvy: hodnota atribútu feedu (default product_type_level1; hodnoty s menej než 6 produktmi sa zlúčia)
-      × pásmo objemu klikov za posledných 56 dní. V každej vrstve sa produkty zoradia podľa klikov a po
+      × cenové pásmo × pásmo objemu klikov za posledných 56 dní. Cenové pásma (najviac 3, rovnaký počet
+      produktov) sa robia len v hodnote atribútu s aspoň 12 produktmi na pásmo, aby vnútri zostali pásma objemu;
+      menšie kategórie sa podľa ceny nedelia. Cena = dnešná cena z katalógu (pri modeli medián variantov), len
+      v najčastejšej mene účtu. Produkt bez ceny dostane medián svojej kategórie.
+      Namiesto ceny môže byť ďalšou vrstvou marža (2 pásma, hranica tam, kde sa marža mení; tabuľka marží ako
+      pri bucketingu: margins_file + margin_categories, po ID alebo kategóriách). Marža pridá niečo len vtedy, keď
+      sa líši vnútri kategórie vrstiev (marža po hlbšej úrovni product_type alebo po produktoch); marža po tej istej
+      kategórii je vyrovnaná už vrstvou atribútu. Bez tabuľky marží sa marža preskočí a test beží s cenou alebo
+      bez ďalšej vrstvy; hlavná metrika (kliky) maržu nepotrebuje.
+      Ktorá ďalšia vrstva (bez, cena, marža) sa použije, rozhodne A/A test (--extra-strata auto). Na jednom
+      účte ďalšia vrstva zachytiteľný rozdiel zúži, na inom rozšíri (dvojice podľa objemu sú v menších vrstvách
+      menej podobné), natvrdo zapnutá by teda niekde uškodila. V každej vrstve sa produkty zoradia podľa klikov a po
       dvojiciach sa náhodne rozdelia: z dvoch najväčších produktov ide jeden do testu a druhý do kontroly.
       V účtoch, kde 10 produktov nesie polovicu klikov, by inak výsledok určilo, kam padol jeden ťahúň.
     - Náhoda je odvodená z názvu testu, rozdelenie sa dá zopakovať. Iné rozdelenie: --seed.
@@ -79,6 +90,10 @@ POUŽITIE
       --cluster          id | model (default z operations/product-bucketing-config.json, inak id)
       --model-cut-regex  pri cluster model (default z konfigurácie bucketingu)
       --strata-attribute atribút feedu na vrstvy (default product_type_level1)
+      --extra-strata     auto | bez | cena | marza (default auto: A/A test pre každý variant, ktorý vytvorí aspoň
+                         jedno pásmo, ponechá ten s menším priemerným zachytiteľným rozdielom klikov;
+                         bez = vrstvy ako pred 12/2026)
+      --margins          CSV s maržami (default margins_file z konfigurácie bucketingu)
       --scope-attribute  atribút na obmedzenie testu (default product_type_level1)
       --scope-values     povolené hodnoty oddelené čiarkou (default celý katalóg)
       --conv-action      presný názov konverznej akcie (default z konfigurácie bucketingu, inak metrics.conversions)
@@ -128,7 +143,8 @@ from pathlib import Path
 
 from budget_advisor import cell, sk_num                                     # rovnaký priečinok
 from ngram_search_terms import build_client                                 # rovnaký priečinok
-from product_bucketing import ATTRIBUTES, make_key_fn, pull_catalog         # rovnaký priečinok
+from product_bucketing import (ATTRIBUTES, item_margins, make_key_fn,      # rovnaký priečinok
+                               pull_catalog, read_margins)
 from search_structure import load_accounts                                  # rovnaký priečinok
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -154,6 +170,13 @@ MDE_Z = 1.959964 + 0.841621 # zachytiteľný rozdiel = MDE_Z × smerodajná odch
 MIN_TEST_DAYS = 14          # kratší test sa nevyhodnocuje (týždenný cyklus dvakrát)
 NULL_SEED = 1_000_003       # posun náhody pre re-randomizáciu, aby sa nekryla s rozdelením testu
 BAND_NAMES = {1: ["všetky"], 2: ["vyšší objem", "nižší objem"], 3: ["vysoký objem", "stredný objem", "nízky objem"]}
+PRICE_BANDS = 3             # najviac toľko cenových pásiem v jednej hodnote atribútu
+EXTRA_MIN_UNITS = 2 * MIN_ATTR_UNITS  # na jedno pásmo ceny či marže aspoň toľko jednotiek (vnútri ešte pásma objemu)
+PRICE_NAMES = {2: ["nižšia cena", "vyššia cena"], 3: ["nízka cena", "stredná cena", "vysoká cena"]}
+MARGIN_NAMES = ["nižšia marža", "vyššia marža"]
+MARGIN_MIN_COVERAGE = 0.8   # pásmo marže len v kategórii, kde maržu pozná aspoň toľko jednotiek
+EXTRA = ("bez", "cena", "marza")  # ďalšia vrstva medzi atribútom a objemom
+EXTRA_LABELS = {"bez": "bez ďalšej vrstvy", "cena": "cena", "marza": "marža"}
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,60}$")
 
 
@@ -198,6 +221,44 @@ def pull_daily(ga, customer_id: str, start: str, end: str, conv_action: str | No
     return daily
 
 
+def pull_prices(ga, customer_id: str) -> dict[str, float]:
+    """Dnešná cena položiek: item_id (malé písmená) -> cena. Len položky v najčastejšej mene účtu, aby sa
+    v jednom poradí nemiešali eurá s korunami (účet s feedmi pre viac trhov); ostatné ostanú bez ceny."""
+    rows = []
+    query = "SELECT shopping_product.item_id, shopping_product.price_micros, shopping_product.currency_code " \
+            "FROM shopping_product"
+    for row in ga.search(customer_id=customer_id, query=query):
+        p = row.shopping_product
+        if p.price_micros:
+            rows.append((p.item_id.lower(), p.price_micros / 1e6, p.currency_code))
+    if not rows:
+        return {}
+    currency = Counter(c for _, _, c in rows).most_common(1)[0][0]
+    prices = defaultdict(list)
+    for item, price, cur in rows:
+        if cur == currency:
+            prices[item].append(price)
+    return {item: statistics.median(values) for item, values in prices.items()}
+
+
+def load_margins(cfg: dict, catalog: dict, override: str | None) -> tuple[dict[str, float], str]:
+    """Marža položiek v % z tabuľky marží (rovnaká ako pri bucketingu: margins_file + margin_categories,
+    po ID alebo kategóriách). Bez tabuľky {} a dôvod. Marža účtu (`margin`) sa nepoužije: je všade rovnaká
+    a vrstvu z nej nespravíš."""
+    path = override or cfg.get("margins_file")
+    if not path:
+        return {}, "chýba (konfigurácia bucketingu nemá margins_file)"
+    full = Path(path) if Path(path).is_absolute() else ROOT / path
+    if not full.exists():
+        return {}, f"chýba (súbor {path} na tomto počítači nie je)"
+    by_cat, by_id = read_margins(str(full))
+    margins = {k: m for k, m in item_margins(catalog, by_cat, by_id, cfg.get("margin_categories"), None).items()
+               if m is not None}
+    if not margins:
+        return {}, f"chýba (tabuľka {path} je prázdna alebo sa nespárovala s katalógom)"
+    return margins, f"z {path} ({len(margins)} položiek)"
+
+
 def window_sums(daily: dict, items: list[str], start: str, end: str) -> list[float]:
     total = [0, 0, 0.0, 0.0, 0.0]
     for item in items:
@@ -228,8 +289,66 @@ def by_volume(units: dict, names: list[str]) -> list[str]:
     return sorted(names, key=lambda n: (-units[n]["hist"][1], -units[n]["hist"][0], n))
 
 
-def stratify(units: dict) -> None:
-    """Vrstva = hodnota atribútu × pásmo objemu klikov (`hist`). Malé hodnoty atribútu sa zlúčia do „(ostatné)“."""
+def price_split(units: dict, names: list[str], max_bands: int = PRICE_BANDS) -> list[tuple[str | None, list[str]]]:
+    """Rozdelí jednotky jednej hodnoty atribútu na cenové pásma s rovnakým počtom jednotiek.
+    Pásmo len pri aspoň EXTRA_MIN_UNITS jednotkách na pásmo; inak jedna skupina bez mena (vrstva ako predtým).
+    Jednotka bez ceny dostane medián hodnoty atribútu, aby sa nehromadili na kraji poradia."""
+    known = sorted(units[n]["price"] for n in names if units[n].get("price"))
+    bands = min(max_bands, len(names) // EXTRA_MIN_UNITS) if known else 1
+    if bands < 2:
+        return [(None, names)]
+    median = known[len(known) // 2]
+    order = sorted(names, key=lambda n: (units[n].get("price") or median, n))
+    size = math.ceil(len(order) / bands)
+    return [(PRICE_NAMES[bands][i], order[i * size:(i + 1) * size]) for i in range(bands)]
+
+
+def margin_split(units: dict, names: list[str]) -> list[tuple[str | None, list[str]]]:
+    """Dve pásma marže v jednej hodnote atribútu. Marža býva po kategóriách (pár rôznych hodnôt), preto sa delí
+    na hranici, kde sa marža mení, najbližšie k polovici; rovnaká marža ostane v jednom pásme. Pásmo len keď
+    maržu pozná aspoň MARGIN_MIN_COVERAGE jednotiek a na každej strane je aspoň EXTRA_MIN_UNITS jednotiek.
+    Keď je marža v celej hodnote atribútu rovnaká (marža po tej istej kategórii, ako sú vrstvy), pásmo
+    nevznikne: maržu potom vyrovnáva už samotná vrstva atribútu."""
+    known = sorted(units[n]["margin"] for n in names if units[n].get("margin"))
+    if len(names) < 2 * EXTRA_MIN_UNITS or len(known) < MARGIN_MIN_COVERAGE * len(names):
+        return [(None, names)]
+    median = known[len(known) // 2]
+    order = sorted(names, key=lambda n: (units[n].get("margin") or median, n))
+    values = [units[n].get("margin") or median for n in order]
+    cuts = [i for i in range(EXTRA_MIN_UNITS, len(order) - EXTRA_MIN_UNITS + 1) if values[i] != values[i - 1]]
+    if not cuts:
+        return [(None, names)]
+    cut = min(cuts, key=lambda i: (abs(i - len(order) / 2), i))
+    return [(MARGIN_NAMES[0], order[:cut]), (MARGIN_NAMES[1], order[cut:])]
+
+
+def extra_split(units: dict, names: list[str], extra: str) -> list[tuple[str | None, list[str]]]:
+    if extra == "cena":
+        return price_split(units, names)
+    if extra == "marza":
+        return margin_split(units, names)
+    return [(None, names)]
+
+
+def has_extra_strata(units: dict, extra: str) -> bool:
+    """Vznikne pri danej ďalšej vrstve aspoň jedno pásmo? (Inak nemá zmysel porovnávať varianty.)"""
+    if extra == "bez":
+        return True
+    temp = {name: dict(u) for name, u in units.items()}
+    stratify(temp, extra)
+    return any(u["stratum"].count(" · ") == 2 for u in temp.values())
+
+
+def aa_score(aa: dict) -> float:
+    """Priemerný zachytiteľný rozdiel klikov cez dĺžky A/A testu (jedna dĺžka by vyberala podľa šumu)."""
+    values = [r["clicks"] for r in aa.values() if r.get("clicks") is not None]
+    return statistics.mean(values) if values else math.inf
+
+
+def stratify(units: dict, extra: str = "bez") -> None:
+    """Vrstva = hodnota atribútu × ďalšia vrstva (pásmo ceny `price` alebo marže `margin`, ak je dosť produktov)
+    × pásmo objemu klikov (`hist`). Malé hodnoty atribútu sa zlúčia do „(ostatné)“. Dvojice v `assign` potom
+    vyrovnajú objem vo vrstve."""
     by_attr = defaultdict(list)
     for name, unit in units.items():
         by_attr[unit["attr"]].append(name)
@@ -238,11 +357,13 @@ def stratify(units: dict) -> None:
         for attr in small:
             by_attr["(ostatné)"].extend(by_attr.pop(attr))
     for attr, names in by_attr.items():
-        names = by_volume(units, names)
-        bands = max(1, min(BANDS, len(names) // MIN_ATTR_UNITS))
-        size = math.ceil(len(names) / bands)
-        for i, name in enumerate(names):
-            units[name]["stratum"] = f"{attr} · {BAND_NAMES[bands][i // size]}"
+        for extra_name, group in extra_split(units, names, extra):
+            group = by_volume(units, group)
+            bands = max(1, min(BANDS, len(group) // MIN_ATTR_UNITS))
+            size = math.ceil(len(group) / bands)
+            prefix = f"{attr} · {extra_name}" if extra_name else attr
+            for i, name in enumerate(group):
+                units[name]["stratum"] = f"{prefix} · {BAND_NAMES[bands][i // size]}"
 
 
 def assign(units: dict, seed: int) -> dict[str, str]:
@@ -386,13 +507,13 @@ def windows(start: date, length: int) -> tuple[tuple[str, str], tuple[str, str]]
     return tuple(d.isoformat() for d in pre), tuple(d.isoformat() for d in post)
 
 
-def aa_test(units: dict, daily: dict, yesterday: date, length: int) -> dict:
+def aa_test(units: dict, daily: dict, yesterday: date, length: int, extra: str = "bez") -> dict:
     """A/A test: okno „počas“ = posledných `length` dní, vrstvy a dvojice z PAIR_DAYS dní pred ním."""
     start = yesterday - timedelta(days=length - 1)
     pair = ((start - timedelta(days=PAIR_DAYS)).isoformat(), (start - timedelta(days=1)).isoformat())
-    temp = {name: {"items": u["items"], "attr": u["attr"],
+    temp = {name: {"items": u["items"], "attr": u["attr"], "price": u.get("price"), "margin": u.get("margin"),
                    "hist": window_sums(daily, [i["id"] for i in u["items"]], *pair)} for name, u in units.items()}
-    stratify(temp)
+    stratify(temp, extra)
     base = base_rows(temp, daily, *windows(start, length))
     cuped, plain = null_logs(temp, base, ROUNDS_AA), null_logs(temp, base, ROUNDS_AA, cuped=False)
     return {"clicks": detectable(cuped["clicks"]), "ctr": detectable(cuped["ctr"]),
@@ -407,6 +528,10 @@ def lift_text(x: float | None) -> str:
     if round(x * 100, 1) == 0:
         return "0 %"
     return f"{x * 100:+.1f} %".replace(".", ",").replace("-", "−")
+
+
+def median_text(values: list[float]) -> str:
+    return sk_num(statistics.median(values)) if values else "—"
 
 
 def plusminus(x: float | None) -> str:
@@ -517,8 +642,18 @@ def cmd_split(args, account: dict) -> int:
     catalog = pull_catalog(ga, customer_id)
     key_fn = make_key_fn(cluster, {k: p["title"] for k, p in catalog.items()}, catalog, cut_regex)
     units = build_units(catalog, key_fn, args.strata_attribute, scope_attr, scope_values)
+    prices = pull_prices(ga, customer_id) if args.extra_strata in ("auto", "cena") else {}
+    margins, margin_note = load_margins(cfg, catalog, args.margins) \
+        if args.extra_strata in ("auto", "marza") else ({}, "nepoužitá")
+    if args.extra_strata == "marza" and not margins:
+        print(f"Marža {margin_note}. Vrstva podľa marže sa nedá spraviť; spusti bez --extra-strata marza "
+              f"(auto vyskúša cenu) alebo doplň tabuľku marží.")
+        return 1
     for unit in units.values():
         unit["hist"] = window_sums(daily, [i["id"] for i in unit["items"]], *pair)
+        for field, source in (("price", prices), ("margin", margins)):
+            values = [source[i["id"].lower()] for i in unit["items"] if i["id"].lower() in source]
+            unit[field] = round(statistics.median(values), 2) if values else None
     idle = [n for n, u in units.items() if not u["hist"][0]]
     if not args.include_idle:
         for name in idle:
@@ -526,7 +661,17 @@ def cmd_split(args, account: dict) -> int:
     if len(units) < 4:
         print(f"V rozsahu testu sú len {len(units)} produkty so zobrazeniami. Test nemá zmysel.")
         return 1
-    stratify(units)
+
+    # Ďalšia vrstva: pevná, alebo (auto) variant s najmenším zachytiteľným rozdielom klikov v A/A teste.
+    # Varianty, pri ktorých nevznikne ani jedno pásmo (malé kategórie, chýbajúca marža), sa nepočítajú.
+    if args.extra_strata == "auto":
+        candidates = [e for e in EXTRA if has_extra_strata(units, e)]
+    else:
+        candidates = [args.extra_strata]
+    aa_by = {e: {length: aa_test(units, daily, yesterday, length, e) for length in lengths} for e in candidates}
+    extra = min(candidates, key=lambda e: (aa_score(aa_by[e]), EXTRA.index(e)))
+    aa = aa_by[extra]
+    stratify(units, extra)
     groups = assign(units, seed)
     for name, group in groups.items():
         units[name]["group"] = group
@@ -537,25 +682,38 @@ def cmd_split(args, account: dict) -> int:
     print(f"Beh {date.today().isoformat()} · vrstvy a dvojice z {pair[0]} až {pair[1]} ({PAIR_DAYS} dní) · jednotka: "
           f"{'model so variantmi' if cluster == 'model' else 'produkt (ID)'} · rozsah: "
           f"{', '.join(sorted(scope_values)) + f' ({scope_attr})' if scope_values else 'celý katalóg'} · "
-          f"konverzie: {conv_action or 'metrics.conversions'}")
+          f"konverzie: {conv_action or 'metrics.conversions'} · ďalšia vrstva: {EXTRA_LABELS[extra]}"
+          f"{' (auto podľa A/A testu)' if args.extra_strata == 'auto' else ''} · marža: {margin_note}")
     print(f"Jednotiek v teste: {len(units)} ({items} položiek feedu). Bez zobrazení za {PAIR_DAYS} dní "
           f"{'zaradených' if args.include_idle else 'vynechaných'}: {len(idle)}.\n")
 
     print("## Vrstvy a rozdelenie\n")
-    print("| Vrstva | Test | Kontrola | Kliky test | Kliky kontrola |")
-    print("|---|---:|---:|---:|---:|")
-    strata = defaultdict(lambda: {g: [0, 0] for g in GROUPS})
+    fields = [f for f, source in (("price", prices), ("margin", margins)) if source]
+    names = {"price": "ceny", "margin": "marže"}
+    print("| Vrstva | Test | Kontrola | Kliky test | Kliky kontrola |"
+          + "".join(f" Medián {names[f]} test | Medián {names[f]} kontrola |" for f in fields))
+    print("|---|---:|---:|---:|---:|" + "---:|---:|" * len(fields))
+    strata = defaultdict(lambda: {g: [0, 0, {f: [] for f in fields}] for g in GROUPS})
     for unit in units.values():
         counts = strata[unit["stratum"]][unit["group"]]
         counts[0] += 1
         counts[1] += unit["hist"][1]
+        for f in fields:
+            if unit.get(f):
+                counts[2][f].append(unit[f])
+
+    def medians(cells: dict) -> str:
+        return "".join(f" {median_text(cells['TEST'][f])} | {median_text(cells['KONTROLA'][f])} |" for f in fields)
     for stratum in sorted(strata):
         s = strata[stratum]
         print(f"| {cell(stratum)} | {s['TEST'][0]} | {s['KONTROLA'][0]} | {sk_num(s['TEST'][1])} "
-              f"| {sk_num(s['KONTROLA'][1])} |")
+              f"| {sk_num(s['KONTROLA'][1])} |" + medians({g: s[g][2] for g in GROUPS}))
+    every = {g: {f: [v for s in strata.values() for v in s[g][2][f]] for f in fields} for g in GROUPS}
     print(f"| **Spolu** | {sum(s['TEST'][0] for s in strata.values())} "
           f"| {sum(s['KONTROLA'][0] for s in strata.values())} | {sk_num(sum(s['TEST'][1] for s in strata.values()))} "
-          f"| {sk_num(sum(s['KONTROLA'][1] for s in strata.values()))} |")
+          f"| {sk_num(sum(s['KONTROLA'][1] for s in strata.values()))} |" + medians(every))
+    if args.extra_strata in ("auto", "cena") and not prices:
+        print("\n⚠️ Katalóg nevrátil ceny; vrstva podľa ceny sa nedá spraviť.")
 
     print("\n## A/A test na histórii: aký rozdiel test zachytí\n")
     print("Ten istý postup na histórii, kde sa nič nemenilo. Zachytiteľný rozdiel = rozdiel, ktorý test danej "
@@ -563,12 +721,24 @@ def cmd_split(args, account: dict) -> int:
     print("| Dĺžka testu | Zachytiteľný rozdiel klikov | Zachytiteľný rozdiel miery prekliku "
           "| Bez očistenia históriou (kliky) |")
     print("|---:|---:|---:|---:|")
-    aa = {}
     for length in lengths:
-        aa[length] = aa_test(units, daily, yesterday, length)
         mark = " ← plán" if length == args.length else ""
         print(f"| {length} dní{mark} | {plusminus(aa[length]['clicks'])} | {plusminus(aa[length]['ctr'])} "
               f"| {plusminus(aa[length]['clicks_plain'])} |")
+    if args.extra_strata == "auto":
+        print("\nĎalšia vrstva podľa A/A testu (zachytiteľný rozdiel klikov, priemer dĺžok / pri pláne; vyhráva "
+              "menší):\n")
+        for e in EXTRA:
+            if e in aa_by:
+                mark = " ← použitá" if e == extra else ""
+                print(f"- {EXTRA_LABELS[e]}: {plusminus(aa_score(aa_by[e]))} / "
+                      f"{plusminus(aa_by[e][args.length]['clicks'])}{mark}")
+            elif e == "marza" and not margins:
+                print(f"- marža: nepočítaná, marža {margin_note}")
+            else:
+                print(f"- {EXTRA_LABELS[e]}: nepočítaná, žiadna kategória sa podľa nej nedá rozdeliť (treba aspoň "
+                      f"{2 * EXTRA_MIN_UNITS} produktov v kategórii"
+                      + (", pri marži aspoň dve rôzne marže a 80 % produktov s maržou)" if e == "marza" else ")"))
 
     # --- obsadenosť labelu ---
     if args.label_field:
@@ -592,11 +762,11 @@ def cmd_split(args, account: dict) -> int:
         "test": args.test, "change": args.change, "created": date.today().isoformat(), "seed": seed,
         "length": args.length, "start": None, "pair_window": list(pair),
         "cluster": cluster, "model_cut_regex": cut_regex if cluster == "model" else None,
-        "strata_attribute": args.strata_attribute, "scope": {"attribute": scope_attr, "values": sorted(scope_values)},
+        "strata_attribute": args.strata_attribute, "extra_strata": extra, "scope": {"attribute": scope_attr, "values": sorted(scope_values)},
         "conv_action": conv_action, "label_field": args.label_field,
         "aa": {str(k): v for k, v in aa.items()},
-        "units": {name: {"group": u["group"], "stratum": u["stratum"], "attr": u["attr"], "hist": u["hist"],
-                         "items": u["items"]} for name, u in sorted(units.items())},
+        "units": {name: {"group": u["group"], "stratum": u["stratum"], "attr": u["attr"], "price": u["price"],
+                         "margin": u["margin"], "hist": u["hist"], "items": u["items"]} for name, u in sorted(units.items())},
     }
     path.write_text(json.dumps(design, ensure_ascii=False, indent=1), encoding="utf-8")
     template = path.with_name(f"{args.test}_skupiny.csv")
@@ -734,6 +904,8 @@ def main() -> int:
     parser.add_argument("--cluster", choices=["id", "model"])
     parser.add_argument("--model-cut-regex")
     parser.add_argument("--strata-attribute", default="product_type_level1")
+    parser.add_argument("--extra-strata", choices=["auto", *EXTRA], default="auto")
+    parser.add_argument("--margins")
     parser.add_argument("--scope-attribute")
     parser.add_argument("--scope-values")
     parser.add_argument("--conv-action")
