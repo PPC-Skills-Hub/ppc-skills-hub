@@ -233,8 +233,18 @@ Keď prepis nie je oprava chyby (chýbajúci druh produktu, promo text), ale nov
 Dve rôzne skupiny, nemiešať ich:
 - **Zombie produkty = schválené, na sklade, bez jediného zobrazenia** v okne (jadro, ktoré hlási skript; kampaň
   „Zombie Resurrection“ v Shopping skille berie širšie aj produkty pod 10 kliknutí mesačne). Peniaze nedostávajú,
-  takže nemajú ako nazbierať dáta. Najprv vylúč technickú príčinu: vylúčené v listing groups? nízka priorita kampane? zlý titulok
-  (chýba druh produktu, sekcia D)? Over listing groups kampaní. Ak príčina nie je technická, riešenie je oživenie:
+  takže nemajú ako nazbierať dáta. Skript ich delí podľa dôvodu, ktorý pri produkte uvádza Google Ads (od 8. 12. 2026):
+  - **Nie je v žiadnej kampani**: žiadna zapnutá kampaň produkt neinzeruje (strom ho vylučuje, kampaň na jeho
+    kategóriu nie je). Je to rozhodnutie o štruktúre, nie produkt na oživenie. Rozpad podľa typu produktu ukáže,
+    o ktorom sortimente sa rozhoduje; najprv pozri v briefe a logu, či ho klient propagovať chce. Až potom návrh,
+    kam typ zaradiť (existujúca kampaň, nová skupina), ako zmena v účte na schválenie.
+  - **V pozastavenej skupine**: produkt má miesto v Shopping kampani, no skupina je vypnutá. Over v logu, či zámerne.
+  - **Iná chyba podľa Ads**: kód rieš ako zamietnutie (sekcie B a B2).
+  - **Cielené a bez zobrazenia**: zombie v pravom zmysle. Len týchto sa týka zvyšok odseku.
+  - **Ads produkt nevidí**: Merchant Center nie je s účtom prepojený alebo produkt patrí inému MC.
+
+  Pri cielených bez zobrazenia vylúč ešte nízku ponuku, cenu oproti trhu (sekcia F) a zlý titulok
+  (chýba druh produktu, sekcia D). Ak príčina nie je technická, riešenie je oživenie:
   custom label `zombie` a samostatná Standard Shopping kampaň s Max. kliknutiami a stropom CPC (Shopping skill,
   „Zombie Resurrection“), alebo pri `/product-bucketing` skupina BRONZE. Pri malom účte BRONZE radšej zlúčiť do GOLD.
 - **Míňajú bez konverzie** = produkt dostáva kliky aj peniaze, ale nepredáva. Nie je to zombie, opak. Riešenie je
@@ -284,7 +294,9 @@ a nula zobrazení. „Prítomnosť nie je výkon“: strom existuje, no časť v
 ### G. Custom labels
 Stratégia (marža, predajnosť, sezónnosť, cena, špeciálne) je v skille **`google-ads-standard-shopping-campaigns`**, sekcia „Custom Labels“. Vyhodnoť:
 - ktoré labely sa používajú a či ich hodnoty zmysluplne delia produkty (nie mix typu „NOVINKA, TIP“ v jednom labeli),
-- či sa labely reálne využívajú v listing groups kampaní (inak sú zbytočné),
+- či sa labely reálne využívajú v listing groups kampaní (inak sú zbytočné); s Ads to skript vypíše pri každom
+  labeli („v strome“ s kampaňami, „v strome NIE“, alebo „PRÁZDNY, no strom podľa neho delí“: vtedy všetky produkty
+  padajú do vetvy „ostatné“ a delenie nefunguje),
 - navrhni 1–2 labely s najväčším dopadom pre daného klienta (typicky marža a predajnosť z dát v sekcii E).
 
 ## Formát výstupu

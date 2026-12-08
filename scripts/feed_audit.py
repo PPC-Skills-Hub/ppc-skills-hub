@@ -35,13 +35,14 @@ Sekcie:
   C  Pokrytie atribútov (GTIN, brand, kategórie, custom labels, hmotnosť…) + konverzačné atribúty pre AI Mode
      (otázky a odpovede, PDF dokumenty, súvisiace produkty, popularita; varianty len pri skupinách s 2+ produktmi)
   D  Titulky (dĺžka, značka, model/čísla, promo text, duplicity, druh produktu z productTypes v titulku)
-  E  Výkon v Ads (ak --ads): produkty bez zobrazení, míňajúce bez konverzie, CTR podľa dĺžky titulku
+  E  Výkon v Ads (ak --ads): produkty bez zobrazení s dôvodom podľa Google Ads (nie je v žiadnej kampani,
+     pozastavená skupina, iná chyba, cielené bez zobrazenia), míňajúce bez konverzie, CTR podľa dĺžky titulku
   H  Platené dopyty oproti titulkom (ak --ads; vypisuje sa hneď za E): podiel dopytov Shoppingu a PMax s klikom
      a bez brandu, ktoré majú slovo z niektorého titulku (zhoda na kmeni), chýbajúce slová podľa nákladov
      (podklad pre doplnkový feed) a dopyty bez jediného slova z titulkov. Značka z --brand alebo z konfigurácie.
   I  Strom produktov oproti feedu (ak --ads; za H): item ID v strome zapnutých Shopping a PMax kampaní, ktoré feed nemá.
   F  Ceny vs. trh (price_competitiveness_product_view; závisí od GTIN a spôsobilosti)
-  G  Custom labels – hodnoty
+  G  Custom labels – hodnoty a (ak --ads) či podľa labelu delí strom produktov niektorej zapnutej kampane
 """
 import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_guard.py)
 import argparse
@@ -63,6 +64,9 @@ UPCOMING_ENFORCEMENT = {
         "2027-01-31", "nahrať hlavný obrázok aspoň 500 × 500 px (odporúčané 1500 × 1500 px)",
         "support.google.com/merchants/answer/6324350"),
 }
+# Dôvody, pre ktoré produkt podľa Google Ads nemôže bežať, hoci feed je v poriadku (shopping_product.issues).
+NOT_IN_CAMPAIGN = "not_eligible_in_any_campaign"     # rozsah účtu: žiadna zapnutá kampaň produkt neinzeruje
+PAUSED_GROUP = "not_eligible_ad_group_paused"        # rozsah kampane: produkt je v pozastavenej skupine
 TITLE_VISIBLE = 70      # Shopping zobrazí zhruba prvých 70 znakov titulku (podľa zariadenia 25–70)
 
 
@@ -654,6 +658,113 @@ def dead_tree_ids(nodes, feed_ids):
     return {"nodes": len(nodes), "dead": dead, "by_campaign": dict(by_campaign)}
 
 
+def ads_product_states(ads_id, mc=None, login_customer_id=None):
+    """Stav produktov podľa Google Ads (shopping_product v rozsahu účtu) a produkty v pozastavených skupinách.
+
+    Vracia (states, paused): states = {item_id: {"eligible": môže bežať aspoň v jednom riadku, "codes": kódy chýb
+    spoločné všetkým riadkom produktu}}, paused = {item_id: [kampane, kde je v pozastavenej skupine]}.
+    Dotaz s filtrom kampane vracia celý katalóg, nie len cielené produkty: o cielení hovorí stav a dôvod riadku.
+    S mc sa berú len produkty tohto Merchant Center (účet môže mať prepojených viac)."""
+    ga = ads_service(login_customer_id)
+    states = {}
+    for r in ga.search(customer_id=ads_id, query="""
+            SELECT shopping_product.merchant_center_id, shopping_product.item_id, shopping_product.status,
+                   shopping_product.issues
+            FROM shopping_product"""):
+        p = r.shopping_product
+        if mc and str(p.merchant_center_id) != str(mc):
+            continue
+        codes = {i.error_code for i in p.issues if i.ads_severity.name == "ERROR"}
+        st = states.setdefault(p.item_id.lower(), {"eligible": False, "codes": None})
+        st["eligible"] |= p.status.name in ("ELIGIBLE", "ELIGIBLE_LIMITED")
+        st["codes"] = codes if st["codes"] is None else st["codes"] & codes
+    paused = defaultdict(list)
+    camps = [(r.campaign.resource_name, r.campaign.name) for r in ga.search(customer_id=ads_id, query="""
+            SELECT campaign.resource_name, campaign.name FROM campaign
+            WHERE campaign.advertising_channel_type = 'SHOPPING' AND campaign.status = 'ENABLED'
+              AND campaign.experiment_type = 'BASE'""")]
+    for rn, name in camps:
+        for r in ga.search(customer_id=ads_id, query=f"""
+                SELECT shopping_product.item_id, shopping_product.issues
+                FROM shopping_product WHERE shopping_product.campaign = '{rn}'"""):
+            if any(i.error_code == PAUSED_GROUP for i in r.shopping_product.issues):
+                item = r.shopping_product.item_id.lower()
+                if name not in paused[item]:
+                    paused[item].append(name)
+    return states, dict(paused)
+
+
+def zombie_reasons(zero_ids, states, paused, types=None):
+    """Prečo sa schválený produkt na sklade nezobrazuje: rozdelí zero_ids (item ID bez zobrazenia) podľa Google Ads.
+
+    not_in_campaign = žiadna zapnutá kampaň ho neinzeruje (rozhodnutie o štruktúre, nie produkt na oživenie),
+    paused_group = to isté, no je v pozastavenej skupine niektorej Shopping kampane (stačí ju zapnúť),
+    other = iná chyba podľa Ads (kód → produkty), targeted = môže bežať a nezobrazil sa (zombie v pravom zmysle),
+    unknown = Ads produkt nevidí. Chyba produktu má prednosť pred „nie je v žiadnej kampani“, ktoré Google pridáva
+    navyše. types = {item_id: typ produktu} pre rozpad not_in_campaign."""
+    out = {"not_in_campaign": [], "paused_group": {}, "other": defaultdict(list), "targeted": [], "unknown": []}
+    for k in zero_ids:
+        st = states.get(k)
+        if st is None:
+            out["unknown"].append(k)
+        elif st["eligible"]:
+            out["targeted"].append(k)
+        else:
+            real = sorted((st["codes"] or set()) - {NOT_IN_CAMPAIGN})
+            if real:
+                out["other"][real[0]].append(k)
+            elif k in paused:
+                out["paused_group"][k] = paused[k]
+            elif NOT_IN_CAMPAIGN in (st["codes"] or set()):
+                out["not_in_campaign"].append(k)
+            else:
+                out["other"]["bez uvedeného dôvodu"].append(k)
+    out["other"] = dict(out["other"])
+    out["by_type"] = Counter((types or {}).get(k) or "(bez typu)" for k in out["not_in_campaign"]).most_common()
+    return out
+
+
+def ads_tree_labels(ads_id, login_customer_id=None):
+    """Custom labely, podľa ktorých delí strom produktov zapnutých kampaní: {index 0–4: [kampane]}."""
+    ga = ads_service(login_customer_id)
+    used = defaultdict(list)
+
+    def add(index, campaign):
+        if index.name.startswith("INDEX") and campaign not in used[int(index.name[-1])]:
+            used[int(index.name[-1])].append(campaign)
+
+    for r in ga.search(customer_id=ads_id, query="""
+            SELECT campaign.name, campaign.experiment_type,
+                   ad_group_criterion.listing_group.case_value.product_custom_attribute.index
+            FROM ad_group_criterion
+            WHERE ad_group_criterion.type = 'LISTING_GROUP' AND ad_group_criterion.status != 'REMOVED'
+              AND campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE' AND ad_group.status = 'ENABLED'"""):
+        add(r.ad_group_criterion.listing_group.case_value.product_custom_attribute.index, r.campaign.name)
+    for r in ga.search(customer_id=ads_id, query="""
+            SELECT campaign.name, campaign.experiment_type,
+                   asset_group_listing_group_filter.case_value.product_custom_attribute.index
+            FROM asset_group_listing_group_filter
+            WHERE campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE' AND asset_group.status = 'ENABLED'"""):
+        add(r.asset_group_listing_group_filter.case_value.product_custom_attribute.index, r.campaign.name)
+    return dict(used)
+
+
+def label_usage(filled, used):
+    """Label oproti stromu produktov. filled = {index: počet produktov s hodnotou}, used = {index: [kampane]}.
+    Vracia {index: text}: label, podľa ktorého nič nedelí, je len údaj vo feede; strom deliaci podľa prázdneho labelu
+    pošle všetky produkty do vetvy „ostatné“."""
+    out = {}
+    for i in range(5):
+        camps = used.get(i) or []
+        if filled.get(i) and camps:
+            out[i] = "v strome: " + ", ".join(camps)
+        elif filled.get(i):
+            out[i] = "v strome NIE (žiadna zapnutá kampaň podľa neho nedelí)"
+        elif camps:
+            out[i] = "PRÁZDNY, no strom podľa neho delí: " + ", ".join(camps)
+    return out
+
+
 def account_brand(ads_id):
     """Značka e-shopu z konfigurácie (daily-check-config → keyword-monitor-config, pole brand); [] ak nie je."""
     try:
@@ -1059,6 +1170,26 @@ def main():
         # peniaze dostávajú, nepredávajú. Zjednotené 21. 10. 2026 (playbook feed-audit, sekcia E).
         print(f"  Zombie (schválené NA SKLADE bez jediného zobrazenia): {len(zero)} z {len(approved_in_stock)}"
               f"  napr. {[p.get('productAttributes', {}).get('title', '')[:50] for p in zero[:5]]}")
+        zero_ids = [p.get("offerId", "").lower() for p in zero]
+        types = {p.get("offerId", "").lower(): ((p.get("productAttributes", {}).get("productTypes") or [""])[0]
+                                                .split(">")[0].strip()) for p in approved_in_stock}
+        zr = zombie_reasons(zero_ids, *ads_product_states(args.ads, args.mc, args.login_customer_id), types)
+        if zero:
+            stock_by_type = Counter(types[k] or "(bez typu)" for k in types)
+            print(f"  Z nich podľa Google Ads: nie je v žiadnej kampani {len(zr['not_in_campaign'])} (rozhodnutie "
+                  f"o štruktúre, nie zombie) | v pozastavenej skupine {len(zr['paused_group'])} | iná chyba "
+                  f"{sum(len(v) for v in zr['other'].values())} | cielené a bez zobrazenia {len(zr['targeted'])} "
+                  f"(zombie v pravom zmysle) | Ads produkt nevidí {len(zr['unknown'])}")
+            if zr["by_type"]:
+                print("     mimo kampaní podľa typu produktu: " + "; ".join(
+                    f"{t} {n} z {stock_by_type[t]}" for t, n in zr["by_type"][:10]))
+            for camp, n in Counter(c for v in zr["paused_group"].values() for c in v).most_common(5):
+                print(f"     pozastavená skupina v kampani {camp[:60]}: {n} produktov")
+            for code, items in sorted(zr["other"].items(), key=lambda x: -len(x[1]))[:5]:
+                print(f"     iná chyba podľa Ads: {code}: {len(items)} produktov")
+            if zr["targeted"]:
+                tl = {p.get("offerId", "").lower(): p.get("productAttributes", {}).get("title", "") for p in zero}
+                print(f"     cielené bez zobrazenia napr. {[tl[k][:50] for k in zr['targeted'][:5]]}")
         nc = sum(v["cost"] for _, v in spend_no_conv)
         print(f"  Míňajú bez konverzie (nie zombie, dostávajú peniaze): {len(spend_no_conv)} produktov, {nc:.0f} {cur} "
               f"({pct(nc, tot_cost)} nákladov). Top:")
@@ -1073,6 +1204,7 @@ def main():
         data["ads"] = {"currency": cur, "total_cost": tot_cost, "zero_impr_in_stock": len(zero),
                        "approved_in_stock": len(approved_in_stock),
                        "zero_impr_examples": [p.get("productAttributes", {}).get("title") for p in zero[:20]],
+                       "zero_impr_reasons": zr,
                        "spend_no_conv": [(k, v) for k, v in spend_no_conv[:30]], "top": top,
                        "ctr_by_title_len": {b: {"impr": i, "clicks": c} for b, (i, c) in ctr_len.items()}}
 
@@ -1146,12 +1278,20 @@ def main():
 
     # ---------------- G. Custom labels ----------------
     print("\n=== G. CUSTOM LABELS – HODNOTY ===")
-    cl = {}
+    cl, filled = {}, {}
     for i in range(5):
         c = Counter(p.get("productAttributes", {}).get(f"customLabel{i}") for p in uniq if has(p, f"customLabel{i}"))
         cl[i] = c.most_common(8)
+        filled[i] = sum(c.values())
         print(f"  custom_label_{i}: {pct(sum(c.values()), len(uniq))} | {c.most_common(6)}")
     data["custom_labels"] = cl
+    if args.ads:
+        usage = label_usage(filled, ads_tree_labels(args.ads, args.login_customer_id))
+        for i, text in sorted(usage.items()):
+            print(f"  custom_label_{i} {text}")
+        if not usage:
+            print("  Žiadny label nie je vyplnený a žiadny strom podľa labelu nedelí.")
+        data["custom_labels_in_tree"] = usage
 
     out = args.out or f"feed_audit_{args.mc}_{data['date']}.json"
     json.dump(data, open(out, "w"), ensure_ascii=False, indent=1, default=list)

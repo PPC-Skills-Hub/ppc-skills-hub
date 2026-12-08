@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.8 (8. 12. 2026)
+
+- **Feed audit povie, prečo sa produkt nezobrazuje.** Schválený produkt na sklade bez zobrazenia skript doteraz
+  hlásil ako zombie. Sekcia E ho teraz zaradí podľa dôvodu, ktorý uvádza Google Ads: nie je v žiadnej kampani
+  (s rozpadom podľa typu produktu), je v pozastavenej skupine, má inú chybu, alebo je cielený a nezobrazil sa.
+  Len posledná skupina je zombie na oživenie; pri prvej sa rozhoduje, či sortiment inzerovať.
+- **Custom labels oproti stromu produktov.** Sekcia G pri každom labeli vypíše, či podľa neho delí strom niektorej
+  zapnutej kampane, a upozorní na strom, ktorý delí podľa labelu, ktorý feed neplní.
+- **Pasca GAQL:** `shopping_product` s filtrom kampane vráti celý katalóg; o cielení hovorí stav a dôvod produktu.
+
 ## 1.0.7 (7. 12. 2026)
 
 - **Doplnkový feed v Google Sheets (Shopping skill):** Sheet pre doplnkový zdroj zakladaj v Merchant Center
