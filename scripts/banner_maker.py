@@ -1,0 +1,715 @@
+#!/usr/bin/env python3
+"""
+Skladač bannerov z fotiek klienta pre Performance Max a Demand Gen (príkaz /bannery, krok 2).
+
+Fotku klienta oreže do rozmerov Google Ads a pridá prekryv podľa brand manuálu (scripts/brand_manual.py):
+farebný pruh s textom a logom, nálepku s logom, len logo, alebo nič. Obrázky negeneruje, len skladá; žiadna
+platená služba. Účty nečíta ani nemení, nahratie do účtu je samostatný krok po schválení.
+
+Použitie:
+  python3 scripts/banner_maker.py build --client <klient> --set <sada> [--only <id>]
+        # podľa clients/<klient>/brand/sady/<sada>.json vyrobí obrázky do clients/<klient>/creatives/<kanál>/,
+        # skontroluje ich a zapíše náhľad clients/<klient>/creatives/nahlad-<sada>.html
+  python3 scripts/banner_maker.py check --client <klient> --set <sada>
+        # len kontrola sady a textov, nič nevyrába
+  python3 scripts/banner_maker.py samples --client <klient>
+        # ukážky prekryvov na neutrálnom podklade do brand/ukazky/ (pre brand kartu)
+
+Sada (JSON): {"kanal": "pmax" | "demand-gen", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
+"contain", "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny", "nadpis", "podnadpis", "nalepka",
+"farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
+"none", "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
+
+Pravidlá Googlu (overené 9. 12. 2026 na stránkach pomocníka, čísla pri konštantách):
+  - rozmery a 5 MB: support.google.com/google-ads/answer/14530211 (PMax), /answer/17140672 (Demand Gen);
+  - PMax: „Content needs to be in the center 80% of the image“, prekryvy povolené, odporúčaný aspoň jeden obrázok
+    bez prekryvu na pomer strán;
+  - zásady: obrázok musí vyplniť plochu, nečitateľný text a rozmazaný obrázok sa zamietajú
+    (support.google.com/adspolicy/answer/14848199), samostatné tlačidlá bez kontextu a priehľadné pozadie tiež
+    (/answer/15937463).
+  Najvyšší podiel textu v obrázku Google neuvádza; prah podielu prekryvu, najmenšie písmo a bezpečná zóna
+  formátu 9:16 sú naše hodnoty (konštanty nižšie), nie pravidlo Googlu.
+"""
+import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_guard.py)
+import argparse
+import html
+import json
+import re
+import sys
+import unicodedata
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from brand_manual import (ROOT, brand_dir, check_brand, contrast, hex_rgb, load_brand, luminance,  # noqa: E402
+                          norm_hex, text_on)
+
+# Odporúčané rozmery Googlu (answer/14530211 a answer/17140672). vertical (9:16) má len Demand Gen.
+FORMATS = {"landscape": (1200, 628), "square": (1200, 1200), "portrait": (960, 1200), "vertical": (1080, 1920)}
+FILE_PREFIX = {"landscape": "landscape", "square": "square", "portrait": "portrait-4x5", "vertical": "portrait-9x16"}
+CHANNEL_FORMATS = {"pmax": ("landscape", "square", "portrait"),
+                   "demand-gen": ("landscape", "square", "portrait", "vertical")}
+MAX_FILE_BYTES = 5 * 1024 * 1024        # „Maximum file size of 5 MB“
+MAX_PER_FORMAT = 20                     # „up to 20“ obrázkov na pomer strán
+# Bezpečná zóna (x0, y0, x1, y1) ako podiel plochy. PMax: stredných 80 % (Google). 9:16: spodných ~20 % a pravých
+# ~15 % prekrývajú tlačidlá YouTube (naša hodnota zo skillu Demand Gen; Google dáva len šablóny PNG).
+SAFE = {"default": (0.10, 0.10, 0.90, 0.90), "vertical": (0.08, 0.12, 0.85, 0.80)}
+BAND = {"landscape": (0.70, 1.0), "square": (0.76, 1.0), "portrait": (0.78, 1.0), "vertical": (0.60, 0.80)}
+# Naše prahy (nie pravidlá Googlu):
+MIN_TEXT_SHARE = 0.032                  # najmenšie písmo ako podiel kratšej strany (20 px pri 628)
+OVERLAY_SHARE_INFO = 0.40               # prekryv nad 40 % plochy: fotka už nie je hlavný obsah
+BLANK_SHARE_WARN = 0.50                 # režim contain: pozadie okolo fotky nad polovicu plochy
+UPSCALE_WARN, UPSCALE_ERROR = 1.0, 1.5  # zväčšenie fotky nad jej veľkosť = rozmazanie
+EDGE_DIFF_WARN = 24                     # rozdiel farby okraja fotky a pozadia (0–255), od ktorého vidno rám
+CONTRAST_MIN = 4.5
+CONTRAST_LARGE, LARGE_TEXT_PX = 3.0, 24  # WCAG AA pre veľký text
+JPEG_QUALITY = 92
+OVERLAYS = ("pruh", "nalepka", "logo", "ziadny")
+LOGO_POS = ("bottom-left", "bottom-right", "top-left", "top-right", "none")
+# Slová, pri ktorých nálepka pôsobí ako tlačidlo (zásada „Misleading ad design“: samostatné tlačidlá bez kontextu).
+BUTTON_WORDS = ("kupit", "kup teraz", "klikni", "kliknite", "stiahnut", "stiahni", "prehrat", "objednat",
+                "zobrazit", "nakupovat", "koupit", "klikněte", "stahnout", "download", "play", "buy now", "click",
+                "megveszem", "kattints", "letoltes")
+BUTTON_SYMBOLS = "→►▶➜➔»›"
+NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def fold(text):
+    return "".join(c for c in unicodedata.normalize("NFKD", (text or "").lower()) if not unicodedata.combining(c))
+
+
+# ---------- geometria (čisté funkcie, testované bez obrázkov) ----------
+
+def cover_box(src, target, focus=(0.5, 0.5)):
+    """Výrez zo zdroja (w, h) v pomere cieľa, čo najväčší, so stredom čo najbližšie k focus (podiely 0–1).
+    Vracia (left, top, right, bottom) v pixeloch zdroja a mierku zväčšenia (>1 = fotka je malá)."""
+    sw, sh = src
+    tw, th = target
+    ratio = tw / th
+    cw, ch = (sw, sw / ratio) if sw / sh <= ratio else (sh * ratio, sh)
+    left = min(max(focus[0] * sw - cw / 2, 0), sw - cw)
+    top = min(max(focus[1] * sh - ch / 2, 0), sh - ch)
+    return (round(left), round(top), round(left + cw), round(top + ch)), tw / cw
+
+
+def contain_box(src, area):
+    """Fotka (w, h) vpísaná celá do plochy area (x0, y0, x1, y1) v pixeloch, vycentrovaná.
+    Vracia (x0, y0, x1, y1) a mierku."""
+    sw, sh = src
+    ax0, ay0, ax1, ay1 = area
+    scale = min((ax1 - ax0) / sw, (ay1 - ay0) / sh)
+    w, h = sw * scale, sh * scale
+    x0, y0 = ax0 + ((ax1 - ax0) - w) / 2, ay0 + ((ay1 - ay0) - h) / 2
+    return (round(x0), round(y0), round(x0 + w), round(y0 + h)), scale
+
+
+def safe_px(fmt, size):
+    z = SAFE["vertical"] if fmt == "vertical" else SAFE["default"]
+    w, h = size
+    return (round(z[0] * w), round(z[1] * h), round(z[2] * w), round(z[3] * h))
+
+
+def band_px(fmt, size):
+    """Pruh (celá šírka) a jeho vnútorná zóna pre text a logo, ktorá leží v bezpečnej zóne."""
+    w, h = size
+    y0, y1 = round(BAND[fmt][0] * h), round(BAND[fmt][1] * h)
+    sx0, _, sx1, sy1 = safe_px(fmt, size)
+    pad = round(0.025 * min(w, h))
+    return (0, y0, w, y1), (sx0, y0 + pad, sx1, min(y1, sy1) - (pad if y1 <= sy1 else 0))
+
+
+def inside(box, zone, tolerance=1):
+    return (box[0] >= zone[0] - tolerance and box[1] >= zone[1] - tolerance
+            and box[2] <= zone[2] + tolerance and box[3] <= zone[3] + tolerance)
+
+
+def area(box):
+    return max(0, box[2] - box[0]) * max(0, box[3] - box[1])
+
+
+def wrap_lines(text, max_width, measure, max_lines=2):
+    """Zalomí text po slovách do šírky; measure(text) → šírka v px. None, ak sa do max_lines nezmestí."""
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if measure(trial) <= max_width:
+            cur = trial
+        else:
+            if not cur or measure(word) > max_width:
+                return None
+            lines.append(cur)
+            cur = word
+    lines.append(cur)
+    return lines if len(lines) <= max_lines else None
+
+
+def fit_text(text, max_width, max_height, start_px, min_px, measure_at, max_lines=2, line_gap=1.18):
+    """Najväčšie písmo od start_px po min_px, pri ktorom sa text zmestí. measure_at(px) → funkcia šírky.
+    Vracia (px, riadky) alebo None."""
+    px = int(start_px)
+    while px >= int(min_px):
+        lines = wrap_lines(text, max_width, measure_at(px), max_lines)
+        if lines and len(lines) * px * line_gap <= max_height:
+            return px, lines
+        px -= 1
+    return None
+
+
+def output_name(fmt, set_name, banner_id):
+    slug = lambda s: re.sub(r"[^a-z0-9]+", "-", fold(s)).strip("-")
+    return f"{FILE_PREFIX[fmt]}-{slug(set_name)}-{slug(banner_id)}.jpg"
+
+
+# ---------- kontrola textov ----------
+
+def banner_texts(b):
+    return [t for t in (b.get("nadpis"), b.get("podnadpis"), b.get("nalepka")) if t]
+
+
+def unverified_numbers(texts, facts):
+    """Čísla z textov bannera, ktoré nie sú v podkladoch (brief, brand). Vracia zoznam čísel na overenie."""
+    known = set(NUMBER_RE.findall((facts or "").replace(" ", " ")))
+    known |= {k.replace(",", ".") for k in known} | {k.replace(".", ",") for k in known}
+    out = []
+    for t in texts:
+        for n in NUMBER_RE.findall(t):
+            if n not in known and n not in out:
+                out.append(n)
+    return out
+
+
+def button_like(text):
+    """Text nálepky, ktorý pôsobí ako tlačidlo: výzva na klik alebo šípka."""
+    f = fold(text)
+    return any(s in (text or "") for s in BUTTON_SYMBOLS) or any(
+        re.search(rf"\b{re.escape(w)}\b", f) for w in BUTTON_WORDS)
+
+
+def banned_hits(texts, brand):
+    """Výrazy z brand.json („nikdy_v_texte“), ktoré sa v textoch bannera nachádzajú."""
+    hits = []
+    for pattern in brand.get("nikdy_v_texte", []):
+        if any(fold(pattern) in fold(t) for t in texts) and pattern not in hits:
+            hits.append(pattern)
+    return hits
+
+
+def check_spec(spec, brand, facts, photo_exists=lambda p: True):
+    """Nálezy k sade pred výrobou: [(závažnosť, id bannera alebo '-', text)]."""
+    out = []
+    channel = spec.get("kanal")
+    if channel not in CHANNEL_FORMATS:
+        return [("CHYBA", "-", f"kanal musí byť jeden z {', '.join(CHANNEL_FORMATS)}")]
+    formats = spec.get("formaty") or list(CHANNEL_FORMATS[channel])
+    for f in formats:
+        if f not in FORMATS:
+            out.append(("CHYBA", "-", f"neznámy formát {f!r} (známe: {', '.join(FORMATS)})"))
+        elif f not in CHANNEL_FORMATS[channel]:
+            out.append(("CHYBA", "-", f"formát {f} kanál {channel} nemá (9:16 je len v Demand Gen)"))
+    banners = spec.get("bannery") or []
+    if not banners:
+        out.append(("CHYBA", "-", "sada nemá žiadny banner"))
+    if len(banners) > MAX_PER_FORMAT:
+        out.append(("CHYBA", "-", f"{len(banners)} bannerov: Google berie najviac {MAX_PER_FORMAT} obrázkov na pomer strán"))
+    ids = [b.get("id") for b in banners]
+    for i in {i for i in ids if ids.count(i) > 1}:
+        out.append(("CHYBA", str(i), "id sa v sade opakuje, súbory by sa prepísali"))
+    for b in banners:
+        bid = str(b.get("id") or "?")
+        ov = b.get("prekryv", "ziadny")
+        if not b.get("id") or not b.get("fotka"):
+            out.append(("CHYBA", bid, "chýba id alebo fotka"))
+        elif not photo_exists(b["fotka"]):
+            out.append(("CHYBA", bid, f"fotka {b['fotka']} v creatives/ nie je"))
+        for f in b.get("formaty") or []:
+            if f not in formats:
+                out.append(("CHYBA", bid, f"formát {f} nie je medzi formátmi sady"))
+        if ov not in OVERLAYS:
+            out.append(("CHYBA", bid, f"prekryv {ov!r} nepoznám (známe: {', '.join(OVERLAYS)})"))
+        if b.get("rezim", "cover") not in ("cover", "contain"):
+            out.append(("CHYBA", bid, "rezim musí byť cover alebo contain"))
+        if b.get("logo", "bottom-left") not in LOGO_POS:
+            out.append(("CHYBA", bid, f"logo musí byť jedno z {', '.join(LOGO_POS)}"))
+        if b.get("text_farba") and b["text_farba"] not in brand.get("farby", {}):
+            out.append(("CHYBA", bid, f"text_farba {b['text_farba']!r} v brand.json nie je"))
+        if b.get("farba", "akcent" if ov == "nalepka" and "akcent" in brand.get("farby", {}) else "primarna") \
+                not in brand.get("farby", {}):
+            out.append(("CHYBA", bid, f"farba {b.get('farba')!r} v brand.json nie je"))
+        if ov == "pruh" and not b.get("nadpis"):
+            out.append(("CHYBA", bid, "prekryv pruh potrebuje nadpis"))
+        if ov == "nalepka" and not b.get("nalepka"):
+            out.append(("CHYBA", bid, "prekryv nalepka potrebuje text nalepka"))
+        if ov in ("logo", "ziadny") and banner_texts(b):
+            out.append(("POZOR", bid, f"prekryv {ov} texty nepoužije, v sade sú zbytočne"))
+        texts = banner_texts(b) if ov in ("pruh", "nalepka") else []
+        if ov == "nalepka" and button_like(b.get("nalepka")):
+            out.append(("CHYBA", bid, f"nálepka „{b['nalepka']}“ pôsobí ako tlačidlo (výzva na klik alebo šípka); "
+                                      f"Google samostatné tlačidlá v obrázku zamieta"))
+        for hit in banned_hits(texts, brand):
+            out.append(("CHYBA", bid, f"text obsahuje „{hit}“, čo brand manuál zakazuje (nikdy_v_texte)"))
+        nums = unverified_numbers(texts, facts)
+        if nums:
+            out.append(("POZOR", bid, f"čísla {', '.join(nums)} nie sú v briefe ani v brand manuáli: over pred "
+                                      f"schválením (cena, zľava, termín)"))
+        for t in texts:
+            if t.strip().endswith("!") or "!!" in t:
+                out.append(("POZOR", bid, f"„{t}“: výkričník pôsobí krikľavo, zváž text bez neho"))
+            if t.isupper() and len(t) > 12:
+                out.append(("POZOR", bid, f"„{t}“: celý text veľkými písmenami, horšie sa číta"))
+    plain = [b for b in banners if b.get("prekryv", "ziadny") == "ziadny"]
+    if channel == "pmax" and banners and not plain:
+        out.append(("INFO", "-", "žiadny banner bez prekryvu: Google pri PMax odporúča aspoň jeden obrázok bez "
+                                 "prekryvu na každý pomer strán"))
+    return out
+
+
+# ---------- kreslenie (Pillow) ----------
+
+def load_font(brand, client, role, px):
+    from PIL import ImageFont
+    spec = brand["pisma"][role]
+    font = ImageFont.truetype(str(brand_dir(client) / "fonts" / spec["subor"]), px)
+    if spec.get("variabilne"):
+        try:
+            axes = font.get_variation_axes()
+            values = [a["default"] for a in axes]
+            for i, a in enumerate(axes):
+                tag = a.get("name")
+                tag = tag.decode() if isinstance(tag, bytes) else str(tag)
+                if "eight" in tag:
+                    values[i] = min(max(int(spec.get("vaha", 400)), a["minimum"]), a["maximum"])
+            font.set_variation_by_axes(values)
+        except (OSError, AttributeError):
+            pass
+    return font
+
+
+def measurer(brand, client, role):
+    cache = {}
+
+    def at(px):
+        font = cache.setdefault(px, load_font(brand, client, role, px))
+        return lambda text: font.getlength(text)
+    return at
+
+
+def pixels(im):
+    """Body obrázka ako zoznam; Pillow 12 premenoval getdata na get_flattened_data."""
+    return getattr(im, "get_flattened_data", None)() if hasattr(im, "get_flattened_data") else im.getdata()
+
+
+def logo_image(brand, client, background_rgb, square=False):
+    """Logo s vyšším kontrastom voči podkladu (farebné alebo biele). None, ak manuál logo nemá."""
+    from PIL import Image
+    logos, d = brand.get("loga", {}), brand_dir(client)
+    pairs = (("stvorec", "stvorec_biele") if square and logos.get("stvorec") else ("farebne", "biele"))
+    allowed = brand.get("logo_verzie", "obe")              # „farebne“ / „biele“ = klient chce len jednu verziu
+    pairs = tuple(k for k in pairs if allowed == "obe" or k.endswith("biele") == (allowed == "biele"))
+    options = [d / logos[k] for k in pairs if logos.get(k) and (d / logos[k]).is_file()]
+    if not options:
+        return None
+    bg = luminance(background_rgb)
+
+    def logo_contrast(path):
+        im = Image.open(path).convert("RGBA")
+        im.thumbnail((64, 64))
+        px = [(r, g, b) for r, g, b, a in pixels(im) if a > 128]
+        lum = sum(luminance(p) for p in px) / len(px) if px else 1.0
+        return (max(lum, bg) + 0.05) / (min(lum, bg) + 0.05)
+    return Image.open(max(options, key=logo_contrast)).convert("RGBA")
+
+
+def contrast_of_logo(brand, client, background_rgb):
+    """Kontrast vybranej verzie loga voči podkladu (priemer nepriehľadných bodov); None bez loga."""
+    logo = logo_image(brand, client, background_rgb)
+    if logo is None:
+        return None
+    logo.thumbnail((64, 64))
+    px = [(r, g, b) for r, g, b, a in pixels(logo) if a > 128]
+    lum = sum(luminance(p) for p in px) / len(px) if px else 1.0
+    bg = luminance(background_rgb)
+    return (max(lum, bg) + 0.05) / (min(lum, bg) + 0.05)
+
+
+def default_band_color(banner, brand, client):
+    """Farba pruhu, keď ju sada neurčí: primárna; ak by na nej logo splývalo (klient má len farebné logo),
+    pruh je vo farbe pozadia a text v primárnej."""
+    if banner.get("logo", "bottom-right") == "none":
+        return "primarna"
+    c = contrast_of_logo(brand, client, hex_rgb(brand["farby"]["primarna"]))
+    return "pozadie" if c is not None and c < 2.0 and brand["farby"].get("pozadie") else "primarna"
+
+
+def band_ink(banner, colors, fill):
+    """Farba textu na pruhu: zadaná (text_farba), inak primárna, ak je na pruhu čitateľná (svetlý pruh),
+    inak biela alebo farba textu podľa kontrastu. Vracia (hex, kontrast)."""
+    wanted = norm_hex(colors.get(banner.get("text_farba") or ""))
+    if wanted:
+        return wanted, contrast(wanted, fill)
+    primary = norm_hex(colors.get("primarna"))
+    if primary and primary != fill and contrast(primary, fill) >= CONTRAST_MIN:
+        return primary, contrast(primary, fill)
+    return text_on(fill, norm_hex(colors.get("text")) or "#222222")
+
+
+def paste_logo(canvas, logo, box):
+    """Vloží logo vpísané do box (x0, y0, x1, y1), zarovnané podľa toho, kde box leží. Vracia skutočný obdĺžnik."""
+    from PIL import Image
+    bw, bh = box[2] - box[0], box[3] - box[1]
+    scale = min(bw / logo.width, bh / logo.height)
+    w, h = max(1, round(logo.width * scale)), max(1, round(logo.height * scale))
+    logo = logo.resize((w, h), Image.LANCZOS)
+    x = box[0] if box[0] < canvas.width / 2 else box[2] - w
+    y = box[1] + (bh - h) // 2
+    canvas.alpha_composite(logo, (x, y))
+    return (x, y, x + w, y + h)
+
+
+def mean_rgb(im, box):
+    patch = im.convert("RGB").crop(box).resize((1, 1))
+    return patch.getpixel((0, 0))
+
+
+def edge_diff(photo, background_rgb):
+    """Najväčší rozdiel medzi farbou okraja fotky a pozadím (0–255): vysoký = okolo fotky bude vidno rám."""
+    w, h = photo.size
+    t = max(2, min(w, h) // 50)
+    worst = 0
+    for box in ((0, 0, w, t), (0, h - t, w, h), (0, 0, t, h), (w - t, 0, w, h)):
+        rgb = mean_rgb(photo, box)
+        worst = max(worst, max(abs(a - b) for a, b in zip(rgb, background_rgb)))
+    return worst
+
+
+def draw_text_block(draw, lines, font, x, y, fill, line_gap=1.18):
+    for i, line in enumerate(lines):
+        draw.text((x, y + round(i * font.size * line_gap)), line, font=font, fill=fill)
+
+
+def render(banner, fmt, brand, client, photo):
+    """Zloží jeden banner. Vracia (obrázok RGB, info): info = obdĺžniky prekryvu a čísla pre kontrolu."""
+    from PIL import Image, ImageDraw
+    size = FORMATS[fmt]
+    w, h = size
+    short = min(w, h)
+    overlay = banner.get("prekryv", "ziadny")
+    colors = brand["farby"]
+    bg_rgb = hex_rgb(banner.get("pozadie") or colors.get("pozadie") or "#ffffff")
+    canvas = Image.new("RGBA", size, bg_rgb + (255,))
+    info = {"format": fmt, "boxes": [], "content_boxes": [], "text_px": [], "findings": []}
+    safe = safe_px(fmt, size)
+    band, band_zone = band_px(fmt, size)
+
+    # 1) fotka
+    src = photo.convert("RGB")
+    if banner.get("rezim", "cover") == "cover":
+        # Pruh pri spodnom okraji fotku zakrýva, preto sa orezáva len do plochy nad ním (stred ostane viditeľný).
+        visible = (w, band[1]) if overlay == "pruh" and band[3] >= h else size
+        box, scale = cover_box(src.size, visible, tuple(banner.get("stred", (0.5, 0.5))))
+        canvas.paste(src.crop(box).resize(visible, Image.LANCZOS), (0, 0))
+        info["photo_box"] = (0, 0, visible[0], visible[1])
+    else:
+        pad = round(0.04 * short)                  # fotka môže ísť takmer k okraju, bezpečná zóna je pre text a logo
+        if overlay == "pruh":
+            zone = (pad, pad, w - pad, band[1] - pad)
+        elif fmt == "vertical":
+            zone = (pad, safe[1], w - pad, safe[3])
+        else:
+            zone = (pad, pad, w - pad, h - pad)
+        box, scale = contain_box(src.size, zone)
+        canvas.paste(src.resize((box[2] - box[0], box[3] - box[1]), Image.LANCZOS), (box[0], box[1]))
+        info["photo_box"] = box
+        info["edge_diff"] = edge_diff(src, bg_rgb)
+    info["scale"] = scale
+    draw = ImageDraw.Draw(canvas)
+    radius_share = float(brand.get("rohy", 0))
+
+    # 2) prekryv
+    if overlay == "pruh":
+        fill = norm_hex(colors[banner.get("farba") or default_band_color(banner, brand, client)])
+        ink, ratio = band_ink(banner, colors, fill)
+        info["contrast"] = ratio
+        draw.rectangle(band, fill=hex_rgb(fill) + (255,))
+        if contrast(fill, "#%02x%02x%02x" % bg_rgb) < 1.25:
+            # pruh vo farbe pozadia: od fotky ho oddelí tenká linka v primárnej farbe
+            line = max(3, round(0.006 * short))
+            draw.rectangle((0, band[1], w, band[1] + line), fill=hex_rgb(colors["primarna"]) + (255,))
+        info["boxes"].append(band)
+        logo_contrast = contrast_of_logo(brand, client, hex_rgb(fill))
+        if logo_contrast is not None and logo_contrast < 2.0 and banner.get("logo", "bottom-right") != "none":
+            info["findings"].append(("POZOR", f"logo má na farbe pruhu kontrast {logo_contrast:.1f} : 1, splýva. "
+                                              f"Daj pruhu farbu „pozadie“ alebo logo vypni (logo: none)"))
+        zx0, zy0, zx1, zy1 = band_zone
+        text_right = zx1
+        logo = logo_image(brand, client, hex_rgb(fill)) if banner.get("logo", "bottom-right") != "none" else None
+        if logo:
+            lw = round((zx1 - zx0) * 0.24)
+            lh = round((zy1 - zy0) * 0.62)
+            lbox = paste_logo(canvas, logo, (zx1 - lw, zy0 + ((zy1 - zy0) - lh) // 2, zx1, zy0 + ((zy1 - zy0) + lh) // 2))
+            info["content_boxes"].append(lbox)
+            text_right = lbox[0] - round(0.03 * w)
+        sub = banner.get("podnadpis")
+        head_h = (zy1 - zy0) * (0.58 if sub else 1.0)
+        fitted = fit_text(banner["nadpis"], text_right - zx0, head_h, short * 0.075, short * 0.02,
+                          measurer(brand, client, "nadpis"), max_lines=1 if sub else 2)
+        if not fitted:
+            info["findings"].append(("CHYBA", f"nadpis „{banner['nadpis']}“ sa do pruhu nezmestí ani najmenším písmom"))
+            return canvas.convert("RGB"), info
+        px, lines = fitted
+        sub_fit = None
+        if sub:
+            sub_fit = fit_text(sub, text_right - zx0, (zy1 - zy0) - len(lines) * px * 1.18, px * 0.70, short * 0.02,
+                               measurer(brand, client, "text"), max_lines=1, line_gap=1.3)
+            if not sub_fit:
+                info["findings"].append(("CHYBA", f"podnadpis „{sub}“ sa do pruhu nezmestí"))
+                return canvas.convert("RGB"), info
+        total = len(lines) * px * 1.18 + (sub_fit[0] * 1.3 if sub_fit else 0)
+        y = round(zy0 + ((zy1 - zy0) - total) / 2)
+        font = load_font(brand, client, "nadpis", px)
+        draw_text_block(draw, lines, font, zx0, y, hex_rgb(ink) + (255,))
+        tw = max(font.getlength(line) for line in lines)
+        info["text_px"].append(px)
+        if sub_fit:
+            sfont = load_font(brand, client, "text", sub_fit[0])
+            sy = y + round(len(lines) * px * 1.18 + sub_fit[0] * 0.15)
+            draw.text((zx0, sy), sub, font=sfont, fill=hex_rgb(ink) + (255,))
+            tw = max(tw, sfont.getlength(sub))
+            info["text_px"].append(sub_fit[0])
+        info["content_boxes"].append((zx0, y, round(zx0 + tw), round(y + total)))
+
+    elif overlay in ("nalepka", "logo"):
+        if overlay == "nalepka":
+            fill = norm_hex(colors.get(banner.get("farba", "akcent")) or colors["primarna"])
+            ink, ratio = text_on(fill, norm_hex(colors.get("text")) or "#222222")
+            info["contrast"] = ratio
+            max_w = (safe[2] - safe[0]) * 0.62
+            fitted = fit_text(banner["nalepka"], max_w, short * 0.22, short * 0.062, short * 0.02,
+                              measurer(brand, client, "nadpis"))
+            if not fitted:
+                info["findings"].append(("CHYBA", f"nálepka „{banner['nalepka']}“ je pridlhá, skráť ju"))
+                return canvas.convert("RGB"), info
+            px, lines = fitted
+            font = load_font(brand, client, "nadpis", px)
+            pad_x, pad_y = round(px * 0.75), round(px * 0.5)
+            bw = round(max(font.getlength(line) for line in lines)) + 2 * pad_x
+            bh = round(len(lines) * px * 1.18) + 2 * pad_y
+            left = banner.get("nalepka_pozicia", "top-left").endswith("left")
+            x0 = safe[0] if left else safe[2] - bw
+            box = (x0, safe[1], x0 + bw, safe[1] + bh)
+            draw.rounded_rectangle(box, radius=round(radius_share * bh), fill=hex_rgb(fill) + (255,))
+            draw_text_block(draw, lines, font, x0 + pad_x, safe[1] + pad_y - round(px * 0.08), hex_rgb(ink) + (255,))
+            info["boxes"].append(box)
+            info["content_boxes"].append(box)
+            info["text_px"].append(px)
+        pos = banner.get("logo", "bottom-left")
+        if pos != "none":
+            lw = round(w * (0.22 if fmt == "landscape" else 0.30))
+            lh = round(lw * 0.34)
+            x0 = safe[0] if pos.endswith("left") else safe[2] - lw
+            y0 = safe[1] if pos.startswith("top") else safe[3] - lh
+            lbox = (x0, y0, x0 + lw, y0 + lh)
+            logo = logo_image(brand, client, mean_rgb(canvas, lbox))
+            if logo:
+                real = paste_logo(canvas, logo, lbox)
+                info["boxes"].append(real)
+                info["content_boxes"].append(real)
+            else:
+                info["findings"].append(("POZOR", "brand manuál nemá logo, banner je bez neho"))
+    return canvas.convert("RGB"), info
+
+
+def lint_render(info, size, file_bytes=None):
+    """Nálezy k hotovému obrázku z čísel, ktoré vrátil render: [(závažnosť, text)]."""
+    out = list(info.get("findings", []))
+    fmt = info["format"]
+    w, h = size
+    safe = safe_px(fmt, size)
+    for box in info.get("content_boxes", []):
+        if not inside(box, safe):
+            out.append(("CHYBA", f"text alebo logo je mimo bezpečnej zóny {fmt} (obdĺžnik {box}, zóna {safe})"))
+    for px in info.get("text_px", []):
+        if px < MIN_TEXT_SHARE * min(w, h):
+            out.append(("POZOR", f"písmo {px} px je pod {MIN_TEXT_SHARE * min(w, h):.0f} px: na mobile ťažko čitateľné "
+                                 f"(nečitateľný text Google zamieta), skráť text"))
+    # WCAG: veľký text (od 24 px) stačí 3 : 1, menší potrebuje 4,5 : 1.
+    need = CONTRAST_LARGE if info.get("text_px") and min(info["text_px"]) >= LARGE_TEXT_PX else CONTRAST_MIN
+    if info.get("contrast") and info["contrast"] < need:
+        out.append(("POZOR", f"kontrast textu na farbe prekryvu {info['contrast']:.1f} : 1 je pod {need} : 1"))
+    scale = info.get("scale", 1)
+    if scale > UPSCALE_ERROR:
+        out.append(("CHYBA", f"fotka je pre {fmt} malá (zväčšenie {scale:.2f}×), obrázok bude rozmazaný"))
+    elif scale > UPSCALE_WARN + 0.001:
+        out.append(("POZOR", f"fotka sa pre {fmt} zväčšuje {scale:.2f}×, pozri ostrosť"))
+    overlay = sum(area(b) for b in info.get("boxes", [])) / (w * h)
+    info["overlay_share"] = overlay
+    if overlay > OVERLAY_SHARE_INFO:
+        out.append(("INFO", f"prekryv zaberá {overlay * 100:.0f} % plochy (náš prah {OVERLAY_SHARE_INFO * 100:.0f} %)"))
+    pb = info.get("photo_box")
+    if pb and area(pb) < w * h:
+        band = info["boxes"][0] if info.get("boxes") and info["boxes"][0][2] - info["boxes"][0][0] == w else None
+        blank = 1 - (area(pb) + (area(band) if band else 0)) / (w * h)
+        info["blank_share"] = blank
+        if info.get("edge_diff", 0) > EDGE_DIFF_WARN:
+            out.append(("CHYBA", f"fotka nevypĺňa plochu a jej okraj sa líši od pozadia (rozdiel {info['edge_diff']}): "
+                                 f"okolo fotky bude vidno rám, Google také obrázky zamieta. Použi rezim cover alebo "
+                                 f"pozadie vo farbe fotky"))
+        elif blank > BLANK_SHARE_WARN:
+            out.append(("INFO", f"fotka zaberá len {100 - blank * 100:.0f} % plochy {fmt} (zvyšok je pozadie v jej "
+                                f"farbe): pri tomto formáte zváž fotku s iným pomerom strán alebo rezim cover"))
+    if file_bytes is not None and file_bytes > MAX_FILE_BYTES:
+        out.append(("CHYBA", f"súbor má {file_bytes / 1e6:.1f} MB, Google berie najviac 5 MB"))
+    return out
+
+
+# ---------- príkazy ----------
+
+def load_spec(client, set_name):
+    path = brand_dir(client) / "sady" / f"{set_name}.json"
+    if not path.is_file():
+        raise SystemExit(f"Chýba {path.relative_to(ROOT)} (vzor: operations/bannery/sada-vzor.json).")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def facts_text(client, brand):
+    brief = ROOT / "clients" / client / "brief.md"
+    parts = [brief.read_text(encoding="utf-8") if brief.is_file() else "", json.dumps(brand, ensure_ascii=False)]
+    extra = brand.get("fakty_subor")
+    if extra and (ROOT / extra).is_file():
+        parts.append((ROOT / extra).read_text(encoding="utf-8"))
+    return "\n".join(parts)
+
+
+def prepare(args):
+    brand = load_brand(args.client)
+    problems = [(s, t) for s, t in check_brand(args.client, brand) if s == "CHYBA"]
+    if problems:
+        for s, t in problems:
+            print(f"  {s}: {t}")
+        raise SystemExit("Brand manuál má chyby, najprv ich oprav (brand_manual.py check).")
+    spec = load_spec(args.client, args.set)
+    creatives = ROOT / "clients" / args.client / "creatives"
+    findings = check_spec(spec, brand, facts_text(args.client, brand), lambda p: (creatives / p).is_file())
+    return brand, spec, creatives, findings
+
+
+def print_findings(findings):
+    for sev, bid, text in findings:
+        print(f"  {sev} [{bid}]: {text}")
+
+
+def cmd_check(args):
+    _, spec, _, findings = prepare(args)
+    print(f"Sada {args.set} ({spec.get('kanal')}): {len(spec.get('bannery', []))} bannerov")
+    print_findings(findings)
+    errors = sum(1 for s, _, _ in findings if s == "CHYBA")
+    print(f"{errors} chýb, {len(findings) - errors} upozornení a informácií.")
+    return 1 if errors else 0
+
+
+def cmd_build(args):
+    from PIL import Image
+    brand, spec, creatives, findings = prepare(args)
+    print(f"Sada {args.set} ({spec['kanal']})")
+    print_findings(findings)
+    if any(s == "CHYBA" for s, _, _ in findings):
+        raise SystemExit("Sada má chyby, nič som nevyrobil.")
+    formats = spec.get("formaty") or list(CHANNEL_FORMATS[spec["kanal"]])
+    out_dir = creatives / spec["kanal"]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows, errors = [], 0
+    for b in spec["bannery"]:
+        if args.only and b["id"] != args.only:
+            continue
+        photo = Image.open(creatives / b["fotka"])
+        if photo.mode in ("RGBA", "LA", "P"):                      # priehľadné pozadie Google zamieta
+            rgba = photo.convert("RGBA")
+            flat = Image.new("RGBA", rgba.size, hex_rgb(b.get("pozadie") or brand["farby"].get("pozadie") or "#ffffff") + (255,))
+            flat.alpha_composite(rgba)
+            photo = flat
+        for fmt in [f for f in formats if f in (b.get("formaty") or formats)]:
+            image, info = render(b, fmt, brand, args.client, photo)
+            path = out_dir / output_name(fmt, args.set, b["id"])
+            image.save(path, "JPEG", quality=JPEG_QUALITY, optimize=True)
+            lint = lint_render(info, FORMATS[fmt], path.stat().st_size)
+            errors += sum(1 for s, _ in lint if s == "CHYBA")
+            rows.append((b, fmt, path, info, lint))
+            mark = "CHYBA" if any(s == "CHYBA" for s, _ in lint) else "POZOR" if any(s == "POZOR" for s, _ in lint) else "OK"
+            print(f"  {mark:5} {path.relative_to(ROOT)}  ({FORMATS[fmt][0]}×{FORMATS[fmt][1]}, "
+                  f"{path.stat().st_size / 1024:.0f} kB, prekryv {info.get('overlay_share', 0) * 100:.0f} %)")
+            for sev, text in lint:
+                print(f"        {sev}: {text}")
+    sheet = creatives / f"nahlad-{args.set}.html"
+    sheet.write_text(contact_sheet(args.client, args.set, spec, rows, findings), encoding="utf-8")
+    print(f"Náhľad: {sheet.relative_to(ROOT)} | obrázkov {len(rows)}, s chybou {errors}")
+    print("Každý obrázok si pozri (orez, čitateľnosť, logo). Do účtu sa nahráva až po schválení.")
+    return 1 if errors else 0
+
+
+def contact_sheet(client, set_name, spec, rows, findings):
+    e = html.escape
+    cards = ""
+    for b, fmt, path, info, lint in rows:
+        notes = "".join(f"<li class='{e(s.lower())}'>{e(s)}: {e(t)}</li>" for s, t in lint) or "<li class='ok'>bez nálezov</li>"
+        cards += (f"<figure><img src='{e(spec['kanal'])}/{e(path.name)}' loading='lazy'>"
+                  f"<figcaption><b>{e(str(b['id']))}</b> · {e(fmt)} {FORMATS[fmt][0]}×{FORMATS[fmt][1]} · "
+                  f"prekryv {info.get('overlay_share', 0) * 100:.0f} %<ul>{notes}</ul></figcaption></figure>")
+    spec_notes = "".join(f"<li class='{e(s.lower())}'>{e(s)} [{e(b)}]: {e(t)}</li>" for s, b, t in findings)
+    texts = "".join(f"<tr><td>{e(str(b['id']))}</td><td>{e(b.get('prekryv', 'ziadny'))}</td><td>{e(b.get('nadpis') or '')}</td>"
+                    f"<td>{e(b.get('podnadpis') or '')}</td><td>{e(b.get('nalepka') or '')}</td><td>{e(b['fotka'])}</td></tr>"
+                    for b in spec["bannery"])
+    return f"""<!DOCTYPE html><html lang="sk"><head><meta charset="utf-8"><title>Náhľad bannerov – {e(client)} – {e(set_name)}</title>
+<style>body{{font-family:system-ui,sans-serif;margin:24px;background:#f4f4f4;color:#222}}
+.grid{{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}} figure{{margin:0;background:#fff;padding:10px;border:1px solid #ddd;max-width:420px}}
+img{{max-width:400px;max-height:420px;display:block;border:1px solid #eee}} figcaption{{font-size:13px;margin-top:8px}}
+ul{{margin:6px 0 0;padding-left:18px}} .chyba{{color:#b00020}} .pozor{{color:#9a5b00}} .info{{color:#555}} .ok{{color:#1b7a3d}}
+table{{border-collapse:collapse;background:#fff;margin:12px 0 24px;font-size:13px}} td,th{{border:1px solid #ddd;padding:5px 9px;text-align:left}}
+</style></head><body><h1>{e(client)} · {e(set_name)} · {e(spec['kanal'])}</h1>
+<table><tr><th>id</th><th>prekryv</th><th>nadpis</th><th>podnadpis</th><th>nálepka</th><th>fotka</th></tr>{texts}</table>
+<ul>{spec_notes}</ul><div class="grid">{cards}</div></body></html>
+"""
+
+
+def cmd_samples(args):
+    """Ukážky troch prekryvov na neutrálnom podklade, aby sa dal manuál odsúhlasiť skôr, než prídu fotky."""
+    from PIL import Image, ImageDraw
+    brand = load_brand(args.client)
+    if any(s == "CHYBA" for s, _ in check_brand(args.client, brand)):
+        raise SystemExit("Brand manuál má chyby, najprv ich oprav (brand_manual.py check).")
+    w, h = 1600, 1200
+    photo = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(photo)
+    for y in range(h):                                             # sivý prechod namiesto fotky
+        v = 205 - round(70 * y / h)
+        d.line([(0, y), (w, y)], fill=(v, v + 2, v + 6))
+    out = brand_dir(args.client) / "ukazky"
+    out.mkdir(parents=True, exist_ok=True)
+    name = brand.get("znacka") or args.client
+    variants = [("pruh", {"prekryv": "pruh", "nadpis": f"{name}: nadpis bannera", "podnadpis": "Podnadpis s jednou výhodou"}),
+                ("nalepka", {"prekryv": "nalepka", "nalepka": "Krátka nálepka", "logo": "bottom-left"}),
+                ("logo", {"prekryv": "logo", "logo": "bottom-right"})]
+    for key, banner in variants:
+        banner.update({"id": key, "rezim": "cover"})
+        if key == "nalepka" and "akcent" not in brand["farby"]:
+            banner["farba"] = "primarna"
+        image, _ = render(banner, "landscape", brand, args.client, photo)
+        image.save(out / f"ukazka-{key}.png")
+        print(f"  {(out / f'ukazka-{key}.png').relative_to(ROOT)}")
+    print("Ukážky sú na sivom podklade bez fotky. Brand kartu obnov: brand_manual.py card.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Skladač bannerov z fotiek klienta (PMax, Demand Gen)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, fn in (("build", cmd_build), ("check", cmd_check), ("samples", cmd_samples)):
+        p = sub.add_parser(name)
+        p.add_argument("--client", required=True)
+        p.set_defaults(fn=fn)
+        if name != "samples":
+            p.add_argument("--set", required=True, help="názov sady v clients/<klient>/brand/sady/")
+        if name == "build":
+            p.add_argument("--only", help="len banner s týmto id")
+    args = ap.parse_args()
+    sys.exit(args.fn(args) or 0)
+
+
+if __name__ == "__main__":
+    main()

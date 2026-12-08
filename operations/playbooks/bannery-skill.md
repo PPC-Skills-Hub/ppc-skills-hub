@@ -1,0 +1,122 @@
+# Bannery z fotiek klienta (brand manuál + skladač)
+
+Ľahká výroba obrázkov pre Performance Max a Demand Gen tam, kde klient nemá grafika ani hotové bannery, len fotky.
+Fotku orežeme do rozmerov Googlu a pridáme prekryv v farbách a písme značky. Výstup je čistý a jednotný so značkou,
+nie kreatívny koncept: kde je kreatíva hlavná páka (sociálne siete, veľká kampaň na dosah), patrí práca grafikovi.
+
+Obrázky sa negenerujú, len skladajú. Žiadna platená služba. Účet sa pri tom nečíta ani nemení.
+
+## Kedy áno a kedy nie
+
+- **Áno:** nová skupina podkladov PMax alebo reklama Demand Gen bez obrázkov od klienta; doplnenie chýbajúceho
+  pomeru strán; rýchla sada k akcii z existujúcich fotiek.
+- **Nie:** klient má vlastné bannery alebo grafika (použi ich); produktové obrázky vo feede Merchant Center (tam
+  Google prekryvy zamieta); obrázkové assety v Search reklamách (prekryv aj logo v nich Google zakazuje); HTML5
+  a video.
+- Bez fotiek od klienta to nejde. Fotky z webu klienta si vypýtaj v pôvodnej veľkosti; fotobanku a cudzie fotky
+  nepoužívaj bez licencie.
+
+## Zdroje
+
+- `scripts/brand_manual.py` (scan, import, fonts, check, card) → `clients/<klient>/brand/`
+- `scripts/banner_maker.py` (build, check, samples) → `clients/<klient>/creatives/<kanál>/`
+- vzor sady `operations/bannery/sada-vzor.json`, brief klienta (fakty, čo sa nesmie tvrdiť)
+
+## Krok 1: brand manuál
+
+Manuál je priečinok `clients/<klient>/brand/` s `brand.json`, logami, písmami a `brand-karta.html`. Robí sa raz
+na značku. Klient s viacerými trhmi má jeden manuál v priečinku hlavného trhu, ostatné trhy naň odkazujú v briefe.
+
+1. **Existuje už manuál inde?** Ak má značka hotový podklad v inom nástroji (súbor `brand-research-brief.json`
+   s vizuálnym systémom a súbory loga), prevezmi ho: `brand_manual.py import --client <klient> --from <priečinok>`.
+   V `brand.json` ostane zdroj a dátum; platí zdroj a tu je kópia. Pri zmene v zdroji prevezmi znova, ručne doplnené
+   pravidlá a stiahnuté písma ostanú.
+2. **Inak z webu:** `brand_manual.py scan --client <klient> --url <web>` vypíše najčastejšie farby a písma zo
+   štýlov a kandidátov na logo do `brand/navrh.json`. Je to návrh: štýly šablóny e-shopu obsahujú aj farby, ktoré
+   značka nepoužíva. Otvor web, porovnaj očami (hlavička, tlačidlá, odkazy) a až potom zapíš `brand.json`:
+   - `farby`: `primarna`, `text`, `pozadie` povinné; `akcent` a `zlava`, ak ich značka má.
+   - `pisma`: rodina a váha pre `nadpis` a `text`. Platené alebo vlastné písmo klienta: súbor `.ttf` si vypýtaj
+     a ulož do `brand/fonts/`; kým ho nemáš, použi najbližšie voľné písmo a v karte to uveď.
+   - `rohy`: 0 hranaté až 0.5 úplne oblé, podľa tlačidiel na webe.
+   - `loga`: PNG s priehľadným pozadím, `farebne` a `biele` (na šírku), prípadne `stvorec` a `stvorec_biele`.
+     Logo z webu býva malé alebo na farebnom podklade; vtedy si ho vypýtaj od klienta. Logo neprekresľuj.
+   - `logo_verzie`: `obe`, alebo `farebne` / `biele`, ak klient jednu verziu v reklamách nechce.
+   - `vzdy`, `nikdy`: krátke pravidlá z briefu a od klienta (ceny v obrázku áno či nie, tón, čo sa netvrdí).
+   - `nikdy_v_texte`: výrazy, ktoré kontrola v texte bannera zastaví (bez ohľadu na diakritiku a veľkosť písmen).
+3. `brand_manual.py fonts` stiahne písma (rodiny Google Fonts, voľná licencia), `check` overí manuál,
+   `banner_maker.py samples` vyrobí ukážky prekryvov a `brand_manual.py card` zloží `brand-karta.html`.
+4. **Kartu pošli klientovi na odsúhlasenie** skôr, než vyrobíš prvú sadu. Upozornenie `check` na nízky kontrast
+   textu na farbe značky nie je chyba manuálu: na tej farbe len nepoužívaj malý text.
+
+Manuál nie je prieskum značky. Persóny, konkurencia a tón textov sú v `brief.md` a v skilloch na texty.
+
+## Krok 2: sada bannerov
+
+Sada je súbor `clients/<klient>/brand/sady/<sada>.json` (vzor v `operations/bannery/`). Fotky ukladá človek do
+`clients/<klient>/creatives/zdroj/`.
+
+**Texty najprv na schválenie.** Pred výrobou predlož tabuľku: banner, fotka, prekryv, nadpis, podnadpis, nálepka,
+zdroj každého faktu (brief, web, klient). Platí to isté ako pri RSA: číslo, cena, zľava, lehota a záruka len
+overené; čo overené nie je, označ „[overiť]“ a do sady nedávaj. Nadpis drž do asi 30 znakov, podnadpis do 40,
+nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko čitateľný.
+
+**Fotka a režim:**
+- `cover` fotku oreže na celú plochu. `stred` [x, y] (podiely 0–1) určí, čo má ostať v zábere. Pre fotky
+  z realizácií a prostredia.
+- `contain` nechá fotku celú na pozadí. Len pre fotky, ktorých okraj má farbu pozadia (produkt na bielom); inak
+  vznikne viditeľný rám, ktorý Google zamieta, a kontrola to označí ako chybu.
+- Fotka na šírku 4:3 sa do formátu 9:16 nehodí ani jedným režimom. Banneru daj `formaty` bez `vertical` a pre
+  9:16 použi fotku na výšku.
+- Fotka menšia než cieľový výrez sa zväčšuje a rozmaže: kontrola hlási zväčšenie, nad 1,5× ako chybu.
+
+**Prekryv:**
+- `pruh`: farebný pruh s nadpisom, voliteľným podnadpisom a logom. Bez zadanej farby je primárny; keď by na ňom
+  logo splývalo, je vo farbe pozadia s textom v primárnej.
+- `nalepka`: krátka nálepka v rohu a logo v druhom rohu. Nálepka nesmie byť výzva na klik ani obsahovať šípku:
+  Google samostatné tlačidlá v obrázku zamieta.
+- `logo`: len logo. `ziadny`: čistý orez.
+- **V každej sade nechaj aspoň jeden banner bez prekryvu.** Google to pri PMax odporúča na každý pomer strán
+  a kombinuje obrázky s textami reklamy sám; text v obrázku preto neopakuje nadpis reklamy, ale ho dopĺňa.
+
+**Výroba:** `banner_maker.py build --client <klient> --set <sada>`. Súbory idú do `creatives/<kanál>/` s predponou
+pomeru strán (`landscape-`, `square-`, `portrait-4x5-`, `portrait-9x16-`), náhľad do `creatives/nahlad-<sada>.html`.
+
+## Krok 3: kontrola pred odovzdaním
+
+Skript hlási CHYBA (neodovzdávaj), POZOR (posúď) a INFO. Okrem toho **každý obrázok otvor a pozri**:
+- je hlavný motív celý a v zábere, nie odrezaný;
+- text sa číta na prvý pohľad a neprekrýva motív;
+- logo je celé, čitateľné a v správnej verzii;
+- obrázok vyzerá ako reklama značky, nie ako leták.
+
+Čo kontrola stráži a odkiaľ to je:
+
+| Kontrola | Zdroj |
+|---|---|
+| Rozmery 1200×628, 1200×1200, 960×1200, 1080×1920 (len Demand Gen), JPG do 5 MB, najviac 20 na pomer | Google, požiadavky na obrázky PMax a Demand Gen |
+| Text a logo v stredných 80 % plochy | Google, PMax („center 80%“); pri Demand Gen ju držíme tiež |
+| Pri 9:16 nič dôležité v spodných ~20 % a pravých ~15 % | naša hodnota zo skillu Demand Gen; Google dáva len šablóny |
+| Obrázok vypĺňa plochu, bez viditeľného rámu a bez priehľadného pozadia | Google, zásady kvality obrázka a zavádzajúceho dizajnu |
+| Nálepka nie je tlačidlo | Google, zásada zavádzajúceho dizajnu |
+| Najmenšie písmo, podiel prekryvu nad 40 %, zväčšenie fotky | naše prahy; Google najvyšší podiel textu neuvádza |
+| Čísla v texte sú v briefe alebo manuáli; zakázané výrazy | naše pravidlo (ako pri RSA) |
+
+Google pravidlá mení. Pred väčšou výrobou over stránky pomocníka uvedené v hlavičke `banner_maker.py`.
+
+## Krok 4: schválenie a nahratie
+
+Náhľad ukáž človeku, ktorý schvaľuje. Do účtu sa obrázky nahrávajú až po schválení konkrétnych súborov, bežným
+postupom zakladania skupiny podkladov alebo reklamy (kampaň vzniká pozastavená, brána B0 plánu rozbehu). Bežiacu
+reklamu Demand Gen neupravuj výmenou obrázka, novú kreatívu pridaj ako novú reklamu (skill Demand Gen).
+
+Do `log.md` klienta zapíš, ktorá sada vznikla, z akých fotiek a kto schválil texty. `brand/` sa verzuje,
+`creatives/` nie.
+
+## Časté chyby
+
+- Manuál zapísaný rovno z výstupu `scan` bez pohľadu na web: primárna farba vyjde podľa šablóny, nie značky.
+- Logo stiahnuté z webu v malom rozlíšení alebo na bielom obdĺžniku.
+- Cena alebo zľava v nálepke bez overenia a bez dátumu platnosti; banner beží dlhšie než akcia.
+- Ten istý text v obrázku aj v nadpise reklamy.
+- Všetky bannery s prekryvom, žiadny čistý.
+- `contain` pri fotke z prostredia: vznikne rám.

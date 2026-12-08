@@ -14,7 +14,7 @@ Pred návrhom setupu **musíš zistiť**:
 1. **Segment** — E-commerce (s produktovým feedom) alebo Služby/Lead Gen?
 2. **Objem konverzií** — získava účet viac alebo menej ako 30 (tCPA) / 50 (tROAS) konverzií mesačne?
 3. **Rozpočet** — aký je denný/mesačný budget a aký je cieľ (tCPA / tROAS)?
-4. **Kreatívne podklady** — má klient videá a kvalitné bannery, alebo len feed? Over `clients/[klient]/creatives/pmax/` — ak tam klient nahral súbory, zaeviduj ich v návrhu (do účtu ich nahraj až po schválení návrhu používateľom) do Asset Group cez `AssetService` + `AssetGroupAssetService`, inak si ich vyžiadaj (min. 1 landscape, 1 square, 1 logo).
+4. **Kreatívne podklady** — má klient videá a kvalitné bannery, alebo len feed? Ak klient bannery nedodá a má aspoň fotky, obrázky zloží command `/bannery` (brand manuál + orez a prekryv, `operations/playbooks/bannery-skill.md`). Over `clients/[klient]/creatives/pmax/` — ak tam klient nahral súbory, zaeviduj ich v návrhu (do účtu ich nahraj až po schválení návrhu používateľom) do Asset Group cez `AssetService` + `AssetGroupAssetService`, inak si ich vyžiadaj (min. 1 landscape, 1 square, 1 logo).
 5. **Súbeh s inými kampaniami** — beží v účte Search a/alebo Standard Shopping? V ktorých kampaniach sa navrhované produkty predávajú dnes (sekcia 1, Nová PMax v bežiacom účte)?
 
 Bez týchto informácií nenavrhuj architektúru — opýtaj sa.

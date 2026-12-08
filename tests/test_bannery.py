@@ -1,0 +1,213 @@
+"""Regresné testy k scripts/brand_manual.py a scripts/banner_maker.py (bannery z fotiek klienta, 9. 12. 2026).
+
+Geometria orezu a bezpečných zón, zalamovanie textu, kontrola sady a čítanie farieb z webu. Bežia bez API,
+bez siete a bez súborov písem (šírka textu je v testoch náhradná funkcia):
+    .venv/bin/python -m unittest discover -s tests -v
+"""
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import banner_maker as bm  # noqa: E402
+import brand_manual as br  # noqa: E402
+
+BRAND = {"farby": {"primarna": "#1a5fb4", "akcent": "#e66100", "text": "#3d3846", "pozadie": "#ffffff"},
+         "nikdy_v_texte": ["najlacnej"]}
+
+
+def spec(**banner):
+    base = {"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "ziadny"}
+    base.update(banner)
+    return {"kanal": "pmax", "bannery": [base]}
+
+
+def severities(findings):
+    return [s for s, _, _ in findings]
+
+
+class Colors(unittest.TestCase):
+    def test_norm_hex(self):
+        self.assertEqual(br.norm_hex("#FFF"), "#ffffff")
+        self.assertEqual(br.norm_hex("1A5FB4"), "#1a5fb4")
+        self.assertIsNone(br.norm_hex("modrá"))
+        self.assertIsNone(br.norm_hex("#12345"))
+
+    def test_contrast_and_text_on(self):
+        self.assertAlmostEqual(br.contrast("#000000", "#ffffff"), 21.0, places=1)
+        self.assertEqual(br.text_on("#1a5fb4")[0], "#ffffff")          # na modrej biely text
+        self.assertEqual(br.text_on("#ffe600")[0], "#222222")          # na žltej tmavý
+
+    def test_palette_from_css(self):
+        css = "a{color:#1a5fb4} b{color:#1A5FB4} c{background:#e66100} d{color:#3d3846} e{color:#fff} f{color:#1a5fb4}"
+        colors = br.css_colors(css)
+        self.assertEqual(colors["#1a5fb4"], 3)
+        p = br.suggest_palette(colors)
+        self.assertEqual((p["primarna"], p["akcent"], p["text"]), ("#1a5fb4", "#e66100", "#3d3846"))
+
+    def test_fonts_skip_generic_and_icons(self):
+        css = "body{font-family:'Poppins', Arial, sans-serif} i{font-family:FontAwesome} h1{font-family:Poppins}"
+        self.assertEqual(br.css_fonts(css).most_common(), [("Poppins", 2)])
+
+    def test_font_family_from_description(self):
+        self.assertEqual(br.font_family("Poppins (Google Fonts, váhy 400/600) — nadpisy"), "Poppins")
+        self.assertEqual(br.font_family("Montserrat / Hind Siliguri (Google Fonts)"), "Montserrat")
+        self.assertIsNone(br.font_family(""))
+
+    def test_logo_candidates(self):
+        page = '<img src="/img/hero.jpg"><img class="logo" src="/img/logo.svg"><img alt="Logo" data-src="l2.png">'
+        self.assertEqual(br.logo_candidates(page, "https://x.sk/a/"), ["https://x.sk/img/logo.svg", "https://x.sk/a/l2.png"])
+
+
+class Geometry(unittest.TestCase):
+    def test_cover_box_centered_and_focus(self):
+        box, scale = bm.cover_box((1600, 1200), (1200, 1200))
+        self.assertEqual(box, (200, 0, 1400, 1200))
+        self.assertAlmostEqual(scale, 1.0)
+        box, _ = bm.cover_box((1600, 1200), (1200, 1200), (1.0, 0.5))    # stred pri pravom okraji: výrez nevyjde von
+        self.assertEqual(box, (400, 0, 1600, 1200))
+
+    def test_cover_box_upscale(self):
+        _, scale = bm.cover_box((1200, 1200), (1080, 1920))             # štvorec do 9:16: fotka je malá
+        self.assertAlmostEqual(scale, 1.6)
+
+    def test_contain_box_keeps_whole_photo(self):
+        box, scale = bm.contain_box((1600, 1200), (0, 0, 1200, 600))
+        self.assertEqual(box, (200, 0, 1000, 600))
+        self.assertAlmostEqual(scale, 0.5)
+
+    def test_band_content_inside_safe_zone(self):
+        for fmt, size in bm.FORMATS.items():
+            band, zone = bm.band_px(fmt, size)
+            self.assertTrue(bm.inside(zone, bm.safe_px(fmt, size)), fmt)
+            self.assertTrue(zone[3] - zone[1] > 0.1 * size[1] * 0.9 or fmt == "landscape", fmt)
+            self.assertEqual((band[0], band[2]), (0, size[0]))
+
+    def test_vertical_safe_zone_avoids_bottom_and_right(self):
+        x0, y0, x1, y1 = bm.safe_px("vertical", bm.FORMATS["vertical"])
+        self.assertLessEqual(y1, 0.80 * 1920)
+        self.assertLessEqual(x1, 0.85 * 1080)
+
+    def test_output_name_prefix(self):
+        self.assertEqual(bm.output_name("portrait", "Zima 2026", "Stôl č. 1"), "portrait-4x5-zima-2026-stol-c-1.jpg")
+        self.assertTrue(bm.output_name("vertical", "s", "a").startswith("portrait-9x16-"))
+
+
+class Text(unittest.TestCase):
+    measure = staticmethod(lambda px: (lambda t: len(t) * px * 0.5))
+
+    def test_wrap(self):
+        m = lambda t: len(t) * 10
+        self.assertEqual(bm.wrap_lines("jedna dva tri", 90, m), ["jedna dva", "tri"])
+        self.assertIsNone(bm.wrap_lines("jedna dva tri štyri päť šesť", 60, m))      # tri riadky
+        self.assertIsNone(bm.wrap_lines("nezalomiteľnéslovo", 60, m))
+
+    def test_fit_shrinks_until_it_fits(self):
+        px, lines = bm.fit_text("Záhradné stoly", 200, 100, 60, 10, self.measure, max_lines=1)
+        self.assertEqual(lines, ["Záhradné stoly"])
+        self.assertLessEqual(len("Záhradné stoly") * px * 0.5, 200)
+        self.assertIsNone(bm.fit_text("Veľmi dlhý text, ktorý sa nezmestí", 50, 20, 60, 30, self.measure))
+
+    def test_unverified_numbers(self):
+        facts = "Stoly už od 199 € a výroba od 14 dní. Zľava 12,5 %."
+        self.assertEqual(bm.unverified_numbers(["Už od 199 €", "Výroba od 14 dní"], facts), [])
+        self.assertEqual(bm.unverified_numbers(["Zľava 20 %", "do 12.5 %"], facts), ["20"])
+
+    def test_button_like(self):
+        self.assertTrue(bm.button_like("Kúpiť teraz"))
+        self.assertTrue(bm.button_like("Pozrieť ponuku →"))
+        self.assertFalse(bm.button_like("Už od 199 €"))
+        self.assertFalse(bm.button_like("Novinka"))
+
+
+class SpecCheck(unittest.TestCase):
+    def test_ok_plain(self):
+        self.assertEqual(bm.check_spec(spec(), BRAND, ""), [])
+
+    def test_vertical_only_in_demand_gen(self):
+        s = spec()
+        s["formaty"] = ["vertical"]
+        self.assertIn("CHYBA", severities(bm.check_spec(s, BRAND, "")))
+        s["kanal"] = "demand-gen"
+        self.assertEqual(bm.check_spec(s, BRAND, ""), [])
+
+    def test_band_needs_headline_and_missing_photo(self):
+        f = bm.check_spec(spec(prekryv="pruh"), BRAND, "", photo_exists=lambda p: False)
+        self.assertEqual(severities(f).count("CHYBA"), 2)
+
+    def test_button_sticker_and_banned_word(self):
+        f = bm.check_spec(spec(prekryv="nalepka", nalepka="Kúpiť teraz"), BRAND, "")
+        self.assertTrue(any("tlačidlo" in t for _, _, t in f))
+        f = bm.check_spec(spec(prekryv="pruh", nadpis="Najlacnejšie stoly"), BRAND, "")
+        self.assertTrue(any("nikdy_v_texte" in t for _, _, t in f))
+
+    def test_number_not_in_brief_is_warning(self):
+        f = bm.check_spec(spec(prekryv="nalepka", nalepka="Zľava 30 %"), BRAND, "výroba od 14 dní")
+        self.assertEqual([(s, "30" in t) for s, _, t in f if s == "POZOR"], [("POZOR", True)])
+
+    def test_pmax_without_plain_image_is_info(self):
+        f = bm.check_spec(spec(prekryv="pruh", nadpis="Stoly na mieru"), BRAND, "")
+        self.assertEqual(severities(f), ["INFO"])
+
+    def test_duplicate_id(self):
+        s = spec()
+        s["bannery"].append(dict(s["bannery"][0]))
+        self.assertIn("CHYBA", severities(bm.check_spec(s, BRAND, "")))
+
+
+class RenderLint(unittest.TestCase):
+    def info(self, **extra):
+        base = {"format": "square", "boxes": [], "content_boxes": [], "text_px": [], "findings": [], "scale": 1.0,
+                "photo_box": (0, 0, 1200, 1200)}
+        base.update(extra)
+        return base
+
+    def test_clean(self):
+        self.assertEqual(bm.lint_render(self.info(), (1200, 1200), 100_000), [])
+
+    def test_content_outside_safe_zone(self):
+        f = bm.lint_render(self.info(content_boxes=[(20, 20, 300, 100)]), (1200, 1200))
+        self.assertEqual(f[0][0], "CHYBA")
+
+    def test_small_text_upscale_and_file_size(self):
+        f = bm.lint_render(self.info(text_px=[20], scale=1.6), (1200, 1200), 6 * 1024 * 1024)
+        self.assertEqual(sorted(s for s, _ in f), ["CHYBA", "CHYBA", "POZOR"])
+
+    def test_visible_frame_around_photo(self):
+        f = bm.lint_render(self.info(photo_box=(100, 100, 1100, 800), edge_diff=80), (1200, 1200))
+        self.assertTrue(any(s == "CHYBA" and "rám" in t for s, t in f))
+        f = bm.lint_render(self.info(photo_box=(50, 50, 1150, 1000), edge_diff=3), (1200, 1200))
+        self.assertEqual(f, [])                                        # fotka na pozadí vo svojej farbe, 73 % plochy
+        f = bm.lint_render(self.info(photo_box=(100, 100, 1100, 800), edge_diff=3), (1200, 1200))
+        self.assertEqual([s for s, _ in f], ["INFO"])                  # pod polovicou plochy len informácia
+
+    def test_large_text_needs_lower_contrast(self):
+        self.assertEqual(bm.lint_render(self.info(text_px=[60], contrast=3.3), (1200, 1200)), [])
+        self.assertEqual(bm.lint_render(self.info(text_px=[40, 20 + 20], contrast=2.5), (1200, 1200))[0][0], "POZOR")
+
+
+class BrandCheck(unittest.TestCase):
+    def test_missing_basics(self):
+        f = br.check_brand("neexistujuci-klient-test", {"farby": {"primarna": "modrá"}, "pisma": {}})
+        text = " | ".join(t for _, t in f)
+        for part in ("farby.primarna", "loga", "pisma.nadpis"):
+            self.assertIn(part, text)
+
+    def test_generator_import_keeps_only_visual_system(self):
+        brief = {"_meta": {"url": "https://x.sk"}, "brand_identity": {"name": "x"},
+                 "visual_system": {"primary_font": "Poppins (Google Fonts)", "secondary_font": "Montserrat / Hind",
+                                   "primary_color_hex": "#1A5FB4", "accent_color_hex": "#e66100",
+                                   "ui_shapes": "ZAOBLENÉ tlačidlá"},
+                 "product_details": {"price": "tajné"}}
+        b = br.from_generator(brief, "/zdroj", "2026-12-09")
+        self.assertEqual(b["farby"]["primarna"], "#1a5fb4")
+        self.assertEqual(b["pisma"]["nadpis"]["rodina"], "Poppins")
+        self.assertGreater(b["rohy"], 0)
+        self.assertNotIn("product_details", b)
+        self.assertEqual(b["zdroj"]["prevzate"], "2026-12-09")
+
+
+if __name__ == "__main__":
+    unittest.main()

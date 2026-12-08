@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.9 (9. 12. 2026)
+
+- **Nový príkaz `/bannery`: obrázky pre Performance Max a Demand Gen z fotiek klienta.** Pre klientov, ktorí
+  nemajú grafika ani hotové bannery. Obrázky sa negenerujú, len skladajú z dodaných fotiek, bez platených služieb.
+  - **Brand manuál** (`scripts/brand_manual.py`, priečinok `clients/<klient>/brand/`): farby, písma, tvar rohov,
+    logá a pravidlá „vždy / nikdy“. Návrh farieb a písem prečíta z webu klienta, písma stiahne z Google Fonts
+    a zloží brand kartu (HTML) na odsúhlasenie klientom. Hotový manuál z iného nástroja sa dá prevziať.
+  - **Skladač** (`scripts/banner_maker.py`): fotku oreže do 1200×628, 1200×1200, 960×1200 a pre Demand Gen
+    aj 1080×1920 a pridá pruh s textom a logom, nálepku, len logo, alebo nič. Zadanie je sada v JSON
+    (vzor `operations/bannery/sada-vzor.json`), výstup má predponu pomeru strán a náhľad všetkých obrázkov.
+  - **Kontrola pred odovzdaním:** text a logo v bezpečnej zóne, najmenšie písmo, kontrast, zväčšenie malej fotky,
+    viditeľný rám okolo fotky, nálepka pôsobiaca ako tlačidlo, čísla v texte oproti briefu a výrazy, ktoré
+    manuál zakazuje. Pri každom pravidle je v playbooku uvedené, či je od Googlu, alebo je to náš prah.
+  - Texty v obrázku idú najprv na schválenie; do účtu sa nahráva až po schválení konkrétnych súborov.
+- Knižnica Pillow je medzi priamymi závislosťami (`requirements.txt`); po aktualizácii spusti
+  `.venv/bin/pip install -r requirements.lock`.
+
 ## 1.0.8 (8. 12. 2026)
 
 - **Feed audit povie, prečo sa produkt nezobrazuje.** Schválený produkt na sklade bez zobrazenia skript doteraz

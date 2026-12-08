@@ -1,7 +1,7 @@
 # Úplný zámok verzií (priame závislosti z requirements.txt + všetko, čo potrebujú).
 # GENEROVANÝ SÚBOR, needitovať ručne: .venv/bin/python scripts/lock_requirements.py
 # Inštalácia: python3 -m venv .venv && .venv/bin/pip install -r requirements.lock
-# Overené: 2026-11-19, Python 3.13.13, Darwin arm64.
+# Overené: 2026-12-09, Python 3.13.13, Darwin arm64.
 
 certifi==2026.7.22
 cffi==2.1.0
@@ -17,7 +17,7 @@ grpcio-status==1.83.0
 idna==3.18
 oauthlib==3.3.1
 opentelemetry-api==1.45.2
-pillow==12.3.0
+pillow==12.3.0    # priama závislosť
 proto-plus==1.28.2
 protobuf==7.35.1
 pyasn1==0.6.4

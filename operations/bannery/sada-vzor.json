@@ -1,0 +1,33 @@
+{
+  "_poznamka": "Vzor sady bannerov. Skopíruj do clients/<klient>/brand/sady/<sada>.json a uprav. Fotky sú cesty v clients/<klient>/creatives/. Polia začínajúce podčiarkovníkom skript nečíta.",
+  "kanal": "demand-gen",
+  "formaty": ["landscape", "square", "portrait", "vertical"],
+  "bannery": [
+    {
+      "id": "produkt-pruh",
+      "fotka": "zdroj/produkt-na-bielom.png",
+      "rezim": "contain",
+      "prekryv": "pruh",
+      "nadpis": "Krátky nadpis do 30 znakov",
+      "podnadpis": "Jedna overená výhoda"
+    },
+    {
+      "id": "realizacia-nalepka",
+      "fotka": "zdroj/realizacia.jpg",
+      "rezim": "cover",
+      "stred": [0.5, 0.45],
+      "prekryv": "nalepka",
+      "nalepka": "Novinka",
+      "nalepka_pozicia": "top-left",
+      "logo": "bottom-left",
+      "formaty": ["landscape", "square", "portrait"]
+    },
+    {
+      "id": "realizacia-cista",
+      "fotka": "zdroj/realizacia.jpg",
+      "rezim": "cover",
+      "stred": [0.5, 0.45],
+      "prekryv": "ziadny"
+    }
+  ]
+}

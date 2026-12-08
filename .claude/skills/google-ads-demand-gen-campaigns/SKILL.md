@@ -16,7 +16,7 @@ Pred každým návrhom **musíš zistiť dve veci**:
 
 Potom postupuj v tomto poradí:
 1. Zisti segment (E-com vs. Lead Gen) a obchodný cieľ
-2. Zisti rozpočet, trh, dostupné kreatívne assety a CRM kvalitu — over `clients/[klient]/creatives/demand-gen/`, ak tam klient nahral obrázky/videá, zaeviduj ich v návrhu (do účtu ich po schválení nahraj cez `AssetService`/`AdGroupAdService`), inak si ich vyžiadaj
+2. Zisti rozpočet, trh, dostupné kreatívne assety a CRM kvalitu — over `clients/[klient]/creatives/demand-gen/`, ak tam klient nahral obrázky/videá, zaeviduj ich v návrhu (do účtu ich po schválení nahraj cez `AssetService`/`AdGroupAdService`), inak si ich vyžiadaj; keď klient dodá len fotky, obrázky zloží command `/bannery` (`operations/playbooks/bannery-skill.md`)
 3. Navrhni štruktúru kampane (budget, bidding, placements)
 4. Navrhni stratégiu publík (seed listy, lookalikes, remarketing, vylúčenia)
 5. Daj kreatívny brief prispôsobený segmentu

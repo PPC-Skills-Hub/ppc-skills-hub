@@ -228,6 +228,7 @@ ppc-skills-hub/
 │   │   ├── campaigns/     ← návrhy kampaní (kampanové skilly)
 │   │   ├── ads/           ← RSA texty (rsa-copywriting skill)
 │   │   ├── creatives/     ← obrázky/videá/bannery dodané klientom (image, GDN, Demand Gen, PMax, Video)
+│   │   ├── brand/         ← brand manuál pre bannery (brand.json, logá, písma, karta, sady bannerov)
 │   │   ├── inputs/        ← podklady od klienta (externé reporty, exporty, e-maily, zápisy)
 │   │   └── reports/       ← audity, weekly checky, analýzy (operatívne commandy)
 │   ├── svetloshop/  svetloshop_hu/  svetloshop_cz/   ← príklad: jeden klient, viac trhov = viac priečinkov
@@ -245,6 +246,7 @@ ppc-skills-hub/
 │   ├── keyword-monitor/   ← mesačné snapshoty Keyword Plannera po klientoch (hľadanosť, cena za klik, konkurencia)
 │   ├── rsa-review/        ← skupiny posolstva nadpisov RSA po klientoch (CSV, podklad commandu rsa-review)
 │   ├── shopping-ab-test/  ← návrhy A/B testov titulkov a obrázkov po klientoch (rozdelenie produktov, verzované)
+│   ├── bannery/           ← vzor sady bannerov pre scripts/banner_maker.py
 │   ├── auction-insights/  ← história exportov Štatistík aukcií po klientoch (API ich nemá; scripts/auction_insights.py, verzované)
 │   ├── competitor-gap/    ← behy /competitor-gap po klientoch a dátumoch (verzované okrem surových slov keywords_*.csv)
 │   ├── market-expansion/  ← projekty /market-expansion (seedy s prekladmi, krajiny, kalibrácia, rebríček; bez keywords_*.csv)
@@ -287,6 +289,7 @@ Každý klient (resp. účet/trh) má **vlastný priečinok** `clients/<nazov_kl
 - `campaigns/` — návrhy kampaní z kampanových skillov (`[YYYY-MM]-[kanal]-[tema].md`).
 - `ads/` — schválené RSA texty z `rsa-copywriting` skillu.
 - `creatives/` — obrázkové/video assety dodané klientom (fotky, bannery, video súbory) pre kanály, ktoré ich vyžadujú (image extensions, GDN, Demand Gen, PMax, Video). Delené do podpriečinkov podľa kanála: `search-image/`, `gdn/`, `demand-gen/`, `pmax/`, `video/`. Súbory ukladá používateľ (nie skill); Claude ich odtiaľ nahráva do účtu cez `AssetService`/`AssetGroupAssetService` v Google Ads API.
+- `brand/` — brand manuál pre bannery z fotiek klienta: `brand.json` (farby, písma, tvar, logá, pravidlá „vždy / nikdy“), súbory loga a písem, `brand-karta.html` na odsúhlasenie klientom a `sady/` (zadania sád bannerov). Verzuje sa. Zakladá ho command `/bannery` (`scripts/brand_manual.py`); značka s hotovým manuálom v inom nástroji ho len prevezme a platí zdroj. Klient s viacerými trhmi má jeden manuál v priečinku hlavného trhu.
 - `inputs/` — **vstupné podklady**: exporty z účtu (CSV), exporty kľúčových slov, podklady k feedu, reporty od predchádzajúcej agentúry, zmluvy, rozpočty, mediaplány, zápisy z callov, screenshoty. Súbory ukladá používateľ; Claude ich len číta, nič tam negeneruje (výstupy idú do `reports/`). Pomenovanie: `YYYY-MM[-DD]_zdroj-tema.ext` (napr. `2026-08_meta-export.csv`). Export Štatistík aukcií: `YYYY-MM-DD_auction-insights-<rozsah>.csv` (`shopping`, `search`…); do verzovanej histórie ho načíta `scripts/auction_insights.py`. Pri súhrnných reportoch, auditoch a pri nástupe na účet prejdi `inputs/` ako kontext.
 - `reports/` — audity, weekly checky a analýzy z operatívnych commandov (`YYYY-MM-DD_klient_typ.md`).
 
@@ -350,6 +353,11 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
    - `google-ads-rsa-copywriting` — RSA reklamné texty (volá sa zo Search skillu alebo priamo); pred odovzdaním
      ich skontroluje `scripts/rsa_lint.py` (znaky, čísla a tvrdenia oproti briefu a landing page, piny, zásady Googlu)
    - `google-ads-search-assets` — assety k Search reklamám: odkazy na podstránky, popisky, štruktúrované úryvky, názov a logo firmy, obrázky, telefonát; stav v účte aj nefunkčné cieľové stránky ukáže `scripts/asset_coverage.py`, v časti Kvalita assetov aj assety po koncovom dátume alebo s neaktuálnym textom, odkaz na tú istú stránku ako reklama, assety vytvorené Googlom s výkonom a užšiu sadu popiskov či úryvkov, ktorá skrýva väčšiu (volá sa zo Search a RSA skillu alebo priamo)
+   - command `/bannery` — obrázky pre PMax a Demand Gen z fotiek klienta, keď klient bannery nedodá: brand manuál
+     (`scripts/brand_manual.py`: farby a písma z webu alebo prevzatie hotového manuálu, logá, brand karta) a skladač
+     (`scripts/banner_maker.py`: orez do rozmerov Googlu, pruh, nálepka alebo logo, kontrola bezpečnej zóny,
+     čitateľnosti, tlačidiel a čísel oproti briefu). Obrázky neskladá generatívny model a nič sa neplatí; texty
+     v obrázku idú najprv na schválenie. Playbook `operations/playbooks/bannery-skill.md`
    - `google-ads-targeting-library` — taxonómia cielenia s Category ID (volá sa z GDN, Video, Demand Gen, PMax)
    - `zadanie` — spresnenie nejasnej požiadavky na audit, analýzu alebo kontrolu a široká otázka bez smeru (viď „Preferencie“)
 4. **Naming konvenciu** (`google-ads-naming-conventions`) generuj **ako posledný krok** — až keď je štruktúra kampaní hotová.
