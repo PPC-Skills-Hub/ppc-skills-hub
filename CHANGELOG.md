@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.17 (10. 12. 2026)
+
+- **Bannery, šablóna `blok`:** logo je vo formátoch PMax a Demand Gen vyššie (5 % od horného okraja, v 9:16 8 %),
+  mimo bezpečnej zóny. Text v zóne ostáva. Kontrola to pri každom obrázku uvedie ako informáciu.
+
 ## 1.0.16 (10. 12. 2026)
 
 - **Bannery, šablóna `blok` pre PMax a Demand Gen:** formát na šírku má širšiu farebnú plochu a menšie logo, takže

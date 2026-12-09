@@ -69,6 +69,8 @@ MAX_PER_FORMAT = 20                     # „up to 20“ obrázkov na pomer str�
 SAFE = {"default": (0.10, 0.10, 0.90, 0.90), "vertical": (0.08, 0.12, 0.85, 0.80)}
 GDN_MARGIN = 0.04                       # nahrávaný banner sa neorezáva, stačí okraj (podiel kratšej strany)
 BAND = {"landscape": (0.70, 1.0), "square": (0.76, 1.0), "portrait": (0.78, 1.0), "vertical": (0.58, 0.80)}
+BLOK_LOGO_TOP = {"default": 0.05, "vertical": 0.08}    # šablóna blok: horný okraj loga vo formátoch podkladov (podiel
+                                                        # výšky). Vyššie než bezpečná zóna, kontrola to uvedie ako INFO.
 STACKED_BAND = ("vertical",)            # formáty, kde je v pruhu logo pod textom, nie vedľa neho
 LOGO_POINT_CONTRAST = 1.5               # bod obrysu loga s nižším kontrastom voči podkladu nevidno (naša hodnota)
 LOGO_LOST_SHARE = 0.30                  # logo splýva, keď nevidno aspoň toľko z jeho obrysu (naša hodnota)
@@ -604,6 +606,8 @@ def render_blok(banner, fmt, brand, client, photo):
             "contrast": ratio}
     sx0, sy0, sx1, sy1 = (v * k for v in safe_px(fmt, (w, h)))
     layout = blok_layout((w, h))
+    # Logo je vyššie než text: v nahrávanom banneri pri okraji, vo formátoch podkladov podľa BLOK_LOGO_TOP.
+    ly0 = sy0 if fmt in GDN_FORMATS else BLOK_LOGO_TOP.get(fmt, BLOK_LOGO_TOP["default"]) * H
     canvas = Image.new("RGBA", (W, H), hex_rgb(paper) + (255,))
     draw = ImageDraw.Draw(canvas)
     src = photo.convert("RGB")
@@ -633,7 +637,7 @@ def render_blok(banner, fmt, brand, client, photo):
         lw, lh = max(1, round(logo.width * scale)), max(1, round(logo.height * scale))
         x, y = round(box[0] + (bw - lw) / 2), round(box[1] + (bh - lh) / 2)
         canvas.alpha_composite(logo.resize((lw, lh), Image.LANCZOS), (x, y))
-        info["content_boxes"].append((x, y, x + lw, y + lh))
+        info["logo_box"] = (x, y, x + lw, y + lh)
 
     keep_button_off = [False]
 
@@ -704,7 +708,7 @@ def render_blok(banner, fmt, brand, client, photo):
         tall = W / H < 0.6
         slant = 0.075 * W
         logo_h = (0.055 if tall else 0.085) * H
-        top = sy0 + logo_h + 0.03 * H                       # stred šikmej hrany horného pásu
+        top = ly0 + logo_h + 0.03 * H                       # stred šikmej hrany horného pásu
         if fmt == "vertical":                               # 9:16: obsah končí v 80 % výšky, plocha začína čo najnižšie
             panel = (0.54 if button else 0.58) * H
         elif fmt in CHANNEL_FORMATS["demand-gen"]:          # bez tlačidla menšia plocha v prospech fotky
@@ -716,7 +720,7 @@ def render_blok(banner, fmt, brand, client, photo):
         # obe šikmé hrany idú rovnakým smerom: zľava doprava nadol
         draw.polygon([(0, panel - slant / 2), (W, panel + slant / 2), (W, H), (0, H)], fill=fill_p)
         info["boxes"] += [(0, 0, W, round(top)), (0, round(panel), W, H)]
-        place_logo((sx0, sy0, sx1, sy0 + logo_h))
+        place_logo((sx0, ly0, sx1, ly0 + logo_h))
         inset = sx0                                         # text má celú šírku bezpečnej zóny
         # vysoký formát: nadpis aj tlačidlo na stred a tlačidlo ďalej od textu; inak tlačidlo vpravo pod textom
         place_text((inset, panel + slant / 2 + 0.02 * H, sx1, sy1), 0.085 * short, 4,
@@ -727,7 +731,7 @@ def render_blok(banner, fmt, brand, client, photo):
         edge = lambda y: pw + slant / 2 - slant * y / H     # x šikmej hrany vo výške y
         place_photo((pw - slant, 0, W, H))
         logo_h = 0.13 * H
-        strip = sy0 + logo_h + 0.05 * H
+        strip = ly0 + logo_h + 0.05 * H
         tilt = 0.03 * H
         draw.polygon([(0, 0), (edge(0), 0), (edge(H), H), (0, H)], fill=fill_p)
         # hrana pod logom ide zľava doprava nadol, rovnako ako v rozložení na výšku
@@ -735,14 +739,14 @@ def render_blok(banner, fmt, brand, client, photo):
         info["boxes"].append((0, 0, round(pw), H))
         text_x1 = edge(H) - 0.03 * W
         lbox_w = min(text_x1 - sx0, logo_h * 4.2)
-        place_logo((sx0, sy0, sx0 + lbox_w, sy0 + logo_h))
-        if info["content_boxes"]:                           # logo v ľavom rozložení zarovnaj doľava s textom
-            x0, y0, x1, y1 = info["content_boxes"][-1]
+        place_logo((sx0, ly0, sx0 + lbox_w, ly0 + logo_h))
+        if info.get("logo_box"):                            # logo v ľavom rozložení zarovnaj doľava s textom
+            x0, y0, x1, y1 = info["logo_box"]
             if x0 > sx0 + 1:
                 patch = canvas.crop((x0, y0, x1, y1))
                 draw.rectangle((x0 - 1, y0 - 1, x1 + 1, y1 + 1), fill=fill_w)
                 canvas.paste(patch, (round(sx0), y0))
-                info["content_boxes"][-1] = (round(sx0), y0, round(sx0) + (x1 - x0), y1)
+                info["logo_box"] = (round(sx0), y0, round(sx0) + (x1 - x0), y1)
         place_text((sx0, strip + tilt + 0.03 * H, text_x1, sy1), 0.105 * short, 3)
     else:                                                   # strip: logo | fotka | text a tlačidlo
         slant = 0.35 * H
@@ -762,6 +766,8 @@ def render_blok(banner, fmt, brand, client, photo):
     scale_box = lambda b: tuple(round(v / k) for v in b)
     info["boxes"] = [scale_box(b) for b in info["boxes"]]
     info["content_boxes"] = [scale_box(b) for b in info["content_boxes"]]
+    if info.get("logo_box"):
+        info["logo_box"] = scale_box(info["logo_box"])
     info["text_px"] = [round(v) for v in info["text_px"]]
     return out, info
 
@@ -776,6 +782,9 @@ def lint_render(info, size, file_bytes=None):
         if not inside(box, safe):
             out.append(("CHYBA", f"text alebo logo je mimo bezpečnej zóny {fmt} (obdĺžnik {box}, zóna {safe})"))
     min_px = GDN_MIN_TEXT_PX if fmt in GDN_FORMATS else MIN_TEXT_SHARE * min(w, h)
+    if info.get("logo_box") and not inside(info["logo_box"], safe):
+        out.append(("INFO", "logo je mimo bezpečnej zóny (šablóna blok ho dáva vyššie): v umiestnení, kde Google "
+                            "obrázok orezáva alebo prekrýva ovládaním, môže byť logo odrezané či zakryté"))
     for px in info.get("text_px", []):
         if px < min_px:
             out.append(("POZOR", f"písmo {px} px je pod {min_px:.0f} px: na mobile ťažko čitateľné "
