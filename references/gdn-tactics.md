@@ -106,6 +106,25 @@ aby sa zahodila. Manuálne prebudovanie má zmysel len tam, kde kampaň aj tak c
 - **HTML5 a third-party reklamy:** avizované až na koniec 2026 — ak klient beží na HTML5 bannery,
   toto je blokátor migrácie, počkaj
 
+#### Formáty reklám po migrácii (stav stránky Googlu k 10. 12. 2026)
+
+| Formát | V Demand Gen na GDN |
+|---|---|
+| Responzívna obsahová reklama | podporovaná |
+| Nahrávaný statický banner („Uploaded Display Ad (Static Image Ad)“) | podporovaný |
+| Nahrávaný HTML5 banner, reklamy tretích strán | „coming soon“, plánované na koniec 2026 |
+| Produktový feed, carousel | podporované |
+| GIF | v stĺpci Demand Gen sa neuvádza (v Display áno) |
+
+- Stránka nevymenúva pevné rozmery v pixeloch (300×250, 300×600, 728×90…) ani nehovorí, či sa nahrávané
+  bannery prenášajú bez zmeny. Podporu formátu potvrdzuje, prenos konkrétnych rozmerov je **neoverený**.
+- Migrované reklamy idú znova na schválenie. Responzívna reklama s vyhlásením (disclaimer) alebo s vlastným
+  promo textom sa nezmigruje, kým sa neodstránia; chýbajúce logo nahradí zástupný obrázok.
+- Dátumy konca tvorby nových Display kampaní a automatickej migrácie sú na stránke stále len „coming later“.
+- **Pre výrobu bannerov:** ťažisko sú pomery strán (1,91:1, 1:1, 4:5, 9:16), ktoré berie PMax aj Demand Gen.
+  Nahrávané bannery v pevných rozmeroch sú doplnok pre klienta, ktorý chce kontrolu nad vzhľadom v obsahovej
+  sieti; príkaz `/bannery`, kanál `gdn`.
+
 #### Checklist pred migráciou
 
 1. **Audit Display kampaní podľa účelu** — prospecting / remarketing / retencia. Nemiešaj nesúvisiace ciele

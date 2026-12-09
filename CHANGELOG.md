@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.14 (10. 12. 2026)
+
+- **Destilát obsahovej siete (`references/gdn-tactics.md`):** ktoré formáty reklám Demand Gen na obsahovej sieti
+  podporuje po migrácii z Display. Nahrávaný statický banner a responzívna reklama áno, HTML5 a reklamy tretích
+  strán sú plánované na koniec 2026. Prenos pevných rozmerov bez zmeny Google nepotvrdzuje.
+
 ## 1.0.13 (10. 12. 2026)
 
 - **Bannery: nová šablóna `blok`.** Výraznejšie rozloženie než pruh: fotka cez plochu, logo na svetlej ploche,
