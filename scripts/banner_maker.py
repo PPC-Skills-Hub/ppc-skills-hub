@@ -747,7 +747,9 @@ def render_blok(banner, fmt, brand, client, photo):
         draw.polygon([(px0 + slant / 2, 0), (W, 0), (W, H), (px0 - slant / 2, H)], fill=fill_p)
         info["boxes"] += [(0, 0, round(lw_box), H), (round(px0), 0, W, H)]
         place_logo((sx0, sy0 + 0.08 * H, lw_box - slant / 2 - 0.01 * W, sy1 - 0.08 * H))
-        place_text((px0 + slant / 2 + 0.015 * W, sy0, sx1, sy1), 0.30 * H, 2, button_right=bool(button))
+        roomy = h >= 200                                    # vysoký pás: tlačidlo pod textom, písmo môže byť väčšie
+        place_text((px0 + slant / 2 + 0.015 * W, sy0, sx1, sy1), (0.22 if roomy else 0.30) * H, 2,
+                   button_right=bool(button) and not roomy)
 
     out = canvas.convert("RGB").resize((w, h), Image.LANCZOS)
     scale_box = lambda b: tuple(round(v / k) for v in b)
