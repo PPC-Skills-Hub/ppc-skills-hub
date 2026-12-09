@@ -114,7 +114,9 @@ za 30 dní je na novom účte očakávané.
 **Zakladanie cez API (súčasť B0):** kampaň sa vytvorí ako `PAUSED`, potom skupiny (podklady), reklamy, strom
 produktov alebo filter skupín podkladov, negatíva, zdieľané zoznamy a `{_campaign}`. Skript potom všetko spätne
 prečíta (Search: `build_verify.py` oproti plánu; Shopping a PMax: počty skupín, uzlov stromu, priradené zoznamy)
-a až keď sedí, kampaň zapne ako posledný krok. Keď kontrola nesedí alebo beh spadne, kampaň ostane vypnutá a skript
+a až keď sedí, kampaň zapne ako posledný krok. Pozastavená je len kampaň: skupiny, slová a reklamy vznikajú
+zapnuté, inak by po zapnutí kampane nebežali. `build_verify.py` preto pozastavenú skupinu, slovo alebo reklamu hlási
+ako nezhodu aj vtedy, keď plán stav neuvádza (zámer: `"status": "PAUSED"` skupiny alebo `"allow_paused": true`). Keď kontrola nesedí alebo beh spadne, kampaň ostane vypnutá a skript
 povie, čo chýba. Zapnutie je súčasť
 schváleného návrhu, netreba ho schvaľovať zvlášť; ak používateľ chce zapnúť sám (napr. k dátumu), skript skončí pred
 zapnutím. Deň zapnutia je deň 0 plánu rozbehu.

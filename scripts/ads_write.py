@@ -14,6 +14,9 @@ Zápisy do Google Ads s poistkami
       - zmena rozpočtu nad BUDGET_JUMP_PCT a cieľa tROAS/tCPA nad TARGET_JUMP_PCT len s allow_large=True,
       - zmena toho, na čo optimalizuje Smart Bidding (konverzné akcie a ciele, iná stratégia, zrušenie cieľa), len
         s allow_bidding_change=True,
+      - zápis len do účtu, ktorý poznáme: ID musí byť v operations/daily-check-config.json (pri tom istom kľúči
+        klienta) alebo v registri registra; iný účet len s allow_account=True. Prihlásenie dosiahne všetky účty pod
+        manažérskymi účtami, preklep v ID alebo pokyn „urob to vo všetkých účtoch“ by inak zapísal cudziemu klientovi,
       - pred zápisom prečíta pôvodné hodnoty, po zápise ich overí spätným čítaním,
       - každý zápis pridá riadok do operations/api-zapisy/<klient>.csv (pred, po, overené). Archív zmien má len
         kampane a rozpočty, tu sú naše zápisy na všetkých úrovniach; denná kontrola z neho pozná vlastnú zmenu
@@ -50,6 +53,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOG_DIR = ROOT / "operations" / "api-zapisy"
+ACCOUNTS_CONFIG = ROOT / "operations" / "daily-check-config.json"
+HUB_REGISTRY = Path(__file__).resolve().parent.parent / "operations" / "clients.yaml"     # osobný a voliteľný, nemusí existovať
 LOG_FIELDS = ["cas", "skript", "ucet", "ucel", "zdroj", "operacia", "resource_name", "nazov", "pred", "po", "overene"]
 LOG_TEXT_MAX = 2000
 
@@ -153,6 +158,49 @@ def pct(new, old) -> float | None:
     if not isinstance(new, (int, float)) or not isinstance(old, (int, float)) or not old:
         return None
     return (new - old) / old * 100
+
+
+def load_known_accounts(config: Path = ACCOUNTS_CONFIG, hub: Path = HUB_REGISTRY) -> dict | None:
+    """Účty, do ktorých sa smie zapisovať bez allow_account: {"by_client": {kľúč: ID}, "ids": {ID, …}}.
+
+    by_client sú sledované účty z konfigurácie dennej kontroly, ids navyše ID Google Ads z registra registra (klient,
+    ktorý ešte nie je sledovaný). None = konfigurácia sa nedala prečítať, poistka sa vtedy nedá vyhodnotiť.
+    """
+    try:
+        accounts = json.loads(config.read_text(encoding="utf-8")).get("accounts", [])
+    except (OSError, ValueError):
+        return None
+    by_client = {a["client"]: str(a["customer_id"]).replace("-", "") for a in accounts
+                 if a.get("client") and a.get("customer_id")}
+    ids = set(by_client.values())
+    try:
+        import re
+        # V registri sú ID Google Ads v tvare „id: 1234567890“ (účty Meta majú kľúč „ucet“).
+        ids |= set(re.findall(r"\bid:\s*[\"']?(\d{10})\b", hub.read_text(encoding="utf-8")))
+    except OSError:
+        pass
+    return {"by_client": by_client, "ids": ids}
+
+
+def account_guard(client_key: str, customer_id: str, known: dict | None, allow_account: bool = False) -> list[str]:
+    """Dôvody, prečo do účtu nezapisovať (prázdny zoznam = môže ísť)."""
+    if allow_account:
+        return []
+    if known is None:
+        return [f"účet {customer_id}: zoznam sledovaných účtov ({ACCOUNTS_CONFIG.name}) sa nedal prečítať, "
+                f"účet neviem overiť. Oprav konfiguráciu, alebo daj allow_account=True."]
+    by_client = known["by_client"]
+    owner = next((c for c, i in by_client.items() if i == customer_id), None)
+    if owner and owner != client_key:
+        return [f"účet {customer_id} je v konfigurácii vedený ako „{owner}“, skript uvádza „{client_key}“. "
+                f"Oprav kľúč klienta alebo ID; ak je to zámer, daj allow_account=True."]
+    if client_key in by_client and by_client[client_key] != customer_id:
+        return [f"klient „{client_key}“ má v konfigurácii účet {by_client[client_key]}, skript zapisuje do "
+                f"{customer_id}. Oprav ID; ak je to zámer (ďalší účet klienta), daj allow_account=True."]
+    if customer_id not in known["ids"]:
+        return [f"účet {customer_id} nie je medzi sledovanými účtami ani v registri registra. Over ID; ak ide o nového "
+                f"klienta a používateľ zápis schválil, daj allow_account=True."]
+    return []
 
 
 def guard(infos: list[dict], current: dict, allow_remove: bool = False, allow_large: bool = False,
@@ -268,11 +316,14 @@ def plan_lines(infos: list[dict], current: dict) -> list[str]:
 class WriteRun:
     def __init__(self, client_key: str, customer_id: str, purpose: str, apply: bool = False,
                  login_customer_id: str | None = None, allow_remove: bool = False, allow_large: bool = False,
-                 allow_bidding_change: bool = False, client=None, log_dir: Path = LOG_DIR):
+                 allow_bidding_change: bool = False, allow_account: bool = False, client=None,
+                 log_dir: Path = LOG_DIR, known_accounts: dict | None = None):
         self.client_key, self.customer_id, self.purpose, self.apply = client_key, customer_id.replace("-", ""), \
             purpose, apply
         self.allow = {"allow_remove": allow_remove, "allow_large": allow_large,
                       "allow_bidding_change": allow_bidding_change}
+        self.allow_account = allow_account
+        self.known_accounts = known_accounts    # None = načíta sa z konfigurácie pri execute(); testy ho podávajú
         self.log_dir = log_dir
         self.client = client or self._client(login_customer_id or os.environ["GOOGLE_ADS_CUSTOMER_ID"])
 
@@ -364,6 +415,12 @@ class WriteRun:
     def execute(self, ops: list) -> list[str]:
         """Poistky → náhľad alebo zápis → overenie → log. Vracia resource names výsledkov (pri náhľade [])."""
         infos = [describe(m) for m in ops]
+        # Účet sa overuje ako prvý, ešte pred čítaním: do cudzieho účtu sa nejde ani po pôvodné hodnoty.
+        known = self.known_accounts if self.known_accounts is not None else load_known_accounts()
+        wrong = account_guard(self.client_key, self.customer_id, known, self.allow_account)
+        if wrong:
+            sys.exit(f"ZASTAVENÉ poistkou na účet, nič nezapísané ({self.purpose}):\n"
+                     + "\n".join(f"  - {s}" for s in wrong))
         current = self.read(infos)
         stop = guard(infos, current, **self.allow)
         print(f"{'ZÁPIS' if self.apply else 'NÁHĽAD'} — {self.purpose} (účet {self.customer_id}, {len(ops)} operácií)")

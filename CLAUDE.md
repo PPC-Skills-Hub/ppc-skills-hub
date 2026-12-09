@@ -497,11 +497,13 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
   overí a riadok pribudne do `operations/api-zapisy/<klient>.csv` (verzovaný, commitni ho s prácou). Poistka zastaví
   odstránenie (predvolene pozastav), novú kampaň bez PAUSED, rozpočet aj cieľ tROAS/tCPA o viac ako 20 %
   a zmenu toho, na čo optimalizuje Smart Bidding (konverzné akcie a ciele, iná stratégia, zrušenie cieľa).
-  `allow_remove`, `allow_large` a `allow_bidding_change` zapni len pre zmenu, ktorú používateľ schválil; v skripte ostanú ako
+  Zastaví aj zápis do účtu, ktorý nie je v `daily-check-config.json` pri tom istom kľúči klienta: prihlásenie
+  dosiahne všetky účty pod manažérskym účtom; nový účet pridaj do konfigurácie alebo povoľ cez `allow_account`.
+  `allow_remove`, `allow_large`, `allow_bidding_change` a `allow_account` zapni len pre zmenu, ktorú používateľ schválil; v skripte ostanú ako
   záznam.
 - **Nová kampaň cez API vzniká pozastavená.** Poradie: kampaň `PAUSED` → skupiny, reklamy, strom produktov,
   negatíva a zoznamy → overenie spätným čítaním oproti plánu (`scripts/build_verify.py`: nastavenia, slová so zhodou,
-  celé texty reklám, negatíva, assety) → zapnutie ako posledný krok toho istého behu (schválenie návrhu
+  celé texty reklám, negatíva, assety; pozastavená skupina, slovo alebo reklama je nezhoda aj bez stavu v pláne) → zapnutie ako posledný krok toho istého behu (schválenie návrhu
   zahŕňa aj zapnutie). Keď beh spadne skôr, kampaň ostane vypnutá a nebeží polovičatá (bez stromu či negatív).
   Detail: `operations/playbooks/rozbeh-kampane-skill.md`, brána B0.
 

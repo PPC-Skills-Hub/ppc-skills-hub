@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.11 (9. 12. 2026)
+
+- **Zápis len do účtu, ktorý poznáš.** `scripts/ads_write.py` zastaví zápis do účtu, ktorý nie je
+  v `operations/daily-check-config.json`, a aj zápis do účtu, ktorý konfigurácia vedie pri inom kľúči klienta.
+  Prihlásenie dosiahne všetky účty pod manažérskym účtom, preklep v ID by inak zmenil cudzí účet. Nový účet pridaj
+  do konfigurácie, alebo zápis povoľ v skripte výslovne (`allow_account=True`).
+- **Kontrola po založení kampane hlási pozastavené vnútro.** `scripts/build_verify.py` berie pozastavenú skupinu,
+  slovo alebo reklamu ako nezhodu, aj keď plán ich stav neuvádza: kampaň sa po kontrole zapína a pozastavené
+  vnútro by nebežalo. Zámer sa v pláne označí `"status": "PAUSED"` pri skupine alebo `"allow_paused": true`.
+
 ## 1.0.10 (9. 12. 2026)
 
 - **Kampaň na brand konkurentov len po hodnotení.** Skill `google-ads-search-campaigns` má novú sekciu „Kampaň

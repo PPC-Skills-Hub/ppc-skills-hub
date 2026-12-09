@@ -83,6 +83,11 @@
   kontextu modelu. Prepnutie modelu na Vertex nemení, kam dáta posiela samotný MCP server.
 - **Pri prihlásení cez Vertex nie sú dostupné claude.ai konektory** (MCP viazané na účet claude.ai).
   Lokálne MCP servery a API skripty fungujú ďalej.
+- **Google Ads API nemá oprávnenie len na čítanie.** Token vždy nesie čítanie aj zápis a dosiahne každý účet,
+  ktorý vidí prihlásený používateľ, pri manažérskom účte všetky pod ním. Nástroj „len na čítanie“ je taký len
+  preto, že nemá funkcie na zápis; kto získa jeho token, zapisovať môže. Pre čisté reportovanie cez cudzí nástroj
+  použi používateľa s rolou „Len na čítanie“ v Google Ads. Nepoužívané prístupy ruš na
+  myaccount.google.com/permissions. Zápis stráži `scripts/ads_write.py` (účet mimo sledovaných zastaví).
 - **Customer Match a iné zoznamy zákazníkov** nespracúvaj cez model na Pro/Max. Nahraj ich priamo v Google Ads
   alebo skriptom, ktorý ich nevypisuje do kontextu.
 - **Evidencia dopytov s kontaktmi (`/lead-review`)** je to isté: do kontextu len súčty alebo riadky bez mena,

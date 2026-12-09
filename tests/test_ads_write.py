@@ -27,6 +27,7 @@ BUDGET = "customers/123/campaignBudgets/1"
 CAMPAIGN = "customers/123/campaigns/1"
 ACTION = "customers/123/conversionActions/7"
 KEYWORD = "customers/123/adGroupCriteria/5~9"
+KNOWN = {"by_client": {"novostav": "123", "iny-klient": "456"}, "ids": {"123", "456", "789"}}
 
 
 def set_ns(obj, path, value):
@@ -114,8 +115,10 @@ class WriteRunTest(unittest.TestCase):
 
     def run_(self, apply=True, drop_falsy=False, **allow):
         self.ads = FakeAds(self.data, drop_falsy)
-        return aw.WriteRun("novostav", "123", "test", apply=apply, client=FakeClient(self.ads),
-                           log_dir=Path(self.tmp.name), **allow)
+        known = allow.pop("known_accounts", KNOWN)
+        return aw.WriteRun(allow.pop("client_key", "novostav"), allow.pop("customer_id", "123"), "test",
+                           apply=apply, client=FakeClient(self.ads), log_dir=Path(self.tmp.name),
+                           known_accounts=known, **allow)
 
     def log_rows(self):
         path = Path(self.tmp.name) / "novostav.csv"
@@ -138,6 +141,37 @@ class WriteRunTest(unittest.TestCase):
         row = self.log_rows()[0]
         self.assertEqual((row["operacia"], row["nazov"], row["overene"]), ("update", "PMax prenájom", "áno"))
         self.assertEqual(row["pred"], '{"amount_micros": 8000000}')
+
+    def test_account_guard_stops_unknown_and_mismatched_account(self):
+        # Účet mimo sledovaných aj registra: zastaví sa ešte pred čítaním a nič sa neodošle.
+        run = self.run_(client_key="novy-klient", customer_id="999")
+        with self.assertRaises(SystemExit) as cm:
+            run.execute([run.update("campaign_budget", BUDGET, {"amount_micros": 9_000_000})])
+        self.assertIn("nie je medzi sledovanými", str(cm.exception))
+        self.assertEqual(self.ads.requests, [])
+        self.assertEqual(self.log_rows(), [])
+        # Sledovaný účet pod kľúčom iného klienta (zámena účtov dvoch klientov).
+        self.assertIn("vedený ako „iny-klient“", aw.account_guard("novostav", "456", KNOWN)[0])
+        self.assertIn("má v konfigurácii účet 123", aw.account_guard("novostav", "789", KNOWN)[0])
+        # Správna dvojica, klient len v registri registra a výslovné povolenie prejdú.
+        self.assertEqual(aw.account_guard("novostav", "123", KNOWN), [])
+        self.assertEqual(aw.account_guard("novy-klient", "789", KNOWN), [])
+        self.assertEqual(aw.account_guard("novy-klient", "999", KNOWN, allow_account=True), [])
+        # Nečitateľná konfigurácia nie je súhlas.
+        self.assertIn("sa nedal prečítať", aw.account_guard("novostav", "123", None)[0])
+
+    def test_known_accounts_from_config_and_hub(self):
+        tmp = Path(self.tmp.name)
+        cid = "1000423586"
+        dashed = f"{cid[:3]}-{cid[3:6]}-{cid[6:]}"      # ID s pomlčkami, ako ho ukazuje rozhranie
+        (tmp / "c.json").write_text('{"accounts": [{"client": "a", "customer_id": "%s"}, {"name": "x"}]}' % dashed,
+                                    encoding="utf-8")
+        (tmp / "hub.yaml").write_text('k:\n  google_ads: [{id: 1000158755, mcc: 1000813027}]\n  meta: {ucet: 1234567890}\n',
+                                      encoding="utf-8")
+        known = aw.load_known_accounts(tmp / "c.json", tmp / "hub.yaml")
+        self.assertEqual(known, {"by_client": {"a": "1000423586"}, "ids": {"1000423586", "1000158755"}})
+        self.assertEqual(aw.load_known_accounts(tmp / "c.json", tmp / "chyba.yaml")["ids"], {"1000423586"})
+        self.assertIsNone(aw.load_known_accounts(tmp / "chyba.json", tmp / "hub.yaml"))
 
     def test_budget_guard_is_20_percent(self):
         """Poistka rozpočtu je 20 % (10. 11. 2026, predtým 30 %): +25 % zastaví, presne +20 % prejde."""

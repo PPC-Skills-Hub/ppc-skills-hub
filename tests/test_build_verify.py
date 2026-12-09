@@ -74,6 +74,32 @@ class Compare(unittest.TestCase):
         state["ad_groups"][0]["ads"][0]["final_url"] = "https://x.sk/ine"
         self.assertFalse(bv.compare(plan, state).ok)
 
+    def test_paused_inside_fails_even_when_plan_has_no_status(self):
+        # Plán stav skupiny, slov ani reklám neuvádza; pozastavené vnútro by po zapnutí kampane nebežalo.
+        plan = copy.deepcopy(PLAN)
+        plan["ad_groups"][0].pop("status", None)
+        s = state_from(plan)
+        s["ad_groups"][0]["status"] = "ENABLED"
+        self.assertTrue(bv.compare(plan, s).ok)
+        s["ad_groups"][0]["_paused_keywords"] = [["plastové okná bratislava", "PHRASE"]]
+        s["ad_groups"][0]["_paused_ads"] = 1
+        r = bv.compare(plan, s)
+        self.assertFalse(r.ok)
+        self.assertIn("Pozastavené slová", r.markdown())
+        self.assertIn("Pozastavené reklamy", r.markdown())
+        s = state_from(plan)
+        s["ad_groups"][0]["status"] = "PAUSED"
+        r = bv.compare(plan, s)
+        self.assertFalse(r.ok)
+        self.assertIn("plán stav neuvádza", r.markdown())
+        # Zámer: skupina pozastavená v pláne, alebo výslovné allow_paused.
+        plan["ad_groups"][0]["status"] = "PAUSED"
+        s["ad_groups"][0]["_paused_keywords"] = [["x", "EXACT"]]
+        self.assertTrue(bv.compare(plan, s).ok)
+        plan["ad_groups"][0].pop("status")
+        plan["ad_groups"][0]["allow_paused"] = True
+        self.assertTrue(bv.compare(plan, s).ok)
+
     def test_exact_match_passes(self):
         rep = bv.compare(PLAN, state_from(PLAN))
         self.assertTrue(rep.ok, rep.markdown())

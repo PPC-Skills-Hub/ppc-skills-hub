@@ -14,6 +14,9 @@ Kontrola založenej kampane oproti plánu (Google Ads)
     Kontroluje len to, čo plán uvádza (chýbajúci kľúč = nekontroluje sa). Neznámy kľúč (preklep) je nezhoda;
     poznámku do plánu daj pod kľúč začínajúci „_“. V sekcii, ktorú plán uvádza, je chyba
     aj položka v účte navyše (slovo, negatívum, skupina, asset), lebo build má dať presne plán.
+    Výnimka: pozastavená skupina, slovo alebo reklama je nezhoda vždy, aj keď plán stav neuvádza. Kampaň
+    sa po kontrole zapína a pozastavené vnútro by nebežalo bez toho, aby to niekto videl. Zámerne pozastavenú
+    skupinu označ v pláne `"status": "PAUSED"`, zámerne pozastavené slová alebo reklamy `"allow_paused": true`.
     Skript LEN ČÍTA a nič nemení.
 
 PLÁN (JSON alebo dict z build skriptu; všetky kľúče okrem campaign.name sú voliteľné)
@@ -183,7 +186,7 @@ CAMPAIGN_KEYS = {"name", "status", "budget", "bidding", "cpc_ceiling", "target_c
                  "networks", "geo_type", "locations", "excluded_locations", "proximity", "ai_max",
                  "asset_automation", "conversion_goals", "shared_sets", "negatives"}
 NETWORK_KEYS = {"google_search", "search_partners", "display"}
-AD_GROUP_KEYS = {"name", "status", "cpc_bid", "keywords", "negatives", "ads"}
+AD_GROUP_KEYS = {"name", "status", "cpc_bid", "keywords", "negatives", "ads", "allow_paused"}
 AD_KEYS = {"headlines", "descriptions", "final_url", "path1", "path2"}
 ASSET_KEYS = {"sitelinks", "callouts", "snippets", "calls"}
 
@@ -319,6 +322,18 @@ def compare(plan: dict, state: dict | None) -> Report:
                 continue
             if "status" in g:
                 rep.add(gsec, "Stav", g["status"].upper() == ag.get("status"), g["status"], ag.get("status"))
+            # Pozastavené vnútro kampane, ktorá sa má zapnúť: nezhoda aj bez stavu v pláne (viď ÚČEL).
+            if not g.get("allow_paused"):
+                if "status" not in g and ag.get("status") not in (None, "ENABLED"):
+                    rep.add(gsec, "Stav", False, "ENABLED (plán stav neuvádza)", ag.get("status"))
+                if str(g.get("status", "")).upper() != "PAUSED":
+                    paused_kw = ag.get("_paused_keywords") or []
+                    if paused_kw:
+                        rep.add(gsec, "Pozastavené slová", False, "žiadne",
+                                "; ".join(f"{t} ({m})" for t, m in paused_kw[:10])
+                                + (f" a ďalších {len(paused_kw) - 10}" if len(paused_kw) > 10 else ""))
+                    if ag.get("_paused_ads"):
+                        rep.add(gsec, "Pozastavené reklamy", False, "žiadne", str(ag["_paused_ads"]))
             if "cpc_bid" in g:
                 rep.add(gsec, "Ponuka skupiny", money_eq(g["cpc_bid"], ag.get("cpc_bid")), str(g["cpc_bid"]),
                         str(ag.get("cpc_bid")))
@@ -434,7 +449,8 @@ def fetch_state(client, customer_id: str, campaign_name: str) -> dict | None:
                                      "cpc_bid": micros(row.ad_group.cpc_bid_micros), "keywords": [], "negatives": [],
                                      "ads": []}
     for row in q(f"""SELECT ad_group.name, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type,
-            ad_group_criterion.negative, ad_group_criterion.cpc_bid_micros FROM ad_group_criterion
+            ad_group_criterion.negative, ad_group_criterion.cpc_bid_micros, ad_group_criterion.status
+            FROM ad_group_criterion
             WHERE campaign.resource_name = '{rn}' AND ad_group_criterion.type = 'KEYWORD'
             AND ad_group_criterion.status != 'REMOVED' AND ad_group.status != 'REMOVED'"""):
         g = groups.get(row.ad_group.name)
@@ -445,9 +461,12 @@ def fetch_state(client, customer_id: str, campaign_name: str) -> dict | None:
             g["negatives"].append([k.keyword.text, k.keyword.match_type.name])
         else:
             g["keywords"].append([k.keyword.text, k.keyword.match_type.name, micros(k.cpc_bid_micros)])
+            if k.status.name == "PAUSED":
+                g.setdefault("_paused_keywords", []).append([k.keyword.text, k.keyword.match_type.name])
     for row in q(f"""SELECT ad_group.name, ad_group_ad.ad.responsive_search_ad.headlines,
             ad_group_ad.ad.responsive_search_ad.descriptions, ad_group_ad.ad.responsive_search_ad.path1,
-            ad_group_ad.ad.responsive_search_ad.path2, ad_group_ad.ad.final_urls FROM ad_group_ad
+            ad_group_ad.ad.responsive_search_ad.path2, ad_group_ad.ad.final_urls, ad_group_ad.status
+            FROM ad_group_ad
             WHERE campaign.resource_name = '{rn}' AND ad_group_ad.ad.type = 'RESPONSIVE_SEARCH_AD'
             AND ad_group_ad.status != 'REMOVED' AND ad_group.status != 'REMOVED'"""):
         g = groups.get(row.ad_group.name)
@@ -455,6 +474,8 @@ def fetch_state(client, customer_id: str, campaign_name: str) -> dict | None:
             continue
         ad = row.ad_group_ad.ad
         rsa = ad.responsive_search_ad
+        if row.ad_group_ad.status.name == "PAUSED":
+            g["_paused_ads"] = g.get("_paused_ads", 0) + 1
         pins = lambda a: a.pinned_field.name if a.pinned_field.name not in ("UNSPECIFIED", "UNKNOWN") else ""  # noqa: E731
         g["ads"].append({"headlines": [{"text": h.text, "pin": pins(h)} if pins(h) else h.text for h in rsa.headlines],
                          "descriptions": [d.text for d in rsa.descriptions],
