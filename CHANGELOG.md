@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.16 (10. 12. 2026)
+
+- **Bannery, šablóna `blok` pre PMax a Demand Gen:** formát na šírku má širšiu farebnú plochu a menšie logo, takže
+  nadpis vyjde najviac na tri riadky. Banner bez tlačidla má menšiu farebnú plochu a väčšiu fotku; vo formáte 9:16
+  plocha začína nižšie.
+
 ## 1.0.15 (10. 12. 2026)
 
 - **Bannery, šablóna `blok`:** obe šikmé hrany idú rovnakým smerom, tlačidlo má menšie zaoblenie a vo vysokých

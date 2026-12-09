@@ -705,7 +705,12 @@ def render_blok(banner, fmt, brand, client, photo):
         slant = 0.075 * W
         logo_h = (0.055 if tall else 0.085) * H
         top = sy0 + logo_h + 0.03 * H                       # stred šikmej hrany horného pásu
-        panel = (0.50 if fmt == "vertical" else 0.60 if tall else 0.58 if fmt in CHANNEL_FORMATS["demand-gen"] else 0.53) * H
+        if fmt == "vertical":                               # 9:16: obsah končí v 80 % výšky, plocha začína čo najnižšie
+            panel = (0.54 if button else 0.58) * H
+        elif fmt in CHANNEL_FORMATS["demand-gen"]:          # bez tlačidla menšia plocha v prospech fotky
+            panel = (0.58 if button else 0.64) * H
+        else:
+            panel = (0.60 if tall else 0.53) * H
         place_photo((0, top - slant, W, panel + slant))
         draw.polygon([(0, 0), (W, 0), (W, top + slant / 2), (0, top - slant / 2)], fill=fill_w)
         # obe šikmé hrany idú rovnakým smerom: zľava doprava nadol
@@ -718,10 +723,10 @@ def render_blok(banner, fmt, brand, client, photo):
                    button_align="center" if tall else "right", gap=1.5 if tall else 0.7, center=tall)
     elif layout == "side":
         slant = 0.10 * H
-        pw = 0.53 * W                                       # stred šikmej hrany ľavej plochy
+        pw = 0.60 * W                                       # stred šikmej hrany ľavej plochy
         edge = lambda y: pw + slant / 2 - slant * y / H     # x šikmej hrany vo výške y
         place_photo((pw - slant, 0, W, H))
-        logo_h = 0.17 * H
+        logo_h = 0.13 * H
         strip = sy0 + logo_h + 0.05 * H
         tilt = 0.03 * H
         draw.polygon([(0, 0), (edge(0), 0), (edge(H), H), (0, H)], fill=fill_p)
@@ -737,7 +742,7 @@ def render_blok(banner, fmt, brand, client, photo):
                 draw.rectangle((x0 - 1, y0 - 1, x1 + 1, y1 + 1), fill=fill_w)
                 canvas.paste(patch, (round(sx0), y0))
                 info["content_boxes"][-1] = (round(sx0), y0, round(sx0) + (x1 - x0), y1)
-        place_text((sx0, strip + tilt + 0.03 * H, text_x1, sy1), 0.105 * short, 4)
+        place_text((sx0, strip + tilt + 0.03 * H, text_x1, sy1), 0.105 * short, 3)
     else:                                                   # strip: logo | fotka | text a tlačidlo
         slant = 0.35 * H
         lw_box = min(0.24 * W, 3.4 * H)
