@@ -151,6 +151,42 @@ class SpecCheck(unittest.TestCase):
         s["bannery"][1]["id"] = "!!!"
         self.assertIn("žiadne písmeno ani číslicu", bm.check_spec(s, BRAND, "")[0][2])
 
+    def test_photo_rotated_by_exif(self):
+        # Fotka z mobilu: 40×20 s otočením v EXIF (hodnota 6) sa má načítať ako 20×40.
+        import tempfile
+        from pathlib import Path
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mobil.jpg"
+            img = Image.new("RGB", (40, 20), "#336699")
+            exif = Image.Exif()
+            exif[0x0112] = 6
+            img.save(path, "JPEG", exif=exif)
+            self.assertEqual(Image.open(path).size, (40, 20))
+            self.assertEqual(bm.load_photo(path).size, (20, 40))
+            png = Path(tmp) / "priehladna.png"
+            Image.new("RGBA", (10, 10), (0, 0, 0, 0)).save(png)
+            self.assertEqual(bm.load_photo(png, "#ff0000").convert("RGB").getpixel((5, 5)), (255, 0, 0))
+
+    def test_unknown_only_id_keeps_preview(self):
+        # Preklep v --only: chyba pred zápisom, hotový náhľad sady ostane.
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            sheet = Path(tmp) / "nahlad-sada.html"
+            sheet.write_text("pôvodný náhľad", encoding="utf-8")
+            orig = bm.prepare
+            bm.prepare = lambda args: (BRAND, spec(), Path(tmp), [])
+            try:
+                with self.assertRaises(SystemExit) as cm:
+                    bm.cmd_build(SimpleNamespace(client="k", set="sada", only="b"))
+            finally:
+                bm.prepare = orig
+            self.assertIn("v sade nie je", str(cm.exception))
+            self.assertEqual(sheet.read_text(encoding="utf-8"), "pôvodný náhľad")
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["nahlad-sada.html"])
+
     def test_band_needs_headline_and_missing_photo(self):
         f = bm.check_spec(spec(prekryv="pruh"), BRAND, "", photo_exists=lambda p: False)
         self.assertEqual(severities(f).count("CHYBA"), 2)

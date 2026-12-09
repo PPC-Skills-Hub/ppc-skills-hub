@@ -96,7 +96,8 @@ V obrázkoch pre PMax a Demand Gen tlačidlo nedávaj (kontrola upozorní): Goog
 tlačidlá v obrázku zamieta. Do malého pásu sa tlačidlo nemusí zmestiť, skript ho vtedy vynechá a napíše to.
 
 **Výroba:** `banner_maker.py build --client <klient> --set <sada>`. Súbory idú do `creatives/<kanál>/` s predponou
-pomeru strán (`landscape-`, `square-`, `portrait-4x5-`, `portrait-9x16-`), náhľad do `creatives/nahlad-<sada>.html`.
+pomeru strán (`landscape-`, `square-`, `portrait-4x5-`, `portrait-9x16-`), náhľad do `creatives/nahlad-<sada>.html`. Beh s `--only <id>` vyrobí jeden banner a
+zapíše vlastný náhľad `nahlad-<sada>-<id>.html`; náhľad celej sady neprepíše. Fotka sa pred orezom otočí podľa EXIF.
 
 ## Krok 3: kontrola pred odovzdaním
 

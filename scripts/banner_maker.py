@@ -12,6 +12,7 @@ Použitie:
   python3 scripts/banner_maker.py build --client <klient> --set <sada> [--only <id>]
         # podľa clients/<klient>/brand/sady/<sada>.json vyrobí obrázky do clients/<klient>/creatives/<kanál>/,
         # skontroluje ich a zapíše náhľad clients/<klient>/creatives/nahlad-<sada>.html
+        # s --only vyrobí len jeden banner a zapíše náhľad nahlad-<sada>-<id>.html, náhľad sady ostane
   python3 scripts/banner_maker.py check --client <klient> --set <sada>
         # len kontrola sady a textov, nič nevyrába
   python3 scripts/banner_maker.py samples --client <klient>
@@ -880,6 +881,22 @@ def cmd_check(args):
     return 1 if errors else 0
 
 
+def load_photo(path, background="#ffffff"):
+    """Fotka pripravená na orez: otočená podľa EXIF a bez priehľadnosti.
+
+    Fotka z mobilu máva otočenie zapísané len v EXIF. Pillow ho pri načítaní nepoužije a JPEG na výstupe EXIF
+    nemá, takže by banner vyšiel otočený nabok.
+    """
+    from PIL import Image, ImageOps
+    photo = ImageOps.exif_transpose(Image.open(path))
+    if photo.mode in ("RGBA", "LA", "P"):                          # priehľadné pozadie Google zamieta
+        rgba = photo.convert("RGBA")
+        flat = Image.new("RGBA", rgba.size, hex_rgb(background) + (255,))
+        flat.alpha_composite(rgba)
+        photo = flat
+    return photo
+
+
 def cmd_build(args):
     from PIL import Image
     brand, spec, creatives, findings = prepare(args)
@@ -887,19 +904,18 @@ def cmd_build(args):
     print_findings(findings)
     if any(s == "CHYBA" for s, _, _ in findings):
         raise SystemExit("Sada má chyby, nič som nevyrobil.")
+    # Preklep v --only by nevyrobil nič a hotový náhľad sady by prepísal prázdnym: id sa overí pred prvým zápisom.
+    ids = [str(b["id"]) for b in spec["bannery"]]
+    if args.only and str(args.only) not in ids:
+        raise SystemExit(f"Banner s id {args.only!r} v sade nie je (sú v nej: {', '.join(ids)}). Nič som nevyrobil.")
     formats = spec.get("formaty") or list(CHANNEL_FORMATS[spec["kanal"]])
     out_dir = creatives / spec["kanal"]
     out_dir.mkdir(parents=True, exist_ok=True)
     rows, errors = [], 0
     for b in spec["bannery"]:
-        if args.only and b["id"] != args.only:
+        if args.only and str(b["id"]) != str(args.only):
             continue
-        photo = Image.open(creatives / b["fotka"])
-        if photo.mode in ("RGBA", "LA", "P"):                      # priehľadné pozadie Google zamieta
-            rgba = photo.convert("RGBA")
-            flat = Image.new("RGBA", rgba.size, hex_rgb(b.get("pozadie") or brand["farby"].get("pozadie") or "#ffffff") + (255,))
-            flat.alpha_composite(rgba)
-            photo = flat
+        photo = load_photo(creatives / b["fotka"], b.get("pozadie") or brand["farby"].get("pozadie") or "#ffffff")
         for fmt in [f for f in formats if f in (b.get("formaty") or formats)]:
             image, info = render(b, fmt, brand, args.client, photo)
             path = out_dir / output_name(fmt, args.set, b["id"])
@@ -917,9 +933,13 @@ def cmd_build(args):
                   f"{path.stat().st_size / 1024:.0f} kB, prekryv {info.get('overlay_share', 0) * 100:.0f} %)")
             for sev, text in lint:
                 print(f"        {sev}: {text}")
-    sheet = creatives / f"nahlad-{args.set}.html"
+    # Beh s --only náhľad celej sady neprepíše (ostali by v ňom len tieto obrázky), píše vlastný súbor.
+    sheet = creatives / (f"nahlad-{args.set}-{slug(args.only)}.html" if args.only else f"nahlad-{args.set}.html")
     sheet.write_text(contact_sheet(args.client, args.set, spec, rows, findings), encoding="utf-8")
     print(f"Náhľad: {sheet.relative_to(ROOT)} | obrázkov {len(rows)}, s chybou {errors}")
+    if args.only:
+        print(f"Náhľad celej sady (nahlad-{args.set}.html) ostal bez zmeny: obrázok v ňom je nový, poznámky "
+              f"kontroly k nemu sú z posledného behu celej sady.")
     print("Každý obrázok si pozri (orez, čitateľnosť, logo). Do účtu sa nahráva až po schválení.")
     return 1 if errors else 0
 

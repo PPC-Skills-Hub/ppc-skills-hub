@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.22 (10. 12. 2026)
+
+- **Bannery (`scripts/banner_maker.py` 1.6):** fotka sa pred orezom otočí podľa EXIF, takže fotka z mobilu už
+  nevyjde nabok. Preklep v `--only` skončí chybou skôr, než sa čokoľvek zapíše. Beh s `--only <id>` zapíše vlastný
+  náhľad `nahlad-<sada>-<id>.html` a náhľad celej sady neprepíše.
+
 ## 1.0.21 (10. 12. 2026)
 
 - **Poistka zápisu (`scripts/ads_write.py`):** pri účte, ktorý je len v registri hubu, sa overuje aj to, ktorému
