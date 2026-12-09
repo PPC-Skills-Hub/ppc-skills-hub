@@ -14,7 +14,8 @@ Kontrola založenej kampane oproti plánu (Google Ads)
     Kontroluje len to, čo plán uvádza (chýbajúci kľúč = nekontroluje sa). Neznámy kľúč (preklep) je nezhoda;
     poznámku do plánu daj pod kľúč začínajúci „_“. V sekcii, ktorú plán uvádza, je chyba
     aj položka v účte navyše (slovo, negatívum, skupina, asset), lebo build má dať presne plán.
-    Výnimka: pozastavená skupina, slovo alebo reklama je nezhoda vždy, aj keď plán stav neuvádza. Kampaň
+    Výnimka: pozastavená skupina, slovo alebo reklama je nezhoda vždy, aj keď plán stav alebo celú sekciu
+    ad_groups neuvádza. Kampaň
     sa po kontrole zapína a pozastavené vnútro by nebežalo bez toho, aby to niekto videl. Zámerne pozastavenú
     skupinu označ v pláne `"status": "PAUSED"`, zámerne pozastavené slová alebo reklamy `"allow_paused": true`.
     Skript LEN ČÍTA a nič nemení.
@@ -250,6 +251,25 @@ def compare_ads(rep: Report, section: str, plan_ads: list[dict], account_ads: li
         rep.add(section, "reklama navyše", False, "", f"{len(extra.get('headlines') or [])} nadpisov")
 
 
+def check_paused(rep: Report, gsec: str, g: dict, ag: dict) -> None:
+    """Pozastavené vnútro kampane, ktorá sa má zapnúť: nezhoda aj bez stavu v pláne (viď ÚČEL).
+
+    g je skupina z plánu (prázdna, keď plán sekciu ad_groups nemá), ag skupina z účtu.
+    """
+    if g.get("allow_paused"):
+        return
+    if "status" not in g and ag.get("status") not in (None, "ENABLED"):
+        rep.add(gsec, "Stav", False, "ENABLED (plán stav neuvádza)", ag.get("status"))
+    if str(g.get("status", "")).upper() != "PAUSED":
+        paused_kw = ag.get("_paused_keywords") or []
+        if paused_kw:
+            rep.add(gsec, "Pozastavené slová", False, "žiadne",
+                    "; ".join(f"{t} ({m})" for t, m in paused_kw[:10])
+                    + (f" a ďalších {len(paused_kw) - 10}" if len(paused_kw) > 10 else ""))
+        if ag.get("_paused_ads"):
+            rep.add(gsec, "Pozastavené reklamy", False, "žiadne", str(ag["_paused_ads"]))
+
+
 def compare(plan: dict, state: dict | None) -> Report:
     """Plán oproti stavu z fetch_state(); oba majú rovnaký tvar."""
     rep = Report()
@@ -322,18 +342,7 @@ def compare(plan: dict, state: dict | None) -> Report:
                 continue
             if "status" in g:
                 rep.add(gsec, "Stav", g["status"].upper() == ag.get("status"), g["status"], ag.get("status"))
-            # Pozastavené vnútro kampane, ktorá sa má zapnúť: nezhoda aj bez stavu v pláne (viď ÚČEL).
-            if not g.get("allow_paused"):
-                if "status" not in g and ag.get("status") not in (None, "ENABLED"):
-                    rep.add(gsec, "Stav", False, "ENABLED (plán stav neuvádza)", ag.get("status"))
-                if str(g.get("status", "")).upper() != "PAUSED":
-                    paused_kw = ag.get("_paused_keywords") or []
-                    if paused_kw:
-                        rep.add(gsec, "Pozastavené slová", False, "žiadne",
-                                "; ".join(f"{t} ({m})" for t, m in paused_kw[:10])
-                                + (f" a ďalších {len(paused_kw) - 10}" if len(paused_kw) > 10 else ""))
-                    if ag.get("_paused_ads"):
-                        rep.add(gsec, "Pozastavené reklamy", False, "žiadne", str(ag["_paused_ads"]))
+            check_paused(rep, gsec, g, ag)
             if "cpc_bid" in g:
                 rep.add(gsec, "Ponuka skupiny", money_eq(g["cpc_bid"], ag.get("cpc_bid")), str(g["cpc_bid"]),
                         str(ag.get("cpc_bid")))
@@ -345,6 +354,11 @@ def compare(plan: dict, state: dict | None) -> Report:
                 compare_ads(rep, gsec, g["ads"], ag.get("ads") or [])
         for extra in acc_groups:
             rep.add(f"Skupina {extra}", "skupina navyše", False, "", "v účte je, v pláne nie")
+    else:
+        # Plán bez sekcie ad_groups: pozastavené skupiny, slová a reklamy sa hľadajú vo všetkých skupinách kampane.
+        # Výnimka sa dáva v pláne: skupina v ad_groups s allow_paused alebo so stavom PAUSED.
+        for ag in state.get("ad_groups") or []:
+            check_paused(rep, f"Skupina {ag.get('name', '?')}", {}, ag)
 
     if "assets" in plan:
         pa, sa = plan["assets"], state.get("assets") or {}

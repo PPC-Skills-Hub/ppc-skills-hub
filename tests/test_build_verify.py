@@ -165,6 +165,22 @@ class Compare(unittest.TestCase):
         s["campaign"]["name"] = "x"
         self.assertTrue(bv.compare(plan, s).ok)
 
+    def test_paused_inside_found_without_ad_groups_section(self):
+        # Plán bez sekcie ad_groups: pozastavená skupina, slovo a reklama sú nezhoda aj tak.
+        plan = {"customer_id": "1", "campaign": {"name": "x", "status": "PAUSED"}}
+        s = state_from(PLAN)
+        s["campaign"]["name"] = "x"
+        s["ad_groups"][0]["status"] = "PAUSED"
+        bad = {(r[0], r[1]) for r in bv.compare(plan, s).rows if not r[2]}
+        self.assertEqual(bad, {("Skupina okna", "Stav")})
+        s["ad_groups"][0].update({"status": "ENABLED", "_paused_keywords": [("okná", "PHRASE")], "_paused_ads": 1})
+        bad = {(r[0], r[1]) for r in bv.compare(plan, s).rows if not r[2]}
+        self.assertEqual(bad, {("Skupina okna", "Pozastavené slová"), ("Skupina okna", "Pozastavené reklamy")})
+        # Výslovná výnimka v pláne platí ďalej.
+        s["ad_groups"][0]["status"] = "PAUSED"
+        plan["ad_groups"] = [{"name": "okna", "allow_paused": True}]
+        self.assertTrue(bv.compare(plan, s).ok)
+
 
 if __name__ == "__main__":
     unittest.main()

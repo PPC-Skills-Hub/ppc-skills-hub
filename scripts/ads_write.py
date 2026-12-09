@@ -46,6 +46,7 @@ import argparse
 import csv
 import enum
 import json
+import re
 import os
 import sys
 from datetime import datetime
@@ -160,10 +161,40 @@ def pct(new, old) -> float | None:
     return (new - old) / old * 100
 
 
-def load_known_accounts(config: Path = ACCOUNTS_CONFIG, hub: Path = HUB_REGISTRY) -> dict | None:
-    """Účty, do ktorých sa smie zapisovať bez allow_account: {"by_client": {kľúč: ID}, "ids": {ID, …}}.
+def parse_hub_accounts(text: str) -> dict:
+    """Register registra → {ID účtu Google Ads: {kľúč klienta v registri, názvy jeho priečinkov v clients/}}.
 
-    by_client sú sledované účty z konfigurácie dennej kontroly, ids navyše ID Google Ads z registra registra (klient,
+    Register sa číta po blokoch klientov (riadok „kľúč:“ bez odsadenia), bez knižnice na YAML. ID Google Ads sú
+    v tvare „id: 1234567890“ (účty Meta majú kľúč „ucet“), priečinky v „priecinky.ads“ ako …/clients/<názov>.
+    Klient s viacerými účtami ich má v jednom bloku: ktorý účet patrí ktorému priečinku, register nehovorí.
+    """
+    owners: dict[str, set] = {}
+    key, block = None, []
+
+    def close():
+        if key is None:
+            return
+        body = "\n".join(block)
+        names = {key} | set(re.findall(r"claude-google-ads/clients/([\w-]+)", body))
+        for cid in re.findall(r"\bid:\s*[\"']?(\d{10})\b", body):
+            owners.setdefault(cid, set()).update(names)
+
+    for line in text.splitlines():
+        m = re.match(r"^([A-Za-z0-9_][\w-]*):\s*(#.*)?$", line)
+        if m:
+            close()
+            key, block = m.group(1), []
+        elif key is not None:
+            block.append(line.split(" #")[0])
+    close()
+    return owners
+
+
+def load_known_accounts(config: Path = ACCOUNTS_CONFIG, hub: Path = HUB_REGISTRY) -> dict | None:
+    """Účty, do ktorých sa smie zapisovať bez allow_account.
+
+    {"by_client": {kľúč: ID}, "ids": {ID, …}, "hub": {ID: {kľúče klienta, ktorému účet v registri patrí}}}.
+    by_client sú sledované účty z konfigurácie dennej kontroly, hub a ids navyše účty z registra registra (klient,
     ktorý ešte nie je sledovaný). None = konfigurácia sa nedala prečítať, poistka sa vtedy nedá vyhodnotiť.
     """
     try:
@@ -172,14 +203,11 @@ def load_known_accounts(config: Path = ACCOUNTS_CONFIG, hub: Path = HUB_REGISTRY
         return None
     by_client = {a["client"]: str(a["customer_id"]).replace("-", "") for a in accounts
                  if a.get("client") and a.get("customer_id")}
-    ids = set(by_client.values())
     try:
-        import re
-        # V registri sú ID Google Ads v tvare „id: 1234567890“ (účty Meta majú kľúč „ucet“).
-        ids |= set(re.findall(r"\bid:\s*[\"']?(\d{10})\b", hub.read_text(encoding="utf-8")))
+        hub_owners = parse_hub_accounts(hub.read_text(encoding="utf-8"))
     except OSError:
-        pass
-    return {"by_client": by_client, "ids": ids}
+        hub_owners = {}
+    return {"by_client": by_client, "ids": set(by_client.values()) | set(hub_owners), "hub": hub_owners}
 
 
 def account_guard(client_key: str, customer_id: str, known: dict | None, allow_account: bool = False) -> list[str]:
@@ -200,6 +228,13 @@ def account_guard(client_key: str, customer_id: str, known: dict | None, allow_a
     if customer_id not in known["ids"]:
         return [f"účet {customer_id} nie je medzi sledovanými účtami ani v registri registra. Over ID; ak ide o nového "
                 f"klienta a používateľ zápis schválil, daj allow_account=True."]
+    # Účet len z registra registra: aj tu musí sedieť, komu patrí. Samotné ID v registri nestačí, inak by prešiel
+    # zápis do účtu iného klienta pod cudzím kľúčom.
+    hub_names = known.get("hub", {}).get(customer_id)
+    if not owner and hub_names is not None and client_key not in hub_names:
+        return [f"účet {customer_id} je v registri registra vedený pod „{', '.join(sorted(hub_names))}“, skript uvádza "
+                f"„{client_key}“. Oprav kľúč klienta alebo ID, prípadne doplň priečinok klienta do priecinky.ads "
+                f"v registri; ak je to zámer, daj allow_account=True."]
     return []
 
 

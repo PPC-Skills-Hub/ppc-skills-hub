@@ -138,6 +138,19 @@ class SpecCheck(unittest.TestCase):
         s["kanal"] = "demand-gen"
         self.assertEqual(bm.check_spec(s, BRAND, ""), [])
 
+    def test_ids_with_same_file_name_collide(self):
+        # „Akcia 1“ a „akcia-1“ dajú ten istý názov JPG, druhý obrázok by prepísal prvý.
+        s = spec()
+        s["bannery"] = [dict(s["bannery"][0], id="Akcia 1"), dict(s["bannery"][0], id="akcia-1")]
+        self.assertEqual(bm.output_name("square", "sada", "Akcia 1"), bm.output_name("square", "sada", "akcia-1"))
+        f = bm.check_spec(s, BRAND, "")
+        self.assertEqual(severities(f), ["CHYBA"])
+        self.assertIn("rovnaký názov súboru", f[0][2])
+        s["bannery"][1]["id"] = "akcia-2"
+        self.assertEqual(bm.check_spec(s, BRAND, ""), [])
+        s["bannery"][1]["id"] = "!!!"
+        self.assertIn("žiadne písmeno ani číslicu", bm.check_spec(s, BRAND, "")[0][2])
+
     def test_band_needs_headline_and_missing_photo(self):
         f = bm.check_spec(spec(prekryv="pruh"), BRAND, "", photo_exists=lambda p: False)
         self.assertEqual(severities(f).count("CHYBA"), 2)

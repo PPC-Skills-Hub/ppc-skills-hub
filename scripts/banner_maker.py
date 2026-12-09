@@ -183,8 +183,12 @@ def fit_text(text, max_width, max_height, start_px, min_px, measure_at, max_line
     return None
 
 
+def slug(text):
+    """Časť názvu súboru: malé písmená bez diakritiky, všetko ostatné ako pomlčka."""
+    return re.sub(r"[^a-z0-9]+", "-", fold(str(text))).strip("-")
+
+
 def output_name(fmt, set_name, banner_id):
-    slug = lambda s: re.sub(r"[^a-z0-9]+", "-", fold(s)).strip("-")
     return f"{FILE_PREFIX[fmt]}-{slug(set_name)}-{slug(banner_id)}.jpg"
 
 
@@ -248,6 +252,16 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
     ids = [b.get("id") for b in banners]
     for i in {i for i in ids if ids.count(i) > 1}:
         out.append(("CHYBA", str(i), "id sa v sade opakuje, súbory by sa prepísali"))
+    # Súbor sa volá podľa upraveného id (output_name): rôzne id s rovnakým výsledkom by sa na disku prepísali.
+    by_slug = {}
+    for i in dict.fromkeys(i for i in ids if i):
+        by_slug.setdefault(slug(i), []).append(str(i))
+    for name, same in by_slug.items():
+        if not name:
+            out.append(("CHYBA", same[0], "id nemá žiadne písmeno ani číslicu, z ktorých by vznikol názov súboru"))
+        elif len(same) > 1:
+            out.append(("CHYBA", same[0], f"id {', '.join(repr(x) for x in same)} dajú rovnaký názov súboru "
+                                          f"(…-{name}.jpg), obrázky by sa prepísali. Premenuj jedno z nich"))
     for b in banners:
         bid = str(b.get("id") or "?")
         ov = b.get("prekryv", "ziadny")

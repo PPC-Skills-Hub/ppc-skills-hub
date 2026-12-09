@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.21 (10. 12. 2026)
+
+- **Poistka zápisu (`scripts/ads_write.py`):** pri účte, ktorý je len v registri hubu, sa overuje aj to, ktorému
+  klientovi patrí. Doteraz stačilo, že ID v registri je, a zápis do účtu jedného klienta prešiel pod kľúčom druhého.
+  Kľúč klienta musí byť kľúč z registra alebo názov priečinka z `priecinky.ads`; inak zápis zastaví.
+- **Kontrola pred zapnutím kampane (`scripts/build_verify.py`):** pozastavenú skupinu, slovo alebo reklamu nájde
+  aj vtedy, keď plán sekciu `ad_groups` nemá. Doteraz taký plán prešiel aj s pozastavenou skupinou.
+- **Bannery (`scripts/banner_maker.py` 1.5):** kontrola sady zastaví dva bannery, ktorých id dajú rovnaký názov
+  súboru (napr. „Akcia 1“ a „akcia-1“). Doteraz druhý obrázok prepísal prvý bez chyby.
+
 ## 1.0.20 (9. 12. 2026)
 
 - **Knižnica `google-ads` 35.2.0** (predtým 35.1.0), volá Google Ads API v26.3. Ostatné balíky bez zmeny. Po

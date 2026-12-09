@@ -27,7 +27,8 @@ BUDGET = "customers/123/campaignBudgets/1"
 CAMPAIGN = "customers/123/campaigns/1"
 ACTION = "customers/123/conversionActions/7"
 KEYWORD = "customers/123/adGroupCriteria/5~9"
-KNOWN = {"by_client": {"novostav": "123", "iny-klient": "456"}, "ids": {"123", "456", "789"}}
+KNOWN = {"by_client": {"novostav": "123", "iny-klient": "456"}, "ids": {"123", "456", "789"},
+         "hub": {"789": {"novy", "novy-klient"}}}
 
 
 def set_ns(obj, path, value):
@@ -157,6 +158,9 @@ class WriteRunTest(unittest.TestCase):
         self.assertEqual(aw.account_guard("novostav", "123", KNOWN), [])
         self.assertEqual(aw.account_guard("novy-klient", "789", KNOWN), [])
         self.assertEqual(aw.account_guard("novy-klient", "999", KNOWN, allow_account=True), [])
+        # Účet len z registra registra pod kľúčom iného klienta: ID v registri nestačí.
+        self.assertIn("v registri registra vedený pod „novy, novy-klient“", aw.account_guard("cudzi-klient", "789", KNOWN)[0])
+        self.assertEqual(aw.account_guard("cudzi-klient", "789", KNOWN, allow_account=True), [])
         # Nečitateľná konfigurácia nie je súhlas.
         self.assertIn("sa nedal prečítať", aw.account_guard("novostav", "123", None)[0])
 
@@ -166,10 +170,23 @@ class WriteRunTest(unittest.TestCase):
         dashed = f"{cid[:3]}-{cid[3:6]}-{cid[6:]}"      # ID s pomlčkami, ako ho ukazuje rozhranie
         (tmp / "c.json").write_text('{"accounts": [{"client": "a", "customer_id": "%s"}, {"name": "x"}]}' % dashed,
                                     encoding="utf-8")
-        (tmp / "hub.yaml").write_text('k:\n  google_ads: [{id: 1000158755, mcc: 1000813027}]\n  meta: {ucet: 1234567890}\n',
-                                      encoding="utf-8")
+        (tmp / "hub.yaml").write_text(
+            "# komentár\n"
+            "k:\n  google_ads: [{id: 1000158755, mcc: 1000813027}]\n  meta: {ucet: 1234567890}\n"
+            "  priecinky:\n    ads: ~/claude-google-ads/clients/k_sk\n\n"
+            "b:   # dva účty, dva priečinky\n  google_ads:\n    - {id: 1000437308, mcc: 1000813027, trh: SK}\n"
+            "    - {id: \"1000716640\", trh: CZ}\n"
+            "  priecinky:\n    ads: [~/claude-google-ads/clients/b_sk,\n          ~/claude-google-ads/clients/b-cz]\n",
+            encoding="utf-8")
         known = aw.load_known_accounts(tmp / "c.json", tmp / "hub.yaml")
-        self.assertEqual(known, {"by_client": {"a": "1000423586"}, "ids": {"1000423586", "1000158755"}})
+        self.assertEqual(known["by_client"], {"a": "1000423586"})
+        self.assertEqual(known["ids"], {"1000423586", "1000158755", "1000437308", "1000716640"})
+        self.assertEqual(known["hub"], {"1000158755": {"k", "k_sk"}, "1000437308": {"b", "b_sk", "b-cz"},
+                                        "1000716640": {"b", "b_sk", "b-cz"}})
+        # Dvaja klienti v registri: účet klienta b pod kľúčom klienta k neprejde, pod vlastným priečinkom áno.
+        self.assertIn("v registri registra vedený pod", aw.account_guard("k_sk", "1000437308", known)[0])
+        self.assertEqual(aw.account_guard("b_sk", "1000437308", known), [])
+        self.assertEqual(aw.account_guard("k", "1000158755", known), [])
         self.assertEqual(aw.load_known_accounts(tmp / "c.json", tmp / "chyba.yaml")["ids"], {"1000423586"})
         self.assertIsNone(aw.load_known_accounts(tmp / "chyba.json", tmp / "hub.yaml"))
 
