@@ -730,7 +730,8 @@ def render_blok(banner, fmt, brand, client, photo):
         strip = sy0 + logo_h + 0.05 * H
         tilt = 0.03 * H
         draw.polygon([(0, 0), (edge(0), 0), (edge(H), H), (0, H)], fill=fill_p)
-        draw.polygon([(0, 0), (edge(0), 0), (edge(strip - tilt), strip - tilt), (0, strip + tilt)], fill=fill_w)
+        # hrana pod logom ide zľava doprava nadol, rovnako ako v rozložení na výšku
+        draw.polygon([(0, 0), (edge(0), 0), (edge(strip + tilt), strip + tilt), (0, strip - tilt)], fill=fill_w)
         info["boxes"].append((0, 0, round(pw), H))
         text_x1 = edge(H) - 0.03 * W
         lbox_w = min(text_x1 - sx0, logo_h * 4.2)
