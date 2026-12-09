@@ -187,6 +187,17 @@ class SpecCheck(unittest.TestCase):
             self.assertEqual(sheet.read_text(encoding="utf-8"), "pôvodný náhľad")
             self.assertEqual([p.name for p in Path(tmp).iterdir()], ["nahlad-sada.html"])
 
+    def test_partial_preview_cannot_hit_another_set(self):
+        # Sada „leto“ s --only akcia a celá sada „leto-akcia“ nesmú písať do toho istého súboru.
+        from pathlib import Path
+        c = Path("creatives")
+        part = bm.partial_sheet_path(c, "leto", "akcia")
+        self.assertEqual(part, c / "nahlad-ciastkovy" / "leto" / "akcia.html")
+        self.assertNotEqual(part.parent, c)                       # náhľady celých sád sú priamo v creatives/
+        self.assertNotEqual(part, bm.partial_sheet_path(c, "leto-akcia", "akcia"))
+        html_ = bm.contact_sheet("k", "leto", {"kanal": "pmax", "bannery": []}, [], [], img_prefix="../../")
+        self.assertIn("leto", html_)
+
     def test_band_needs_headline_and_missing_photo(self):
         f = bm.check_spec(spec(prekryv="pruh"), BRAND, "", photo_exists=lambda p: False)
         self.assertEqual(severities(f).count("CHYBA"), 2)

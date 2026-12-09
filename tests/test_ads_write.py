@@ -183,6 +183,19 @@ class WriteRunTest(unittest.TestCase):
         self.assertEqual(known["ids"], {"1000423586", "1000158755", "1000437308", "1000716640"})
         self.assertEqual(known["hub"], {"1000158755": {"k", "k_sk"}, "1000437308": {"b", "b_sk", "b-cz"},
                                         "1000716640": {"b", "b_sk", "b-cz"}})
+        # Poznámka klienta, ktorá spomína účet alebo priečinok iného klienta, nič nepovolí.
+        (tmp / "hub2.yaml").write_text(
+            "a:\n  google_ads: [{id: 1000675440, mcc: 1000813027, pozn: \"predtým id: 1000811419\"}]\n"
+            "  pozn: \"účet klienta b má id: 1000811419, priečinok ~/claude-google-ads/clients/b_sk\"\n"
+            "  meta: {ucet: 1000633767, pozn: \"{id: 1000811419}\"}\n"
+            "  priecinky:\n    ads: ~/claude-google-ads/clients/a_sk\n"
+            "b:\n  google_ads:\n    - id: 1000811419\n      trh: SK\n  priecinky: {ads: ~/claude-google-ads/clients/b_sk}\n"
+            "c:\n  google_ads: 1000190149\n",
+            encoding="utf-8")
+        hub2 = aw.load_known_accounts(tmp / "c.json", tmp / "hub2.yaml")
+        self.assertEqual(hub2["hub"], {"1000675440": {"a", "a_sk"}, "1000811419": {"b", "b_sk"}, "1000190149": {"c"}})
+        self.assertIn("v registri registra vedený pod", aw.account_guard("a_sk", "1000811419", hub2)[0])
+        self.assertIn("v registri registra vedený pod", aw.account_guard("b_sk", "1000675440", hub2)[0])
         # Dvaja klienti v registri: účet klienta b pod kľúčom klienta k neprejde, pod vlastným priečinkom áno.
         self.assertIn("v registri registra vedený pod", aw.account_guard("k_sk", "1000437308", known)[0])
         self.assertEqual(aw.account_guard("b_sk", "1000437308", known), [])

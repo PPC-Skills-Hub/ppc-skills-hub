@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.23 (10. 12. 2026)
+
+- **Poistka zápisu (`scripts/ads_write.py`):** ID účtov sa z registra hubu berú len z poľa `google_ads` a priečinky
+  klienta len z poľa `priecinky`. Zmienka o účte alebo priečinku iného klienta v poznámke už zápis nepovolí.
+- **Bannery (`scripts/banner_maker.py`):** náhľad behu s `--only <id>` ide do
+  `creatives/nahlad-ciastkovy/<sada>/<id>.html`. Pôvodný názov sa mohol zhodovať s náhľadom inej sady a prepísať ho.
+
 ## 1.0.22 (10. 12. 2026)
 
 - **Bannery (`scripts/banner_maker.py` 1.6):** fotka sa pred orezom otočí podľa EXIF, takže fotka z mobilu už

@@ -12,7 +12,7 @@ Použitie:
   python3 scripts/banner_maker.py build --client <klient> --set <sada> [--only <id>]
         # podľa clients/<klient>/brand/sady/<sada>.json vyrobí obrázky do clients/<klient>/creatives/<kanál>/,
         # skontroluje ich a zapíše náhľad clients/<klient>/creatives/nahlad-<sada>.html
-        # s --only vyrobí len jeden banner a zapíše náhľad nahlad-<sada>-<id>.html, náhľad sady ostane
+        # s --only vyrobí len jeden banner a zapíše náhľad nahlad-ciastkovy/<sada>/<id>.html, náhľad sady ostane
   python3 scripts/banner_maker.py check --client <klient> --set <sada>
         # len kontrola sady a textov, nič nevyrába
   python3 scripts/banner_maker.py samples --client <klient>
@@ -182,6 +182,9 @@ def fit_text(text, max_width, max_height, start_px, min_px, measure_at, max_line
             return px, lines
         px -= 1
     return None
+
+
+PARTIAL_DIR = "nahlad-ciastkovy"      # náhľady behov s --only, oddelene od náhľadov celých sád
 
 
 def slug(text):
@@ -933,9 +936,13 @@ def cmd_build(args):
                   f"{path.stat().st_size / 1024:.0f} kB, prekryv {info.get('overlay_share', 0) * 100:.0f} %)")
             for sev, text in lint:
                 print(f"        {sev}: {text}")
-    # Beh s --only náhľad celej sady neprepíše (ostali by v ňom len tieto obrázky), píše vlastný súbor.
-    sheet = creatives / (f"nahlad-{args.set}-{slug(args.only)}.html" if args.only else f"nahlad-{args.set}.html")
-    sheet.write_text(contact_sheet(args.client, args.set, spec, rows, findings), encoding="utf-8")
+    # Beh s --only náhľad celej sady neprepíše (ostali by v ňom len tieto obrázky). Čiastkový náhľad ide do
+    # vlastného podpriečinka: názov v creatives/ by sa mohol zhodovať s náhľadom inej sady (sada „leto“ a id
+    # „akcia“ oproti sade „leto-akcia“).
+    sheet = partial_sheet_path(creatives, args.set, args.only) if args.only else creatives / f"nahlad-{args.set}.html"
+    sheet.parent.mkdir(parents=True, exist_ok=True)
+    sheet.write_text(contact_sheet(args.client, args.set, spec, rows, findings,
+                                   img_prefix="../../" if args.only else ""), encoding="utf-8")
     print(f"Náhľad: {sheet.relative_to(ROOT)} | obrázkov {len(rows)}, s chybou {errors}")
     if args.only:
         print(f"Náhľad celej sady (nahlad-{args.set}.html) ostal bez zmeny: obrázok v ňom je nový, poznámky "
@@ -944,12 +951,17 @@ def cmd_build(args):
     return 1 if errors else 0
 
 
-def contact_sheet(client, set_name, spec, rows, findings):
+def partial_sheet_path(creatives, set_name, banner_id):
+    """Náhľad behu s --only: creatives/nahlad-ciastkovy/<sada>/<id>.html, mimo náhľadov celých sád."""
+    return creatives / PARTIAL_DIR / set_name / f"{slug(banner_id)}.html"
+
+
+def contact_sheet(client, set_name, spec, rows, findings, img_prefix=""):
     e = html.escape
     cards = ""
     for b, fmt, path, info, lint in rows:
         notes = "".join(f"<li class='{e(s.lower())}'>{e(s)}: {e(t)}</li>" for s, t in lint) or "<li class='ok'>bez nálezov</li>"
-        cards += (f"<figure><img src='{e(spec['kanal'])}/{e(path.name)}' loading='lazy'>"
+        cards += (f"<figure><img src='{img_prefix}{e(spec['kanal'])}/{e(path.name)}' loading='lazy'>"
                   f"<figcaption><b>{e(str(b['id']))}</b> · {e(fmt)} {FORMATS[fmt][0]}×{FORMATS[fmt][1]} · "
                   f"prekryv {info.get('overlay_share', 0) * 100:.0f} %<ul>{notes}</ul></figcaption></figure>")
     spec_notes = "".join(f"<li class='{e(s.lower())}'>{e(s)} [{e(b)}]: {e(t)}</li>" for s, b, t in findings)

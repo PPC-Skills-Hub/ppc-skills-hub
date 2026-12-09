@@ -161,12 +161,31 @@ def pct(new, old) -> float | None:
     return (new - old) / old * 100
 
 
+def _yaml_field(lines: list[str], name: str) -> str:
+    """Text jedného poľa bloku klienta: zvyšok riadka „name:“ a nasledujúce hlbšie odsadené riadky."""
+    out, indent = [], None
+    for line in lines:
+        if indent is None:
+            m = re.match(rf"^(\s+){re.escape(name)}:(.*)$", line)
+            if m:
+                indent, out = len(m.group(1)), [m.group(2)]
+        elif not line.strip():
+            continue
+        elif len(line) - len(line.lstrip()) > indent:
+            out.append(line)
+        else:
+            break
+    return "\n".join(out)
+
+
 def parse_hub_accounts(text: str) -> dict:
     """Register registra → {ID účtu Google Ads: {kľúč klienta v registri, názvy jeho priečinkov v clients/}}.
 
-    Register sa číta po blokoch klientov (riadok „kľúč:“ bez odsadenia), bez knižnice na YAML. ID Google Ads sú
-    v tvare „id: 1234567890“ (účty Meta majú kľúč „ucet“), priečinky v „priecinky.ads“ ako …/clients/<názov>.
-    Klient s viacerými účtami ich má v jednom bloku: ktorý účet patrí ktorému priečinku, register nehovorí.
+    Register sa číta po blokoch klientov (riadok „kľúč:“ bez odsadenia), bez knižnice na YAML. ID sa berú
+    výhradne z poľa google_ads a len ako kľúč „id“ na začiatku položky ({id: 1234567890, …} alebo „- id: …“),
+    priečinky výhradne z poľa priecinky (…/clients/<názov>). Poznámka klienta, ktorá spomenie účet alebo priečinok
+    iného klienta, tak nič nepovolí. Klient s viacerými účtami ich má v jednom bloku: ktorý účet patrí ktorému
+    priečinku, register nehovorí.
     """
     owners: dict[str, set] = {}
     key, block = None, []
@@ -174,9 +193,11 @@ def parse_hub_accounts(text: str) -> dict:
     def close():
         if key is None:
             return
-        body = "\n".join(block)
-        names = {key} | set(re.findall(r"claude-google-ads/clients/([\w-]+)", body))
-        for cid in re.findall(r"\bid:\s*[\"']?(\d{10})\b", body):
+        names = {key} | set(re.findall(r"claude-google-ads/clients/([\w-]+)", _yaml_field(block, "priecinky")))
+        accounts = _yaml_field(block, "google_ads")
+        ids = re.findall(r"(?:\{|-)\s*id:\s*[\"']?(\d{10})[\"']?\s*(?=[,}\n]|$)", accounts)
+        ids += re.findall(r"^\s*[\"']?(\d{10})[\"']?\s*$", accounts.split("\n")[0])      # google_ads: 1234567890
+        for cid in ids:
             owners.setdefault(cid, set()).update(names)
 
     for line in text.splitlines():
