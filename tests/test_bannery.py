@@ -79,7 +79,7 @@ class Geometry(unittest.TestCase):
         self.assertAlmostEqual(scale, 0.5)
 
     def test_band_content_inside_safe_zone(self):
-        for fmt, size in bm.FORMATS.items():
+        for fmt, size in ((f, bm.FORMATS[f]) for f in bm.BAND):      # pruh majú len formáty podkladov
             band, zone = bm.band_px(fmt, size)
             self.assertTrue(bm.inside(zone, bm.safe_px(fmt, size)), fmt)
             self.assertTrue(zone[3] - zone[1] > 0.1 * size[1] * 0.9 or fmt == "landscape", fmt)
@@ -103,6 +103,11 @@ class Text(unittest.TestCase):
         self.assertEqual(bm.wrap_lines("jedna dva tri", 90, m), ["jedna dva", "tri"])
         self.assertIsNone(bm.wrap_lines("jedna dva tri štyri päť šesť", 60, m))      # tri riadky
         self.assertIsNone(bm.wrap_lines("nezalomiteľnéslovo", 60, m))
+
+    def test_wrap_keeps_one_letter_word_with_next(self):
+        m = lambda t: len(t) * 10
+        # „s“ neostane na konci riadka, hoci by sa naň ešte zmestilo
+        self.assertEqual(bm.wrap_lines("brána aj s montážou", 110, m, 3), ["brána aj", "s montážou"])
 
     def test_fit_shrinks_until_it_fits(self):
         px, lines = bm.fit_text("Záhradné stoly", 200, 100, 60, 10, self.measure, max_lines=1)
@@ -151,6 +156,28 @@ class SpecCheck(unittest.TestCase):
         f = bm.check_spec(spec(prekryv="pruh", nadpis="Stoly na mieru"), BRAND, "")
         self.assertEqual(severities(f), ["INFO"])
 
+    def test_block_template_and_uploaded_banners(self):
+        gdn = {"kanal": "gdn", "bannery": [{"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "blok", "nadpis": "Nadpis",
+                                             "tlacidlo": "Viac info"}]}
+        self.assertEqual(bm.check_spec(gdn, BRAND, ""), [])              # v nahrávanom banneri tlačidlo nevadí
+        dg = dict(gdn, kanal="demand-gen")
+        self.assertEqual(severities(bm.check_spec(dg, BRAND, "")), ["POZOR"])   # v podkladoch ho Google zamieta
+        gdn["bannery"][0].pop("nadpis")
+        self.assertIn("CHYBA", severities(bm.check_spec(gdn, BRAND, "")))
+        other = {"kanal": "gdn", "bannery": [{"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "pruh", "nadpis": "N"}]}
+        self.assertIn("CHYBA", severities(bm.check_spec(other, BRAND, "")))     # gdn vie len šablónu blok
+
+    def test_block_layout_by_aspect_ratio(self):
+        got = {f: bm.blok_layout(size) for f, size in bm.FORMATS.items()}
+        self.assertEqual(got["300x600"], "stacked")
+        self.assertEqual(got["square"], "stacked")
+        self.assertEqual(got["landscape"], "side")
+        self.assertEqual(got["728x90"], "strip")
+        self.assertEqual(got["970x250"], "strip")
+        for f, size in bm.GDN_FORMATS.items():                           # okraj nahrávaného bannera leží v ploche
+            x0, y0, x1, y1 = bm.safe_px(f, size)
+            self.assertTrue(0 < x0 < x1 < size[0] and 0 < y0 < y1 < size[1])
+
     def test_duplicate_id(self):
         s = spec()
         s["bannery"].append(dict(s["bannery"][0]))
@@ -182,6 +209,11 @@ class RenderLint(unittest.TestCase):
         self.assertEqual(f, [])                                        # fotka na pozadí vo svojej farbe, 73 % plochy
         f = bm.lint_render(self.info(photo_box=(100, 100, 1100, 800), edge_diff=3), (1200, 1200))
         self.assertEqual([s for s, _ in f], ["INFO"])                  # pod polovicou plochy len informácia
+
+    def test_uploaded_banner_size_limit_and_block_overlay_share(self):
+        info = self.info(format="300x250", template="blok", boxes=[(0, 0, 300, 150)], photo_box=(0, 0, 300, 250))
+        self.assertEqual(bm.lint_render(dict(info), (300, 250), 100 * 1024), [])     # plochy šablóny nie sú nález
+        self.assertEqual(bm.lint_render(dict(info), (300, 250), 200 * 1024)[0][0], "CHYBA")   # nad 150 kB
 
     def test_large_text_needs_lower_contrast(self):
         self.assertEqual(bm.lint_render(self.info(text_px=[60], contrast=3.3), (1200, 1200)), [])

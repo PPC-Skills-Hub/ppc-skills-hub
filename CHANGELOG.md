@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.13 (10. 12. 2026)
+
+- **Bannery: nová šablóna `blok`.** Výraznejšie rozloženie než pruh: fotka cez plochu, logo na svetlej ploche,
+  nadpis a voliteľné tlačidlo na ploche v primárnej farbe, plochy so šikmou hranou. Rozloženie si vyberie podľa
+  pomeru strán (na výšku, na šírku, úzky pás), farby, písmo a rohy berie z brand manuálu. V sade `"prekryv": "blok"`.
+- **Nahrávané bannery Obsahovej siete (`"kanal": "gdn"`):** 300×600, 160×600, 300×250, 336×280, 970×250, 728×90
+  a 320×100, súbor do 150 kB. Tlačidlo je v nich v poriadku; v obrázkoch pre PMax a Demand Gen naň kontrola
+  upozorní.
+- **Zalamovanie textu:** jednopísmenová predložka alebo spojka neostáva na konci riadka.
+
 ## 1.0.12 (9. 12. 2026)
 
 - **Bannery: logo, ktoré na podklade splýva, už neprejde bez povšimnutia.** `scripts/banner_maker.py` meria, akú

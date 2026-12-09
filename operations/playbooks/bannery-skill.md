@@ -75,6 +75,10 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
 - `nalepka`: krátka nálepka v rohu a logo v druhom rohu. Nálepka nesmie byť výzva na klik ani obsahovať šípku:
   Google samostatné tlačidlá v obrázku zamieta.
 - `logo`: len logo. `ziadny`: čistý orez.
+- `blok`: šablóna s výraznejším rozložením. Fotka cez plochu, logo na ploche vo farbe pozadia, nadpis (voliteľne
+  podnadpis a `tlacidlo`) na ploche v primárnej farbe, plochy so šikmou hranou. Rozloženie si vyberie podľa pomeru
+  strán: na výšku a štvorec logo hore a text dole, na šírku text vľavo a fotka vpravo, úzky pás logo, fotka, text.
+  `rezim` sa pri nej nepoužíva (fotka sa vždy orezáva), `stred` áno. Potrebuje farebné logo čitateľné na pozadí.
 - Vo formáte 9:16 je v pruhu logo pod textom a nadpis môže mať dva riadky; v ostatných formátoch je logo vedľa textu.
 - **Logo priamo na fotke** (prekryvy `nalepka` a `logo`): keď na nej splýva, kontrola to ohlási. Skús iný roh,
   kde je fotka svetlejšia alebo tmavšia; ak to nestačí, `logo_podklad: true` dá pod logo plôšku vo farbe pozadia
@@ -82,6 +86,11 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
   Viacfarebné logo môže splývať len sčasti (názov zmizne, znak ostane), preto sa meria podiel obrysu, ktorý nevidno.
 - **V každej sade nechaj aspoň jeden banner bez prekryvu.** Google to pri PMax odporúča na každý pomer strán
   a kombinuje obrázky s textami reklamy sám; text v obrázku preto neopakuje nadpis reklamy, ale ho dopĺňa.
+
+**Nahrávané bannery Obsahovej siete (`kanal: gdn`):** rozmery 300×600, 160×600, 300×250, 336×280, 970×250, 728×90
+a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Zatiaľ len šablóna `blok`. Tlačidlo v nich je bežné.
+V obrázkoch pre PMax a Demand Gen tlačidlo nedávaj (kontrola upozorní): Google ho k reklame pridáva sám a samostatné
+tlačidlá v obrázku zamieta. Do malého pásu sa tlačidlo nemusí zmestiť, skript ho vtedy vynechá a napíše to.
 
 **Výroba:** `banner_maker.py build --client <klient> --set <sada>`. Súbory idú do `creatives/<kanál>/` s predponou
 pomeru strán (`landscape-`, `square-`, `portrait-4x5-`, `portrait-9x16-`), náhľad do `creatives/nahlad-<sada>.html`.
@@ -99,6 +108,7 @@ Skript hlási CHYBA (neodovzdávaj), POZOR (posúď) a INFO. Okrem toho **každ�
 | Kontrola | Zdroj |
 |---|---|
 | Rozmery 1200×628, 1200×1200, 960×1200, 1080×1920 (len Demand Gen), JPG do 5 MB, najviac 20 na pomer | Google, požiadavky na obrázky PMax a Demand Gen |
+| Nahrávané bannery: presný rozmer v pixeloch, súbor do 150 kB | Google, požiadavky na nahrávané obrázkové reklamy |
 | Text a logo v stredných 80 % plochy | Google, PMax („center 80%“); pri Demand Gen ju držíme tiež |
 | Pri 9:16 nič dôležité v spodných ~20 % a pravých ~15 % | naša hodnota zo skillu Demand Gen; Google dáva len šablóny |
 | Obrázok vypĺňa plochu, bez viditeľného rámu a bez priehľadného pozadia | Google, zásady kvality obrázka a zavádzajúceho dizajnu |

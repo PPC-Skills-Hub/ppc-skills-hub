@@ -6,7 +6,7 @@ Bannery z fotiek klienta pre $ARGUMENTS.
 
 1. **Identifikuj klienta a kanál.** Ak $ARGUMENTS je prázdne, opýtaj sa na klienta. Prečítaj
    `clients/<klient>/brief.md` (fakty, čo sa nesmie tvrdiť, cieľovka) a `operations/playbooks/bannery-skill.md`.
-   Zisti, pre ktorú kampaň bannery sú (PMax alebo Demand Gen) a či klient nemá vlastné bannery; ak má, použi tie.
+   Zisti, pre ktorú kampaň bannery sú (PMax, Demand Gen, alebo nahrávané bannery Obsahovej siete, `kanal: gdn`) a či klient nemá vlastné bannery; ak má, použi tie.
 2. **Brand manuál:** ak `clients/<klient>/brand/brand.json` chýba, založ ho podľa playbooku, krok 1
    (`python3 scripts/brand_manual.py scan | import`, potom `fonts`, `check`, `banner_maker.py samples`, `card`).
    Kartu `brand/brand-karta.html` ukáž na odsúhlasenie skôr, než vyrobíš prvú sadu.
