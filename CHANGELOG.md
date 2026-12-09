@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.19 (10. 12. 2026)
+
+- **Bannery, nová šablóna `panel`:** vedľa fotky (na výšku pod ňou) je jednofarebná plocha s rovnou hranou, na nej
+  logo, veľký krátky nadpis, podnadpis až na dva riadky a tlačidlo vo farbe akcentu; v úzkom páse je tlačidlo na
+  fotke. Plocha je v primárnej farbe, ak na nej logo vidno, inak vo farbe pozadia. V sade `"prekryv": "panel"`,
+  pre PMax, Demand Gen aj nahrávané bannery.
+
 ## 1.0.23 (10. 12. 2026)
 
 - **Poistka zápisu (`scripts/ads_write.py`):** ID účtov sa z registra hubu berú len z poľa `google_ads` a priečinky

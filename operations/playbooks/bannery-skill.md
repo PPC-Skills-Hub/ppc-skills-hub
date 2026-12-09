@@ -90,8 +90,13 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
 - **V každej sade nechaj aspoň jeden banner bez prekryvu.** Google to pri PMax odporúča na každý pomer strán
   a kombinuje obrázky s textami reklamy sám; text v obrázku preto neopakuje nadpis reklamy, ale ho dopĺňa.
 
+- `panel`: druhá šablóna, pokojnejšia. Jednofarebná plocha s rovnou hranou vedľa fotky (na výšku pod fotkou), na nej
+  logo, veľký krátky nadpis, podnadpis až na dva riadky a `tlacidlo` vo farbe akcentu; v úzkom páse je tlačidlo na
+  fotke. Plocha je v primárnej farbe, ak na nej logo vidno; inak vo farbe pozadia s nadpisom v primárnej. Pole
+  `farba` to prebije. Hodí sa na ponuku s krátkym nadpisom (do asi 15 znakov vyjde naozaj veľký).
+
 **Nahrávané bannery Obsahovej siete (`kanal: gdn`):** rozmery 300×600, 160×600, 300×250, 336×280, 970×250, 728×90
-a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Zatiaľ len šablóna `blok`. Tlačidlo v nich je bežné.
+a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok` a `panel`. Tlačidlo v nich je bežné.
 V obrázkoch pre PMax a Demand Gen tlačidlo nedávaj (kontrola upozorní): Google ho k reklame pridáva sám a samostatné
 tlačidlá v obrázku zamieta. Do malého pásu sa tlačidlo nemusí zmestiť, skript ho vtedy vynechá a napíše to.
 

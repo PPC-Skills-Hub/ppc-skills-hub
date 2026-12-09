@@ -1,5 +1,5 @@
 {
-  "_poznamka": "Vzor sady bannerov. Skopíruj do clients/<klient>/brand/sady/<sada>.json a uprav. Fotky sú cesty v clients/<klient>/creatives/. Polia začínajúce podčiarkovníkom skript nečíta. Kanál je pmax, demand-gen alebo gdn (nahrávané bannery Obsahovej siete: len šablóna blok, formáty 300x600, 160x600, 300x250, 336x280, 970x250, 728x90, 320x100; tlačidlo len v gdn).",
+  "_poznamka": "Vzor sady bannerov. Skopíruj do clients/<klient>/brand/sady/<sada>.json a uprav. Fotky sú cesty v clients/<klient>/creatives/. Polia začínajúce podčiarkovníkom skript nečíta. Kanál je pmax, demand-gen alebo gdn (nahrávané bannery Obsahovej siete: len šablóny blok a panel, formáty 300x600, 160x600, 300x250, 336x280, 970x250, 728x90, 320x100; tlačidlo len v gdn).",
   "kanal": "demand-gen",
   "formaty": [
     "landscape",
@@ -18,6 +18,18 @@
       ],
       "prekryv": "blok",
       "nadpis": "Krátky nadpis do 35 znakov"
+    },
+    {
+      "id": "realizacia-panel",
+      "_k_sablone": "Šablóna panel: jednofarebná plocha s logom, veľkým krátkym nadpisom a podnadpisom; tlacidlo len v sade s kanálom gdn.",
+      "fotka": "zdroj/realizacia.jpg",
+      "stred": [
+        0.5,
+        0.45
+      ],
+      "prekryv": "panel",
+      "nadpis": "Krátky nadpis",
+      "podnadpis": "Jedna overená výhoda"
     },
     {
       "id": "produkt-pruh",

@@ -227,6 +227,18 @@ class SpecCheck(unittest.TestCase):
         other = {"kanal": "gdn", "bannery": [{"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "pruh", "nadpis": "N"}]}
         self.assertIn("CHYBA", severities(bm.check_spec(other, BRAND, "")))     # gdn vie len šablónu blok
 
+    def test_panel_template_layout_and_spec(self):
+        got = {f: bm.panel_layout(size) for f, size in bm.FORMATS.items()}
+        self.assertEqual(got["300x600"], "stacked")
+        self.assertEqual(got["portrait"], "stacked")                     # 4:5 má plochu pod fotkou
+        self.assertEqual(got["square"], "side")
+        self.assertEqual(got["300x250"], "side")
+        self.assertEqual(got["728x90"], "strip")
+        gdn = {"kanal": "gdn", "bannery": [{"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "panel", "nadpis": "Nadpis",
+                                             "podnadpis": "Podnadpis", "tlacidlo": "Viac info"}]}
+        self.assertEqual(bm.check_spec(gdn, BRAND, ""), [])
+        self.assertEqual(severities(bm.check_spec(dict(gdn, kanal="pmax"), BRAND, "")), ["POZOR", "INFO"])
+
     def test_block_layout_by_aspect_ratio(self):
         got = {f: bm.blok_layout(size) for f, size in bm.FORMATS.items()}
         self.assertEqual(got["300x600"], "stacked")

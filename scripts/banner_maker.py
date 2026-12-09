@@ -4,8 +4,9 @@ Skladač bannerov z fotiek klienta pre Performance Max, Demand Gen a nahrávané
 (príkaz /bannery, krok 2).
 
 Fotku klienta oreže do rozmerov Google Ads a pridá prekryv podľa brand manuálu (scripts/brand_manual.py):
-farebný pruh s textom a logom, nálepku s logom, len logo, nič, alebo šablónu blok (logo na svetlej ploche, text
-a tlačidlo na farebnej ploche so šikmou hranou; rozloženie podľa pomeru strán). Obrázky negeneruje, len skladá; žiadna
+farebný pruh s textom a logom, nálepku s logom, len logo, nič, alebo šablónu: blok (logo na svetlej ploche, text
+a tlačidlo na farebnej ploche so šikmou hranou) či panel (jednofarebná plocha s logom, veľkým nadpisom, podnadpisom
+a tlačidlom vo farbe akcentu). Šablóny volia rozloženie podľa pomeru strán. Obrázky negeneruje, len skladá; žiadna
 platená služba. Účty nečíta ani nemení, nahratie do účtu je samostatný krok po schválení.
 
 Použitie:
@@ -19,8 +20,8 @@ Použitie:
         # ukážky prekryvov na neutrálnom podklade do brand/ukazky/ (pre brand kartu)
 
 Sada (JSON): {"kanal": "pmax" | "demand-gen" | "gdn", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
-"contain", "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok", "nadpis", "podnadpis", "nalepka",
-"tlacidlo" (len blok),
+"contain", "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel", "nadpis", "podnadpis", "nalepka",
+"tlacidlo" (len šablóny),
 "farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
 "none", "logo_podklad": true, "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
 
@@ -84,7 +85,8 @@ EDGE_DIFF_WARN = 24                     # rozdiel farby okraja fotky a pozadia (
 CONTRAST_MIN = 4.5
 CONTRAST_LARGE, LARGE_TEXT_PX = 3.0, 24  # WCAG AA pre veľký text
 JPEG_QUALITY = 92
-OVERLAYS = ("pruh", "nalepka", "logo", "ziadny", "blok")
+TEMPLATES = ("blok", "panel")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
+OVERLAYS = ("pruh", "nalepka", "logo", "ziadny") + TEMPLATES
 LOGO_POS = ("bottom-left", "bottom-right", "top-left", "top-right", "none")
 # Slová, pri ktorých nálepka pôsobí ako tlačidlo (zásada „Misleading ad design“: samostatné tlačidlá bez kontextu).
 BUTTON_WORDS = ("kupit", "kup teraz", "klikni", "kliknite", "stiahnut", "stiahni", "prehrat", "objednat",
@@ -198,6 +200,12 @@ def output_name(fmt, set_name, banner_id):
 
 # ---------- kontrola textov ----------
 
+def panel_layout(size):
+    """Rozloženie šablóny panel: stacked (fotka hore, plocha dole), side (plocha vľavo), strip (pás)."""
+    r = size[0] / size[1]
+    return "stacked" if r < 0.9 else "side" if r <= 3 else "strip"
+
+
 def blok_layout(size):
     """Rozloženie šablóny blok podľa pomeru strán: stacked (logo hore, text dole), side (text vľavo), strip (pás)."""
     r = size[0] / size[1]
@@ -287,20 +295,20 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
         if b.get("farba", "akcent" if ov == "nalepka" and "akcent" in brand.get("farby", {}) else "primarna") \
                 not in brand.get("farby", {}):
             out.append(("CHYBA", bid, f"farba {b.get('farba')!r} v brand.json nie je"))
-        if ov in ("pruh", "blok") and not b.get("nadpis"):
+        if ov in ("pruh",) + TEMPLATES and not b.get("nadpis"):
             out.append(("CHYBA", bid, f"prekryv {ov} potrebuje nadpis"))
-        if channel == "gdn" and ov != "blok":
-            out.append(("CHYBA", bid, "kanál gdn (nahrávané bannery) vie zatiaľ len šablónu blok"))
-        if ov == "blok" and b.get("tlacidlo") and channel != "gdn":
+        if channel == "gdn" and ov not in TEMPLATES:
+            out.append(("CHYBA", bid, f"kanál gdn (nahrávané bannery) vie len šablóny ({', '.join(TEMPLATES)})"))
+        if ov in TEMPLATES and b.get("tlacidlo") and channel != "gdn":
             out.append(("POZOR", bid, "tlačidlo v obrázku pre PMax a Demand Gen: Google samostatné tlačidlá v obrázkoch "
                                       "podkladov zamieta, tlačidlo k reklame pridáva sám. Zváž banner bez poľa tlacidlo"))
-        if b.get("tlacidlo") and ov != "blok":
+        if b.get("tlacidlo") and ov not in TEMPLATES:
             out.append(("POZOR", bid, f"prekryv {ov} tlačidlo nekreslí, pole tlacidlo je zbytočné"))
         if ov == "nalepka" and not b.get("nalepka"):
             out.append(("CHYBA", bid, "prekryv nalepka potrebuje text nalepka"))
         if ov in ("logo", "ziadny") and banner_texts(b):
             out.append(("POZOR", bid, f"prekryv {ov} texty nepoužije, v sade sú zbytočne"))
-        texts = banner_texts(b) if ov in ("pruh", "nalepka", "blok") else []
+        texts = banner_texts(b) if ov in ("pruh", "nalepka") + TEMPLATES else []
         if ov == "nalepka" and button_like(b.get("nalepka")):
             out.append(("CHYBA", bid, f"nálepka „{b['nalepka']}“ pôsobí ako tlačidlo (výzva na klik alebo šípka); "
                                       f"Google samostatné tlačidlá v obrázku zamieta"))
@@ -461,6 +469,8 @@ def render(banner, fmt, brand, client, photo):
     safe = safe_px(fmt, size)
     if overlay == "blok":
         return render_blok(banner, fmt, brand, client, photo)
+    if overlay == "panel":
+        return render_panel(banner, fmt, brand, client, photo)
     band, band_zone = band_px(fmt, size)
 
     # 1) fotka
@@ -790,6 +800,186 @@ def render_blok(banner, fmt, brand, client, photo):
     return out, info
 
 
+def render_panel(banner, fmt, brand, client, photo):
+    """Šablóna panel: fotka a vedľa nej (alebo pod ňou) jednofarebná plocha s rovnou hranou, na nej logo, veľký
+    nadpis, podnadpis a tlačidlo vo farbe akcentu. V úzkom páse je tlačidlo na fotke. Plocha je v primárnej farbe,
+    ak na nej logo vidno, inak vo farbe pozadia s nadpisom v primárnej (pole farba to prebije).
+    Vracia (obrázok RGB, info) ako render."""
+    from PIL import Image, ImageDraw
+    w, h = FORMATS[fmt]
+    k = 2 if min(w, h) >= 600 else 4
+    W, H = w * k, h * k
+    short = min(W, H)
+    colors = brand["farby"]
+    primary = norm_hex(colors["primarna"])
+    paper = norm_hex(banner.get("pozadie") or colors.get("pozadie")) or "#ffffff"
+    text_col = norm_hex(colors.get("text")) or "#222222"
+    if banner.get("farba"):
+        fill = norm_hex(colors[banner["farba"]])
+    else:
+        lost = logo_lost_on(brand, client, hex_rgb(primary))
+        fill = paper if lost is not None and lost >= LOGO_LOST_SHARE else primary
+    light_panel = contrast(fill, paper) < 1.25
+    ink = primary if light_panel and contrast(primary, fill) >= CONTRAST_LARGE else text_on(fill, text_col)[0]
+    sub_ink = text_on(fill, text_col)[0]
+    accent = norm_hex(colors.get("akcent"))
+    btn_fill = accent if accent and contrast(accent, fill) >= 1.5 else (primary if fill != primary else paper)
+    btn_ink = text_on(btn_fill, text_col)[0]
+    info = {"format": fmt, "template": "panel", "boxes": [], "content_boxes": [], "text_px": [], "findings": [],
+            "contrast": contrast(ink, fill)}
+    sx0, sy0, sx1, sy1 = (v * k for v in safe_px(fmt, (w, h)))
+    gdn = fmt in GDN_FORMATS
+    layout = panel_layout((w, h))
+    canvas = Image.new("RGBA", (W, H), hex_rgb(fill) + (255,))
+    draw = ImageDraw.Draw(canvas)
+    src = photo.convert("RGB")
+    focus = tuple(banner.get("stred", (0.5, 0.5)))
+    radius_share = float(brand.get("rohy", 0))
+    button, sub = banner.get("tlacidlo"), banner.get("podnadpis")
+    min_px = (GDN_MIN_TEXT_PX if gdn else MIN_TEXT_SHARE * min(w, h) * 0.8) * k
+    head_at, text_at = measurer(brand, client, "nadpis"), measurer(brand, client, "text")
+
+    def place_photo(box):
+        x0, y0, x1, y1 = (round(v) for v in box)
+        crop, scale = cover_box(src.size, (x1 - x0, y1 - y0), focus)
+        canvas.paste(src.crop(crop).resize((x1 - x0, y1 - y0), Image.LANCZOS), (x0, y0))
+        info["scale"] = scale / k
+        info["photo_box"] = (0, 0, w, h)
+
+    def place_logo(box):
+        """Logo vpísané do box, zarovnané vľavo a zvislo na stred."""
+        logo = logo_image(brand, client, hex_rgb(fill))
+        if not logo:
+            info["findings"].append(("POZOR", "brand manuál nemá logo, banner je bez neho"))
+            return
+        if logo_lost(logo, hex_rgb(fill)) >= LOGO_LOST_SHARE:
+            info["findings"].append(("POZOR", "logo na farbe plochy splýva, daj ploche inú farbu (pole farba)"))
+        bw, bh = box[2] - box[0], box[3] - box[1]
+        scale = min(bw / logo.width, bh / logo.height)
+        lw, lh = max(1, round(logo.width * scale)), max(1, round(logo.height * scale))
+        x, y = round(box[0]), round(box[1] + (bh - lh) / 2)
+        canvas.alpha_composite(logo.resize((lw, lh), Image.LANCZOS), (x, y))
+        info["logo_box"] = (x, y, x + lw, y + lh)
+
+    def button_size(bpx):
+        return round(text_at(bpx)(button) + 2.6 * bpx), round(bpx * 2.5)
+
+    def draw_button(x0, y0, bpx):
+        bw_, bh_ = button_size(bpx)
+        draw.rounded_rectangle((x0, y0, x0 + bw_, y0 + bh_), radius=round(min(0.5, radius_share * 1.4) * bh_),
+                               fill=hex_rgb(btn_fill) + (255,))
+        draw.text((x0 + bw_ / 2, y0 + bh_ / 2), button, font=load_font(brand, client, "text", bpx),
+                  fill=hex_rgb(btn_ink) + (255,), anchor="mm")
+        info["content_boxes"].append((round(x0), round(y0), round(x0 + bw_), round(y0 + bh_)))
+        info["text_px"].append(bpx / k)
+
+    drop_sub = [False]
+
+    def place_stack(box, start_px, head_lines, sub_lines, with_button, top_gap=0.0):
+        """Nadpis a podnadpis od vrchu box, tlačidlo pri spodku. Najväčšie písmo, ktoré sa zmestí.
+        Vracia False, keď sa text nezmestí."""
+        x0, y0, x1, y1 = box
+        bw, bh = x1 - x0, y1 - y0
+        px = int(start_px)
+        while px >= min_px:
+            spx = max(round(px * 0.42), round(min_px))
+            bpx = max(round(px * 0.40), round(min_px * 1.1))
+            lines = wrap_lines(banner["nadpis"], bw, head_at(px), head_lines)
+            subs = wrap_lines(sub, bw, text_at(spx), sub_lines) if sub and not drop_sub[0] else []
+            btn_w, btn_h = button_size(bpx) if with_button else (0, 0)
+            head_h = len(lines) * px * 1.08 if lines else 0
+            sub_h = len(subs) * spx * 1.3 + (spx * 0.5 if subs else 0) if subs is not None else 0
+            total = top_gap * px + head_h + sub_h + (btn_h + px * 0.6 if with_button else 0)
+            if lines and subs is not None and total <= bh and btn_w <= bw:
+                break
+            px -= 1
+        else:
+            return False
+        # bez tlačidla text neostáva prilepený hore: posunie sa do voľného miesta pod logom
+        y = round(y0 + top_gap * px + (0 if with_button else (bh - total) * 0.35))
+        font = load_font(brand, client, "nadpis", px)
+        draw_text_block(draw, lines, font, x0, y, hex_rgb(ink) + (255,), line_gap=1.08)
+        tw = max(font.getlength(line) for line in lines)
+        yy = y + head_h
+        info["text_px"].append(px / k)
+        if subs:
+            sfont = load_font(brand, client, "text", spx)
+            draw_text_block(draw, subs, sfont, x0, round(yy + spx * 0.5), hex_rgb(sub_ink) + (255,), line_gap=1.3)
+            tw = max(tw, max(sfont.getlength(line) for line in subs))
+            yy += sub_h
+            info["text_px"].append(spx / k)
+        info["content_boxes"].append((round(x0), y, round(x0 + tw), round(yy)))
+        if with_button:
+            draw_button(x0, y1 - btn_h, bpx)
+        return True
+
+    def fit_or_report(box, start_px, head_lines, sub_lines, with_button, top_gap=0.0):
+        if place_stack(box, start_px, head_lines, sub_lines, with_button, top_gap):
+            return
+        if with_button and place_stack(box, start_px, head_lines, sub_lines, False, top_gap):
+            info["findings"].append(("INFO", f"tlačidlo sa do formátu {fmt} nezmestilo, banner je bez neho"))
+            return
+        if sub and not drop_sub[0]:                         # posledná možnosť: bez podnadpisu
+            drop_sub[0] = True
+            if place_stack(box, start_px, head_lines, 0, False, top_gap):
+                info["findings"].append(("INFO", f"podnadpis sa do formátu {fmt} nezmestil, banner je bez neho"))
+                return
+        info["findings"].append(("CHYBA", f"text „{banner['nadpis']}“ sa do šablóny panel vo formáte {fmt} nezmestí, skráť ho"))
+
+    pad = max(0.06 * short, sx0) if gdn else 0              # nahrávaný banner: vnútorný okraj plochy
+    if layout == "side":
+        pw = (0.46 if gdn else 0.52) * W
+        place_photo((pw, 0, W, H))
+        info["boxes"].append((0, 0, round(pw), H))
+        x0, x1 = (pad, pw - pad) if gdn else (sx0, pw - 0.04 * W)
+        top = pad if gdn else BLOK_LOGO_TOP["default"] * H
+        logo_h = 0.085 * H
+        place_logo((x0, top, x1, top + logo_h))
+        fit_or_report((x0, top + logo_h, x1, (H - pad) if gdn else sy1), 0.20 * short, 3, 2, bool(button), top_gap=0.55)
+    elif layout == "stacked":
+        if fmt == "vertical":                               # 9:16: obsah končí v 80 % výšky
+            py = (0.50 if button else 0.56) * H
+        else:
+            py = (0.56 if button or gdn else 0.64) * H
+        place_photo((0, 0, W, py))
+        info["boxes"].append((0, round(py), W, H))
+        x0, x1 = (pad, W - pad) if gdn else (sx0, sx1)
+        top = py + (pad if gdn else 0.035 * H)
+        logo_h = (0.045 if W / H < 0.6 else 0.06) * H
+        place_logo((x0, top, x1, top + logo_h))
+        fit_or_report((x0, top + logo_h, x1, (H - pad) if gdn else sy1), 0.17 * W, 3, 2, bool(button), top_gap=0.5)
+    else:                                                   # strip: plocha s logom a textom, tlačidlo na fotke
+        roomy = h >= 200
+        pw = (0.42 if roomy else 0.52) * W
+        place_photo((pw, 0, W, H))
+        info["boxes"].append((0, 0, round(pw), H))
+        m = 0.10 * H if roomy else 0.12 * H
+        if roomy:                                           # logo nad textom
+            logo_h = 0.22 * H
+            place_logo((m * 1.4, m, pw - m, m + logo_h))
+            fit_or_report((m * 1.4, m + logo_h, pw - m, H - m), 0.30 * H, 1, 1, False, top_gap=0.35)
+        else:                                               # logo vľavo, text vedľa
+            lw_box = 0.34 * pw
+            place_logo((m, m * 1.6, m + lw_box, H - m * 1.6))
+            fit_or_report((m + lw_box + 0.04 * pw, m, pw - m * 0.6, H - m), 0.40 * H, 2 if w < 400 else 1, 1, False)
+        if button:
+            bpx = round((0.11 if roomy else 0.17 if w >= 400 else 0.13) * H)
+            btn_w, btn_h = button_size(bpx)
+            if btn_w <= (W - pw) * 0.8:
+                draw_button(W - 0.03 * W - btn_w, (H - btn_h) / 2, bpx)
+            else:
+                info["findings"].append(("INFO", f"tlačidlo sa do formátu {fmt} nezmestilo, banner je bez neho"))
+
+    out = canvas.convert("RGB").resize((w, h), Image.LANCZOS)
+    scale_box = lambda b: tuple(round(v / k) for v in b)
+    info["boxes"] = [scale_box(b) for b in info["boxes"]]
+    info["content_boxes"] = [scale_box(b) for b in info["content_boxes"]]
+    if info.get("logo_box"):
+        info["logo_box"] = scale_box(info["logo_box"])
+    info["text_px"] = [round(v) for v in info["text_px"]]
+    return out, info
+
+
 def lint_render(info, size, file_bytes=None):
     """Nálezy k hotovému obrázku z čísel, ktoré vrátil render: [(závažnosť, text)]."""
     out = list(info.get("findings", []))
@@ -801,7 +991,7 @@ def lint_render(info, size, file_bytes=None):
             out.append(("CHYBA", f"text alebo logo je mimo bezpečnej zóny {fmt} (obdĺžnik {box}, zóna {safe})"))
     min_px = GDN_MIN_TEXT_PX if fmt in GDN_FORMATS else MIN_TEXT_SHARE * min(w, h)
     if info.get("logo_box") and not inside(info["logo_box"], safe):
-        out.append(("INFO", "logo je mimo bezpečnej zóny (šablóna blok ho dáva vyššie): v umiestnení, kde Google "
+        out.append(("INFO", "logo je mimo bezpečnej zóny (šablóna ho dáva vyššie): v umiestnení, kde Google "
                             "obrázok orezáva alebo prekrýva ovládaním, môže byť logo odrezané či zakryté"))
     for px in info.get("text_px", []):
         if px < min_px:
@@ -818,7 +1008,7 @@ def lint_render(info, size, file_bytes=None):
         out.append(("POZOR", f"fotka sa pre {fmt} zväčšuje {scale:.2f}×, pozri ostrosť"))
     overlay = sum(area(b) for b in info.get("boxes", [])) / (w * h)
     info["overlay_share"] = overlay
-    if overlay > OVERLAY_SHARE_INFO and info.get("template") != "blok":     # šablóna blok má plochy v návrhu
+    if overlay > OVERLAY_SHARE_INFO and not info.get("template"):           # šablóny majú plochy v návrhu
         out.append(("INFO", f"prekryv zaberá {overlay * 100:.0f} % plochy (náš prah {OVERLAY_SHARE_INFO * 100:.0f} %)"))
     pb = info.get("photo_box")
     if pb and area(pb) < w * h:
