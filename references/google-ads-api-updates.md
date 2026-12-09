@@ -3,8 +3,9 @@
 Prehľad toho, čo sa cez Google Ads API dá a nedá robiť, a zmien po verziách s dopadom na prácu s nástrojom.
 Release notes: https://developers.google.com/google-ads/api/docs/release-notes
 
-**Stav k 12/2026:** posledná verzia v release notes je **v26.2** (2026-11-11). Nástroj používa knižnicu
-`google-ads` **35.1.0** (pripnutá v `requirements.txt`), ktorá volá **v26.2** a obsahuje v23 až v26.
+**Stav k 9. 12. 2026:** posledná verzia v release notes je **v26.3** (2026-12-09). Nástroj používa knižnicu
+`google-ads` **35.1.0** (pripnutá v `requirements.txt`), ktorá volá **v26.2** a obsahuje v23 až v26. Typy v26.3
+(`LiftOutcome`, `PartnerMatchUserListView`) pozná až 35.2.0; skripty ich nepoužívajú.
 Pred použitím poľa z novšej verzie over, že ho knižnica pozná. Skripty verziu API natvrdo nemajú, berú predvolenú
 verziu knižnice. Staršia knižnica než 33.0.0 nepozná migrácie kampaní, lift metriky ani URL nastavenia na
 `asset_group`; 35.0.0 treba na prioritu kanálov, 35.1.0 na `OVERLAY_TEXT_ON_VIDEOS`.
@@ -14,6 +15,18 @@ Odmietať ho začne budúca major verzia bez oznámeného dátumu (stránka api-
 
 **Ukončené funkcie** nie sú v release notes, ale na https://developers.google.com/google-ads/api/docs/deprecations;
 pri kontrole release notes prejdi aj túto stránku.
+Stav 2026-12-09, čo sa týka práce s nástrojom a inde v tomto súbore nie je:
+- **Reklamy len na volanie** (`CallAdInfo`): nové sa nedajú založiť od 1. 1. 2026, existujúce prestanú bežať
+  **vo februári 2027** a API ich potom nepozná. Náhrada: RSA s assetom hovoru.
+- **Minimálny denný rozpočet Demand Gen** (od 1. 4. 2026): rozpočet pod minimom (asi 5 USD, v mene účtu
+  `currency_constant.demand_gen_info.minimum_budget_per_day_micros`, v26+) vráti
+  `CampaignBudgetError.BUDGET_BELOW_PER_DAY_MINIMUM`; bežiaca kampaň až pri úprave rozpočtu alebo trvania.
+- **Uchovávanie dát** (od 1. 6. 2026): denné, hodinové a týždenné dáta 37 mesiacov, mesačné a ročné 11 rokov.
+  Porovnanie po dňoch staršie než 3 roky už API nevráti.
+- **Upload offline konverzií a Customer Match cez Google Ads API** je pre tých, čo ho v rozhodnom období nevolali,
+  zavretý (`CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE`); náhrada je Data Manager API (neoverené volaním).
+**Koniec verzií** (stránka sunset-dates, 2026-12-09): v23 február 2027, v24 máj 2027, v25 august 2027, v26 november
+2027; v27 je ohlásená na január 2027. Skripty volajú predvolenú verziu knižnice, koniec v23 sa ich netýka.
 
 ---
 
@@ -67,6 +80,19 @@ pri kontrole release notes prejdi aj túto stránku.
 - **Traffic diversity** (report stratégie ponúk) v API nie je.
 
 ## Verzie
+
+### v26.3 — 2026-12-09 (minor, bez breaking zmien)
+Knižnica: `google-ads` **35.2.0** (nástroj má pripnutú 35.1.0). Zapísané z release notes, na účtoch neoverené.
+Nič, čo by menilo dnešné skripty.
+- **Výsledok lift štúdie ako enum** (`LiftOutcome`: `POSITIVE_LIFT_DETECTED`, `AB_WINNER_WITH_LIFT`,
+  `AB_WINNER_PARITY_VS_CONTROL`, `NO_SIGNIFICANT_LIFT`, `NOT_ENOUGH_DATA`, `STUDY_IN_PROGRESS_WITH_LIFT`,
+  `STUDY_IN_PROGRESS_NO_LIFT_YET`, `STUDY_IN_PROGRESS_COLLECTING_DATA`) v metrikách `brand_lift_outcome`,
+  `conversion_lift_outcome` a `search_lift_outcome`. Lift reporting je len pre účty na zozname povolených.
+- **Nový report `partner_match_user_list_view`** (zoznamy Partner Match: `partner_customer_id`, `partner_name`,
+  `metrics.partner_match_impressions`, `partner_match_cost_micros`; dáta od 27. 10. 2026, segmenty kampaň, skupina,
+  dátum). Súčet cez zoznamy ráta zobrazenie aj náklad viackrát. Nástroj ho nečíta.
+- Bez dopadu: spresnené komentáre k `MutateCustomerUserAccessInvitationResult` (`resource_name` len pri zápise bez
+  schvaľovania viacerými osobami, inak `multi_party_auth_review`) a ďalšie metriky pre segmenty hotelov a vertikál.
 
 ### v26.2 — 2026-11-11 (minor, bez breaking zmien)
 Knižnica: `google-ads` **35.1.0**. Overené len čítaním. V nástroji:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.19 (9. 12. 2026)
+
+- **Novinky Google Ads API (`references/google-ads-api-updates.md`):** doplnená verzia v26.3 z 9. 12. 2026 (výsledok
+  lift štúdie ako hotový verdikt, report zoznamov Partner Match), bez zmien, ktoré by sa týkali skriptov. Pribudol
+  stav ukončených funkcií (reklamy len na volanie končia vo februári 2027, minimálny denný rozpočet Demand Gen,
+  uchovávanie denných dát 37 mesiacov) a koniec verzií API.
+
 ## 1.0.18 (9. 12. 2026)
 
 - **Bannery:** príkaz `/bannery` a vzor sady `operations/bannery/sada-vzor.json` ukazujú šablónu `blok` a kanál
