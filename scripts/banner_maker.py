@@ -21,7 +21,7 @@ Použitie:
 
 Sada (JSON): {"kanal": "pmax" | "demand-gen" | "gdn", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
 "contain", "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel", "nadpis", "podnadpis", "nalepka",
-"tlacidlo" (len šablóny),
+"tlacidlo" (len šablóny), "tlacidlo_na_fotke": true, "plocha_hore": true, "web" (len panel),
 "farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
 "none", "logo_podklad": true, "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
 
@@ -302,6 +302,9 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
         if ov in TEMPLATES and b.get("tlacidlo") and channel != "gdn":
             out.append(("POZOR", bid, "tlačidlo v obrázku pre PMax a Demand Gen: Google samostatné tlačidlá v obrázkoch "
                                       "podkladov zamieta, tlačidlo k reklame pridáva sám. Zváž banner bez poľa tlacidlo"))
+        for key in ("tlacidlo_na_fotke", "plocha_hore", "web"):
+            if b.get(key) and ov != "panel":
+                out.append(("POZOR", bid, f"pole {key} číta len šablóna panel"))
         if b.get("tlacidlo") and ov not in TEMPLATES:
             out.append(("POZOR", bid, f"prekryv {ov} tlačidlo nekreslí, pole tlacidlo je zbytočné"))
         if ov == "nalepka" and not b.get("nalepka"):
@@ -927,27 +930,63 @@ def render_panel(banner, fmt, brand, client, photo):
         info["findings"].append(("CHYBA", f"text „{banner['nadpis']}“ sa do šablóny panel vo formáte {fmt} nezmestí, skráť ho"))
 
     pad = max(0.06 * short, sx0) if gdn else 0              # nahrávaný banner: vnútorný okraj plochy
+    web = banner.get("web")
+    on_photo = bool(button) and bool(banner.get("tlacidlo_na_fotke"))
+
+    def button_on_photo(photo_box, bpx):
+        """Tlačidlo v pravom dolnom rohu fotky (v bezpečnej zóne). False, keď sa nezmestí."""
+        btn_w, btn_h = button_size(bpx)
+        m = 0.05 * short
+        x1 = min(photo_box[2] - m, sx1)
+        y1 = min(photo_box[3] - m, sy1)
+        if btn_w > (photo_box[2] - photo_box[0]) - 2 * m or y1 - btn_h < photo_box[1] + m:
+            info["findings"].append(("INFO", f"tlačidlo sa na fotku vo formáte {fmt} nezmestilo, banner je bez neho"))
+            return False
+        draw_button(x1 - btn_w, y1 - btn_h, bpx)
+        return True
+
+    def panel_content(x0, x1, top, bottom, logo_h, start_px, photo_box):
+        """Logo, text, adresa webu a tlačidlo (na ploche, alebo na fotke) v jednom stĺpci plochy."""
+        place_logo((x0, top, x1, top + logo_h))
+        if web:                                             # malý riadok s adresou pri spodku plochy
+            wpx = max(round(min_px), round(0.028 * short))
+            wfont = load_font(brand, client, "text", wpx)
+            if wfont.getlength(web) <= x1 - x0:
+                draw.text((x0, bottom - wpx * 1.25), web, font=wfont, fill=hex_rgb(sub_ink) + (255,))
+                info["content_boxes"].append((round(x0), round(bottom - wpx * 1.25), round(x0 + wfont.getlength(web)), round(bottom)))
+                info["text_px"].append(wpx / k)
+                bottom -= wpx * 2.2
+            else:
+                info["findings"].append(("INFO", f"adresa webu sa do formátu {fmt} nezmestila, banner je bez nej"))
+        fit_or_report((x0, top + logo_h, x1, bottom), start_px, 3, 2, bool(button) and not on_photo, top_gap=0.5)
+        if on_photo:
+            button_on_photo(photo_box, max(round(min_px * 1.1), round(0.045 * short)))
+
     if layout == "side":
         pw = (0.46 if gdn else 0.52) * W
         place_photo((pw, 0, W, H))
         info["boxes"].append((0, 0, round(pw), H))
         x0, x1 = (pad, pw - pad) if gdn else (sx0, pw - 0.04 * W)
         top = pad if gdn else BLOK_LOGO_TOP["default"] * H
-        logo_h = 0.085 * H
-        place_logo((x0, top, x1, top + logo_h))
-        fit_or_report((x0, top + logo_h, x1, (H - pad) if gdn else sy1), 0.20 * short, 3, 2, bool(button), top_gap=0.55)
+        panel_content(x0, x1, top, (H - pad) if gdn else sy1, 0.085 * H, 0.20 * short, (pw, 0, W, H))
     elif layout == "stacked":
-        if fmt == "vertical":                               # 9:16: obsah končí v 80 % výšky
-            py = (0.50 if button else 0.56) * H
-        else:
-            py = (0.56 if button or gdn else 0.64) * H
-        place_photo((0, 0, W, py))
-        info["boxes"].append((0, round(py), W, H))
         x0, x1 = (pad, W - pad) if gdn else (sx0, sx1)
-        top = py + (pad if gdn else 0.035 * H)
         logo_h = (0.045 if W / H < 0.6 else 0.06) * H
-        place_logo((x0, top, x1, top + logo_h))
-        fit_or_report((x0, top + logo_h, x1, (H - pad) if gdn else sy1), 0.17 * W, 3, 2, bool(button), top_gap=0.5)
+        if banner.get("plocha_hore"):                       # plocha nad fotkou
+            py = 0.50 * H
+            place_photo((0, py, W, H))
+            info["boxes"].append((0, 0, W, round(py)))
+            top = pad if gdn else BLOK_LOGO_TOP.get(fmt, BLOK_LOGO_TOP["default"]) * H
+            panel_content(x0, x1, top, py - (pad if gdn else 0.03 * H), logo_h, 0.17 * W, (0, py, W, H))
+        else:
+            if fmt == "vertical":                           # 9:16: obsah končí v 80 % výšky
+                py = (0.50 if button and not on_photo else 0.56) * H
+            else:
+                py = (0.56 if (button and not on_photo) or gdn else 0.64) * H
+            place_photo((0, 0, W, py))
+            info["boxes"].append((0, round(py), W, H))
+            top = py + (pad if gdn else 0.035 * H)
+            panel_content(x0, x1, top, (H - pad) if gdn else sy1, logo_h, 0.17 * W, (0, 0, W, py))
     else:                                                   # strip: plocha s logom a textom, tlačidlo na fotke
         roomy = h >= 200
         pw = (0.42 if roomy else 0.52) * W

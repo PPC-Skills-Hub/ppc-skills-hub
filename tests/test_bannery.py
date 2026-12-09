@@ -238,6 +238,9 @@ class SpecCheck(unittest.TestCase):
                                              "podnadpis": "Podnadpis", "tlacidlo": "Viac info"}]}
         self.assertEqual(bm.check_spec(gdn, BRAND, ""), [])
         self.assertEqual(severities(bm.check_spec(dict(gdn, kanal="pmax"), BRAND, "")), ["POZOR", "INFO"])
+        blok = {"kanal": "gdn", "bannery": [{"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "blok", "nadpis": "N",
+                                              "plocha_hore": True, "web": "www.priklad.sk"}]}
+        self.assertEqual(severities(bm.check_spec(blok, BRAND, "")), ["POZOR", "POZOR"])    # polia len pre panel
 
     def test_block_layout_by_aspect_ratio(self):
         got = {f: bm.blok_layout(size) for f, size in bm.FORMATS.items()}

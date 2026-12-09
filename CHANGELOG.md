@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.20 (10. 12. 2026)
+
+- **Bannery, varianty šablóny `panel`:** nové polia sady `tlacidlo_na_fotke` (tlačidlo v rohu fotky vo všetkých
+  formátoch), `plocha_hore` (plocha nad fotkou vo formátoch na výšku) a `web` (malý riadok s adresou na ploche).
+  Podobná predloha tak nepotrebuje novú šablónu.
+
 ## 1.0.19 (10. 12. 2026)
 
 - **Bannery, nová šablóna `panel`:** vedľa fotky (na výšku pod ňou) je jednofarebná plocha s rovnou hranou, na nej

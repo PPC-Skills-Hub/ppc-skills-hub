@@ -94,6 +94,9 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
   logo, veľký krátky nadpis, podnadpis až na dva riadky a `tlacidlo` vo farbe akcentu; v úzkom páse je tlačidlo na
   fotke. Plocha je v primárnej farbe, ak na nej logo vidno; inak vo farbe pozadia s nadpisom v primárnej. Pole
   `farba` to prebije. Hodí sa na ponuku s krátkym nadpisom (do asi 15 znakov vyjde naozaj veľký).
+  Varianty tej istej šablóny (polia sady): `tlacidlo_na_fotke: true` dá tlačidlo do rohu fotky vo všetkých
+  formátoch, `plocha_hore: true` dá vo formátoch na výšku plochu nad fotku, `web` pridá na spodok plochy malý
+  riadok s adresou. Podobnú predlohu preto nestavaj ako novú šablónu, najprv skús tieto polia.
 
 **Nahrávané bannery Obsahovej siete (`kanal: gdn`):** rozmery 300×600, 160×600, 300×250, 336×280, 970×250, 728×90
 a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok` a `panel`. Tlačidlo v nich je bežné.

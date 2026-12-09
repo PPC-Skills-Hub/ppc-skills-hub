@@ -21,7 +21,7 @@
     },
     {
       "id": "realizacia-panel",
-      "_k_sablone": "Šablóna panel: jednofarebná plocha s logom, veľkým krátkym nadpisom a podnadpisom; tlacidlo len v sade s kanálom gdn.",
+      "_k_sablone": "Šablóna panel: jednofarebná plocha s logom, veľkým krátkym nadpisom a podnadpisom; tlacidlo len v sade s kanálom gdn. Varianty: tlacidlo_na_fotke, plocha_hore (formáty na výšku), web (riadok s adresou).",
       "fotka": "zdroj/realizacia.jpg",
       "stred": [
         0.5,
