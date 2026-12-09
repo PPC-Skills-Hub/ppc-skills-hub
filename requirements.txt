@@ -3,7 +3,7 @@
 #   python3 -m venv .venv && .venv/bin/pip install -r requirements.lock
 # Po zmene tohto súboru: .venv/bin/pip install -r requirements.txt, testy, potom
 #   .venv/bin/python scripts/lock_requirements.py   (prepíše requirements.lock; commitni oba)
-google-ads==35.1.0
+google-ads==35.2.0
 google-api-core==2.44.0
 google-auth==2.56.2
 google-auth-oauthlib==1.4.0

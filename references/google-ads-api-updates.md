@@ -4,11 +4,10 @@ Prehľad toho, čo sa cez Google Ads API dá a nedá robiť, a zmien po verziác
 Release notes: https://developers.google.com/google-ads/api/docs/release-notes
 
 **Stav k 9. 12. 2026:** posledná verzia v release notes je **v26.3** (2026-12-09). Nástroj používa knižnicu
-`google-ads` **35.1.0** (pripnutá v `requirements.txt`), ktorá volá **v26.2** a obsahuje v23 až v26. Typy v26.3
-(`LiftOutcome`, `PartnerMatchUserListView`) pozná až 35.2.0; skripty ich nepoužívajú.
+`google-ads` **35.2.0** (pripnutá v `requirements.txt`), ktorá volá **v26.3** a obsahuje v23 až v26.
 Pred použitím poľa z novšej verzie over, že ho knižnica pozná. Skripty verziu API natvrdo nemajú, berú predvolenú
 verziu knižnice. Staršia knižnica než 33.0.0 nepozná migrácie kampaní, lift metriky ani URL nastavenia na
-`asset_group`; 35.0.0 treba na prioritu kanálov, 35.1.0 na `OVERLAY_TEXT_ON_VIDEOS`.
+`asset_group`; 35.0.0 treba na prioritu kanálov, 35.1.0 na `OVERLAY_TEXT_ON_VIDEOS`, 35.2.0 na typy v26.3.
 **Developer token:** ukončený 9. 9. 2026, prístup patrí Cloud projektu, v ktorom je OAuth klient; poslaný token API
 ignoruje a volanie bez neho funguje. Skripty, commandy a príklady ho neposielajú.
 Odmietať ho začne budúca major verzia bez oznámeného dátumu (stránka api-policy/developer-token).
@@ -82,7 +81,7 @@ Stav 2026-12-09, čo sa týka práce s nástrojom a inde v tomto súbore nie je:
 ## Verzie
 
 ### v26.3 — 2026-12-09 (minor, bez breaking zmien)
-Knižnica: `google-ads` **35.2.0** (nástroj má pripnutú 35.1.0). Zapísané z release notes, na účtoch neoverené.
+Knižnica: `google-ads` **35.2.0**. Overené len čítaním.
 Nič, čo by menilo dnešné skripty.
 - **Výsledok lift štúdie ako enum** (`LiftOutcome`: `POSITIVE_LIFT_DETECTED`, `AB_WINNER_WITH_LIFT`,
   `AB_WINNER_PARITY_VS_CONTROL`, `NO_SIGNIFICANT_LIFT`, `NOT_ENOUGH_DATA`, `STUDY_IN_PROGRESS_WITH_LIFT`,

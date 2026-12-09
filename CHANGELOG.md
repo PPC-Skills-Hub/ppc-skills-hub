@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.20 (9. 12. 2026)
+
+- **Knižnica `google-ads` 35.2.0** (predtým 35.1.0), volá Google Ads API v26.3. Ostatné balíky bez zmeny. Po
+  stiahnutí aktualizácie spusti `.venv/bin/python -m pip install -r requirements.lock`; kým to neurobíš, skripty
+  na nesúlad upozornia a bežia ďalej so starou knižnicou.
+
 ## 1.0.19 (9. 12. 2026)
 
 - **Novinky Google Ads API (`references/google-ads-api-updates.md`):** doplnená verzia v26.3 z 9. 12. 2026 (výsledok
