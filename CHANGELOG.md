@@ -6,7 +6,7 @@
   formátoch je na stred s väčším odstupom od textu. Malé nahrávané bannery sa ukladajú bez podvzorkovania farby,
   takže okolo bieleho tlačidla nevzniká tieň.
   Vo vysokých formátoch je na stred aj nadpis, v ostatných formátoch na výšku a v štvorci je tlačidlo vpravo pod textom.
-  Pás 970×250 má tlačidlo pod textom a väčšie písmo.
+  Pás 970×250 má tlačidlo vpravo pod textom a väčšie písmo.
 
 ## 1.0.14 (10. 12. 2026)
 
