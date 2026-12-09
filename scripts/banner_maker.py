@@ -57,6 +57,7 @@ GDN_FORMATS = {"300x600": (300, 600), "160x600": (160, 600), "300x250": (300, 25
 FORMATS.update(GDN_FORMATS)
 FILE_PREFIX.update({k: f"gdn-{k}" for k in GDN_FORMATS})
 GDN_MAX_BYTES = 150 * 1024
+BUTTON_RADIUS = 0.45                    # zaoblenie tlačidla ako podiel zaoblenia z manuálu (rohy)
 GDN_MIN_TEXT_PX = 10                    # najmenšie písmo v malom banneri (naša hodnota)
 CHANNEL_FORMATS = {"pmax": ("landscape", "square", "portrait"),
                    "demand-gen": ("landscape", "square", "portrait", "vertical"),
@@ -636,7 +637,7 @@ def render_blok(banner, fmt, brand, client, photo):
 
     keep_button_off = [False]
 
-    def place_text(box, start_px, max_lines, button_right=False):
+    def place_text(box, start_px, max_lines, button_right=False, button_center=False, gap=0.7):
         """Nadpis, podnadpis a tlačidlo do box; zvislo na stred. Pri button_right je tlačidlo vpravo od textu."""
         x0, y0, x1, y1 = box
         bw, bh = x1 - x0, y1 - y0
@@ -654,7 +655,7 @@ def render_blok(banner, fmt, brand, client, photo):
             sub_ok = not sub or text_at(spx)(sub) <= text_w
             total = (len(lines) * px * 1.16 if lines else 0) + (spx * 1.5 if sub else 0)
             if button and not button_right:
-                total += btn_h + px * 0.7
+                total += btn_h + px * gap
             if lines and sub_ok and total <= bh and btn_w <= bw and btn_h <= bh:
                 break
             px -= 1
@@ -662,7 +663,7 @@ def render_blok(banner, fmt, brand, client, photo):
             if button and not keep_button_off[0]:           # malý formát: skús to bez tlačidla
                 keep_button_off[0] = True
                 info["findings"].append(("INFO", f"tlačidlo sa do formátu {fmt} nezmestilo, banner je bez neho"))
-                return place_text(box, start_px, max_lines, button_right)
+                return place_text(box, start_px, max_lines, button_right, button_center, gap)
             info["findings"].append(("CHYBA", f"text „{banner['nadpis']}“ sa do šablóny blok vo formáte {fmt} nezmestí, skráť ho"))
             return
         y = round(y0 + (bh - total) / 2)
@@ -679,11 +680,11 @@ def render_blok(banner, fmt, brand, client, photo):
             info["text_px"].append(spx / k)
         info["content_boxes"].append((x0, y, round(x0 + tw), round(yy)))
         if button:
-            bx0 = x1 - btn_w if button_right else x0
-            by0 = round(y0 + (bh - btn_h) / 2) if button_right else round(yy + px * 0.7)
+            bx0 = x1 - btn_w if button_right else round((W - btn_w) / 2) if button_center else x0
+            by0 = round(y0 + (bh - btn_h) / 2) if button_right else round(yy + px * gap)
             # Tlačidlo vo farbe pozadia s textom v primárnej; ak by sa nečítal, v najčitateľnejšej farbe.
             b_ink = primary if contrast(primary, paper) >= CONTRAST_MIN else text_on(paper)[0]
-            draw.rounded_rectangle((bx0, by0, bx0 + btn_w, by0 + btn_h), radius=round(radius_share * btn_h),
+            draw.rounded_rectangle((bx0, by0, bx0 + btn_w, by0 + btn_h), radius=round(radius_share * BUTTON_RADIUS * btn_h),
                                    fill=hex_rgb(paper) + (255,))
             bfont = load_font(brand, client, "text", bpx)
             draw.text((bx0 + btn_w / 2, by0 + btn_h / 2), button, font=bfont, fill=hex_rgb(b_ink) + (255,), anchor="mm")
@@ -698,11 +699,14 @@ def render_blok(banner, fmt, brand, client, photo):
         panel = (0.50 if fmt == "vertical" else 0.60 if tall else 0.58 if fmt in CHANNEL_FORMATS["demand-gen"] else 0.53) * H
         place_photo((0, top - slant, W, panel + slant))
         draw.polygon([(0, 0), (W, 0), (W, top + slant / 2), (0, top - slant / 2)], fill=fill_w)
-        draw.polygon([(0, panel + slant / 2), (W, panel - slant / 2), (W, H), (0, H)], fill=fill_p)
+        # obe šikmé hrany idú rovnakým smerom: zľava doprava nadol
+        draw.polygon([(0, panel - slant / 2), (W, panel + slant / 2), (W, H), (0, H)], fill=fill_p)
         info["boxes"] += [(0, 0, W, round(top)), (0, round(panel), W, H)]
         place_logo((sx0, sy0, sx1, sy0 + logo_h))
         inset = sx0 + (0.10 * W if tall and fmt != "160x600" else 0)
-        place_text((inset, panel + slant / 2 + 0.02 * H, sx1, sy1), 0.085 * short, 4)
+        # vysoký formát: tlačidlo na stred šírky a ďalej od textu
+        place_text((inset, panel + slant / 2 + 0.02 * H, sx1, sy1), 0.085 * short, 4,
+                   button_center=tall, gap=1.5 if tall else 0.7)
     elif layout == "side":
         slant = 0.10 * H
         pw = 0.53 * W                                       # stred šikmej hrany ľavej plochy
@@ -858,11 +862,12 @@ def cmd_build(args):
         for fmt in [f for f in formats if f in (b.get("formaty") or formats)]:
             image, info = render(b, fmt, brand, args.client, photo)
             path = out_dir / output_name(fmt, args.set, b["id"])
-            image.save(path, "JPEG", quality=JPEG_QUALITY, optimize=True)
+            sub = {"subsampling": 0} if fmt in GDN_FORMATS else {}     # malý banner: bez podvzorkovania farby,
+            image.save(path, "JPEG", quality=JPEG_QUALITY, optimize=True, **sub)   # inak má biele tlačidlo okolo seba tieň
             quality = JPEG_QUALITY
             while fmt in GDN_FORMATS and path.stat().st_size > GDN_MAX_BYTES and quality > 60:
                 quality -= 6                                  # nahrávaný banner: najviac 150 kB
-                image.save(path, "JPEG", quality=quality, optimize=True)
+                image.save(path, "JPEG", quality=quality, optimize=True, **sub)
             lint = lint_render(info, FORMATS[fmt], path.stat().st_size)
             errors += sum(1 for s, _ in lint if s == "CHYBA")
             rows.append((b, fmt, path, info, lint))

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.15 (10. 12. 2026)
+
+- **Bannery, šablóna `blok`:** obe šikmé hrany idú rovnakým smerom, tlačidlo má menšie zaoblenie a vo vysokých
+  formátoch je na stred s väčším odstupom od textu. Malé nahrávané bannery sa ukladajú bez podvzorkovania farby,
+  takže okolo bieleho tlačidla nevzniká tieň.
+
 ## 1.0.14 (10. 12. 2026)
 
 - **Destilát obsahovej siete (`references/gdn-tactics.md`):** ktoré formáty reklám Demand Gen na obsahovej sieti
