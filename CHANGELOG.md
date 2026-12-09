@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.10 (9. 12. 2026)
+
+- **Kampaň na brand konkurentov len po hodnotení.** Skill `google-ads-search-campaigns` má novú sekciu „Kampaň
+  na brand konkurentov“. Pred návrhom ohodnotí každého konkurenta (spustiť, test, nespúšťať) podľa hľadanosti
+  porovnávacích dopytov, konverzií z dopytov s jeho menom za 90 dní a únosného CPC oproti hornej ponuke na vrch
+  stránky. Dopyty triedi podľa zámeru, kampaň je vždy vlastná, bez voľnej zhody a bez mena konkurenta v texte,
+  prognóza ráta najviac s 10 % hľadanosti. Kontroly po 14 a 30 dňoch patria do plánu rozbehu.
+- **Vzor štruktúry pre služby** už nemá skupinu „Konkurenčné alternatívy“ v bežnej kampani; slová s menom
+  konkurenta idú do vlastnej kampane. To isté v tabuľke priorít skillu `google-ads-keyword-research`.
+- **Zoznam negatív pre SK a CZ** má nový blok „Kampaň na konkurenciu“: zákaznícke dopyty na konkurenta
+  (prihlásenie, kontakt, predajňa, leták, zľavový kód) v slovenčine, češtine a maďarčine. Do univerzálneho
+  zoznamu nepatrí.
+
 ## 1.0.9 (9. 12. 2026)
 
 - **Nový príkaz `/bannery`: obrázky pre Performance Max a Demand Gen z fotiek klienta.** Pre klientov, ktorí

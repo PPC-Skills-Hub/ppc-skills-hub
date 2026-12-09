@@ -76,11 +76,12 @@ Kampaň: [Produkt/Služba] - [Lokalita]
 │   napr. "kupit crm system", "cena crm", "crm na predaj"
 ├── Ad Group 2: [Produktové / Kategória]
 │   napr. "b2b sales softver", "cloud crm", "crm pre firmy"
-├── Ad Group 3: [Konkurenčné alternatívy]
-│   napr. "salesforce alternativa", "hubspot vs pipedrive"
-└── Ad Group 4: [Problem-Solving / RLSA]
+└── Ad Group 3: [Problem-Solving / RLSA]
     napr. "ako sledovat obchodne leady", "sprava kontaktov"
 ```
+
+Slová s menom konkurenta („salesforce alternativa“, „hubspot vs pipedrive“) do tejto kampane nepatria. Idú do
+vlastnej kampane a len po hodnotení konkurenta, viď „Kampaň na brand konkurentov“ nižšie.
 
 ### Ideálna STAG štruktúra — E-commerce (vzor)
 
@@ -112,7 +113,71 @@ Kampaň: [E-shop Brand] - [Lokalita] - Brand
   prvých produktov), kampaň na ňu nespúšťaj. Postup: Krok 0 v `google-ads-keyword-research` (viď Discovery vyššie).
 - **Problem-Solving ad groups** pri e-commerce zvyčajne nefungujú (informačné dopyty typu "ako vybrať bežecké topánky" majú CVR pod 0,5 %). Použi ich len ako RLSA.
 
-**Ad Group 4 (Problem-Solving)** pri službách používaj opatrne — informačné dopyty majú nízky CVR. Odporúčam len pre RLSA (remarketing na vyhľadávaní) alebo ak landing page priamo rieši daný problém.
+**Ad Group 3 (Problem-Solving)** pri službách používaj opatrne — informačné dopyty majú nízky CVR. Odporúčam len pre RLSA (remarketing na vyhľadávaní) alebo ak landing page priamo rieši daný problém.
+
+### Kampaň na brand konkurentov
+
+Reklama na dopyty s menom konkurenta. Google slovo s cudzou značkou povoľuje, obmedzenie sa týka textu reklamy.
+Najprv rozhodni, či ju vôbec spustiť: na SK a CZ trhu je porovnávacích dopytov málo (na našich účtoch najviac
+okolo 140 hľadaní mesačne na konkurenta, „alternatíva“ takmer nič; overené 9. 12. 2026) a kampaň bez hodnotenia
+vopred zvyčajne skončí bez zobrazení alebo s drahými klikmi cudzích zákazníkov.
+
+**1. Čím sa od konkurenta líšime.** Ku každému konkurentovi jedna pravdivá a doložiteľná výhoda z briefu (cena,
+dodanie, záruka, služba) so zdrojom. Konkurent bez výhody = preskočiť, nemáme návštevníkovi čo povedať.
+
+**2. Dopyty s menom konkurenta roztrieď podľa zámeru** (Keyword Planner cez `scripts/keyword_planner.py metrics`,
+k menu pridaj slová z tabuľky; a vlastné dopyty účtu za 90 dní):
+
+| Zámer | Slová (SK / CZ) | Čo s ním |
+|---|---|---|
+| Porovnáva | alternatíva, vs, porovnanie / srovnání, recenzie / recenze, skúsenosti / zkušenosti, hodnotenie | cieliť, jadro kampane |
+| Cena | cena, cenník / ceník, koľko stojí | cieliť len vtedy, keď je naša výhoda cenová |
+| Holé meno | meno samotné alebo meno + kategória („[konkurent] crm“) | len na výslovné želanie, v presnej zhode |
+| Zákazník konkurenta | prihlásenie, kontakt, predajňa, leták, zľavový kód, reklamácia, podpora | negatíva (zoznam v `negativa-sk-cz.md`) |
+| Práca | práca, kariéra, plat, brigáda | negatíva |
+| Odchádza | zrušenie, výpoveď, vrátenie peňazí | opýtaj sa, cieliť alebo vylúčiť |
+
+**3. Ohodnoť každého konkurenta** z cielených zámerov (porovnáva, prípadne cena):
+
+- **Hľadanosť (V):** súčet mesačnej hľadanosti cielených dopytov.
+- **Dôkaz (E):** konverzie z dopytov s jeho menom v účte za 90 dní (Search aj Shopping).
+- **Očakávané CPC:** medián hornej ponuky na vrch stránky (`top_bid_high`) plánovaných slov. Horný koniec zámerne:
+  reklama na cudzie meno má nízke Quality Score a platí viac než vlastník brandu.
+- **Očakávaná miera konverzie:** miera konverzie vlastných dopytov na tohto konkurenta, ak majú aspoň 30 klikov
+  za 90 dní, inak polovica miery konverzie Searchu bez brandu. Je to plánovací predpoklad, po 30 dňoch ho nahraď
+  skutočnosťou.
+- **Únosné CPC** = prijateľná cena za konverziu × očakávaná miera konverzie. Pri e-shope riadenom cez ROAS
+  = očakávaná miera konverzie × priemerná hodnota objednávky ÷ cieľový ROAS (ten istý vzorec ako `maxCPC` vyššie).
+
+| Verdikt | Kedy (prvý platný riadok) |
+|---|---|
+| **Nespúšťať** | chýba doložiteľná výhoda |
+| **Spustiť** | očakávané CPC ≤ únosné CPC a zároveň V ≥ 100 alebo E ≥ 2 |
+| **Nespúšťať** | E = 0 a zároveň V < 20 alebo očakávané CPC > 2× únosné CPC |
+| **Test** | všetko ostatné; najviac dvaja konkurenti naraz |
+
+Prahy 100 hľadaní, 2 konverzie a polovičná miera konverzie sú prevzaté z väčších trhov, ber ich ako východisko.
+Verdikt s číslami ukáž v návrhu aj vtedy, keď vyjde „nespúšťať“.
+
+**4. Stavba, keď verdikt vyjde.**
+
+- **Vlastná kampaň** (`…_konkurencia`), nikdy skupina v brandovej či generickej kampani: nízke Quality Score
+  a vysoké CPC by sa stratili v jej číslach. Len Vyhľadávanie Google, bez partnerov a obsahovej siete.
+- **Skupina na konkurenta a zámer.** Frázová zhoda, presná navyše od 100 hľadaní alebo pri dopyte s konverziou.
+  **Nikdy voľná zhoda ani AI Max:** zachytili by prihlásenia, podporu a predajne konkurenta.
+- **Stratégia:** Max. kliknutia so stropom CPC = únosné CPC. Strop pod dolnou ponukou na vrch stránky znamená
+  kampaň bez zobrazení; vtedy je správny verdikt „nespúšťať“, nie nižší strop.
+- **Negatíva:** zákaznícke a pracovné dopyty na konkurenta (blok v `negativa-sk-cz.md`) a vlastný brand ako fráza,
+  aby „[konkurent] vs [my]“ ostalo v brandovej kampani.
+- **Texty:** bez mena konkurenta v nadpisoch, popisoch aj cestách a bez DKI (skill `google-ads-rsa-copywriting`).
+  Výhodu povedz bez mena; každé porovnanie musí byť pravdivé a doložiteľné.
+- **Cieľová stránka** hovorí to isté čo reklama; porovnávacia stránka je lepšia než všeobecná stránka služby.
+- **Prognóza:** kliky mesačne = menšie z (rozpočet ÷ očakávané CPC) a **10 % hľadanosti** (predpoklad: reklama
+  na cudzie meno získa len malú časť hľadaní). Pod 5 klikov denne to v návrhu povedz, kampaň bude dlho bez záveru.
+
+**5. Po spustení** (do plánu rozbehu, kontrola po 14 a 30 dňoch po skupinách): skupinu pozastav, keď minula
+2× prijateľnú cenu za konverziu bez konverzie; konkurenta z testu potvrď pri cene za konverziu v cieli a aspoň
+3 konverziách; z dopytov dopĺňaj negatíva. Kampaň hodnoť podľa ceny za konverziu, nie podľa Quality Score.
 
 ---
 
@@ -309,7 +374,7 @@ vo vyhľadávaní ide cez produktové reklamy (tie sa zobrazia popri textovej re
 
 - **Brand ochrana** — Search Brand kampaň je najlacnejšia a najtransparentnejšia cesta k ochrane brandu.
 - **High-intent kategórie** — Exact Match na "kúpiť [produkt] [atribút]" má vyšší CVR ako PMax pre rovnaký dopyt.
-- **Competitor kampane** — "alternativa k [konkurent]" nefunguje cez Shopping/PMax, len cez Search.
+- **Competitor kampane** — "alternativa k [konkurent]" nefunguje cez Shopping/PMax, len cez Search. Či ju spustiť: sekcia 1, „Kampaň na brand konkurentov“.
 - **Long-tail coverage** — AI Max v Search zachytí dopyty, ktoré Shopping feed nepokryje.
 
 ---
@@ -427,6 +492,7 @@ Over, že klient má správne implementovaný Google Consent Mode v2 a Enhanced 
 - **Broad Match bez Smart Biddingu alebo bez dát** → algoritmus nemá dáta na vyhodnotenie kontextu, výsledkom je irelevantný traffic. Pripravenosť over tabuľkou v `search-structure-skill.md`.
 - **"Presence or interest" namiesto "Presence"** → budget na ľudí v zahraničí, ktorí sa len zaujímajú o tvoj trh.
 - **Display Network zapnutý v Search kampani** → radikálne odlišné metriky, znehodnotí Search dáta.
+- **Kampaň na konkurenciu bez hodnotenia vopred** → strop CPC pod cenou aukcie a týždne bez zobrazení, alebo kliky zákazníkov konkurenta. Najprv verdikt zo sekcie 1.
 - **Žiadne negatívne kľúčové slová** → premrhaný budget na irelevantné dopyty od prvého dňa.
 - **RSA s 5 nadpismi namiesto 15** → algoritmus nemá čo testovať, nižší CTR a Quality Score.
 - **Opakovanie toho istého v nadpisoch** → Google penalizuje, ad strength klesne.

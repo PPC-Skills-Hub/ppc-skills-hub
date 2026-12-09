@@ -7,6 +7,8 @@ Je to východisko, nie hotový zoznam: skutočné negatíva účtu vzniknú z je
 ## Ako zoznam používať
 
 1. **Vyber bloky podľa klienta.** Bloky A, D a E sedia takmer každému. Bloky B a C majú výnimky uvedené pri nich.
+   Blok „Kampaň na konkurenciu“ na konci do univerzálneho zoznamu nepatrí, je len pre kampaň na brand konkurentov;
+   pri kontrole celého dokumentu skriptom z kroku 3 jeho nálezy pre bežné kampane ignoruj.
 2. **Skontroluj brief.** Trvalé výnimky v `clients/<klient>/brief.md` majú prednosť pred týmto zoznamom.
 3. **Over zoznam proti účtu ešte pred pripojením:**
    ```bash
@@ -278,8 +280,98 @@ Pri pochybnostiach over zámer cez výsledky vyhľadávania (`operations/playboo
 - **zákon, vyhláška, norma, dotácia, dotácie, dotace**: pri regulovaných službách je to kupujúci signál.
 - **veľkoobchod, velkoobchod, veľkosklad, velkosklad**: pri B2C áno, pri B2B nie.
 - **video, obrázky, fotky**: väčšinou odpad, no nie pri produkcii a kreatívnych službách.
-- **názvy konkurentov**: podľa stratégie v briefe.
+- **názvy konkurentov**: podľa stratégie v briefe. Keď beží kampaň na konkurenciu, v ostatných kampaniach ich
+  vylúč a v nej použi blok „Kampaň na konkurenciu“ nižšie.
 - **mestá mimo obsluhovanej oblasti**: na úrovni kampane, nie v univerzálnom zozname.
+
+## Kampaň na konkurenciu: zákaznícke dopyty na konkurenta
+
+Len pre kampaň na brand konkurentov (Search skill, „Kampaň na brand konkurentov“), nie do univerzálneho zoznamu:
+v bežnej kampani sú „kontakt“, „predajňa“ či „zľavový kód“ dopyty kupujúcich. Kto ich hľadá s menom konkurenta,
+je jeho zákazník a u nás nenakúpi. Pripoj na úrovni kampane spolu s blokom A (práca) a s vlastným brandom
+ako frázou. Maďarské tvary pridaj len účtu v Maďarsku.
+
+```
+"prihlásenie"
+"prihlasenie"
+"přihlášení"
+"prihlaseni"
+"login"
+"môj účet"
+"moj ucet"
+"můj účet"
+"muj ucet"
+"kontakt"
+"kontakty"
+"telefón"
+"telefon"
+"telefónne číslo"
+"telefonne cislo"
+"telefonní číslo"
+"telefonni cislo"
+"zákaznícka linka"
+"zakaznicka linka"
+"zákaznická linka"
+"infolinka"
+"podpora"
+"reklamácia"
+"reklamacia"
+"reklamace"
+"predajňa"
+"predajna"
+"predajne"
+"prodejna"
+"prodejny"
+"pobočka"
+"pobocka"
+"pobočky"
+"pobocky"
+"otváracie hodiny"
+"otvaracie hodiny"
+"otevírací doba"
+"oteviraci doba"
+"leták"
+"letak"
+"zľavový kód"
+"zlavovy kod"
+"zľavový kupón"
+"zlavovy kupon"
+"slevový kód"
+"slevovy kod"
+"slevový kupón"
+"slevovy kupon"
+"faktúra"
+"faktura"
+"aplikácia"
+"aplikacia"
+"aplikace"
+```
+
+Maďarsko:
+
+```
+"belépés"
+"belepes"
+"bejelentkezés"
+"bejelentkezes"
+"ügyfélszolgálat"
+"ugyfelszolgalat"
+"elérhetőség"
+"elerhetoseg"
+"nyitvatartás"
+"nyitvatartas"
+"üzletek"
+"uzletek"
+"akciós újság"
+"akcios ujsag"
+"kuponkód"
+"kuponkod"
+"állás"
+"allas"
+```
+
+Mestá pri mene konkurenta („[konkurent] Žilina“) hľadajú jeho predajňu; dopĺňaj ich z dopytov po spustení.
+Recenzie, skúsenosti a porovnanie nevylučuj, v tejto kampani sú cieľom.
 
 ## Nikdy nevylučuj naslepo
 

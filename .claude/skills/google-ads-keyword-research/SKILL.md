@@ -316,7 +316,7 @@ Aplikuj v tomto poradí:
 | **Long-tail gems** | Transakčný + objem 30–200 + competition_index < 50 | Do skupiny svojej témy; typ zhody podľa Search skillu (frázovo, presne od 100 hľadaní alebo 2 konverzií, v účte s PMax jadrové slová presne). Vlastnú skupinu len pri 3+ slovách tej istej témy |
 | **Na test** | „len odhad DFS“, KP bez dát | Phrase/exact v existujúcej ad group, vyhodnotiť po 4–6 týždňoch |
 | **Brand KW** | Meno klienta alebo produktu | Separátna Brand kampaň |
-| **Competitor KW** | Meno konkurenta | Separátna Competitor ad group |
+| **Competitor KW** | Meno konkurenta | Vlastná kampaň na konkurenciu, len po hodnotení konkurenta (Search skill, „Kampaň na brand konkurentov“); inak negatíva podľa briefu |
 | **Negatíva** | Informačný intent, irelevantné, bazár | Negative keyword list |
 
 ### Krok 8 — Zoskupenie do STAG ad groups
