@@ -18,7 +18,7 @@ Použitie:
 Sada (JSON): {"kanal": "pmax" | "demand-gen", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
 "contain", "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny", "nadpis", "podnadpis", "nalepka",
 "farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
-"none", "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
+"none", "logo_podklad": true, "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
 
 Pravidlá Googlu (overené 9. 12. 2026 na stránkach pomocníka, čísla pri konštantách):
   - rozmery a 5 MB: support.google.com/google-ads/answer/14530211 (PMax), /answer/17140672 (Demand Gen);
@@ -53,7 +53,10 @@ MAX_PER_FORMAT = 20                     # „up to 20“ obrázkov na pomer str�
 # Bezpečná zóna (x0, y0, x1, y1) ako podiel plochy. PMax: stredných 80 % (Google). 9:16: spodných ~20 % a pravých
 # ~15 % prekrývajú tlačidlá YouTube (naša hodnota zo skillu Demand Gen; Google dáva len šablóny PNG).
 SAFE = {"default": (0.10, 0.10, 0.90, 0.90), "vertical": (0.08, 0.12, 0.85, 0.80)}
-BAND = {"landscape": (0.70, 1.0), "square": (0.76, 1.0), "portrait": (0.78, 1.0), "vertical": (0.60, 0.80)}
+BAND = {"landscape": (0.70, 1.0), "square": (0.76, 1.0), "portrait": (0.78, 1.0), "vertical": (0.58, 0.80)}
+STACKED_BAND = ("vertical",)            # formáty, kde je v pruhu logo pod textom, nie vedľa neho
+LOGO_POINT_CONTRAST = 1.5               # bod obrysu loga s nižším kontrastom voči podkladu nevidno (naša hodnota)
+LOGO_LOST_SHARE = 0.30                  # logo splýva, keď nevidno aspoň toľko z jeho obrysu (naša hodnota)
 # Naše prahy (nie pravidlá Googlu):
 MIN_TEXT_SHARE = 0.032                  # najmenšie písmo ako podiel kratšej strany (20 px pri 628)
 OVERLAY_SHARE_INFO = 0.40               # prekryv nad 40 % plochy: fotka už nie je hlavný obsah
@@ -297,37 +300,39 @@ def pixels(im):
     return getattr(im, "get_flattened_data", None)() if hasattr(im, "get_flattened_data") else im.getdata()
 
 
+def logo_lost(logo, background_rgb):
+    """Podiel obrysu loga (0–1), ktorý na podklade splýva (kontrast pod LOGO_POINT_CONTRAST). Meria sa obrys,
+    nie priemer jasu: viacfarebné logo môže na podklade stratiť názov, hoci značka ostane viditeľná, a biele
+    písmo vnútri farebného znaku sa na bielom podklade nestráca."""
+    from PIL import ImageFilter
+    im = logo.copy()
+    im.thumbnail((96, 96))
+    alpha = im.getchannel("A")
+    inner = alpha.filter(ImageFilter.MinFilter(5))             # bod je na obryse, ak má do 2 bodov priehľadného suseda
+    bg = luminance(background_rgb)
+    edge = [luminance((r, g, b)) for (r, g, b, a), i in zip(pixels(im), pixels(inner)) if a > 128 and i <= 128]
+    if not edge:
+        return 0.0
+    return sum((max(lum, bg) + 0.05) / (min(lum, bg) + 0.05) < LOGO_POINT_CONTRAST for lum in edge) / len(edge)
+
+
 def logo_image(brand, client, background_rgb, square=False):
-    """Logo s vyšším kontrastom voči podkladu (farebné alebo biele). None, ak manuál logo nemá."""
+    """Logo, ktorého na podklade splýva najmenšia časť (farebné alebo biele). None, ak manuál logo nemá."""
     from PIL import Image
     logos, d = brand.get("loga", {}), brand_dir(client)
     pairs = (("stvorec", "stvorec_biele") if square and logos.get("stvorec") else ("farebne", "biele"))
     allowed = brand.get("logo_verzie", "obe")              # „farebne“ / „biele“ = klient chce len jednu verziu
     pairs = tuple(k for k in pairs if allowed == "obe" or k.endswith("biele") == (allowed == "biele"))
-    options = [d / logos[k] for k in pairs if logos.get(k) and (d / logos[k]).is_file()]
+    options = [Image.open(d / logos[k]).convert("RGBA") for k in pairs if logos.get(k) and (d / logos[k]).is_file()]
     if not options:
         return None
-    bg = luminance(background_rgb)
-
-    def logo_contrast(path):
-        im = Image.open(path).convert("RGBA")
-        im.thumbnail((64, 64))
-        px = [(r, g, b) for r, g, b, a in pixels(im) if a > 128]
-        lum = sum(luminance(p) for p in px) / len(px) if px else 1.0
-        return (max(lum, bg) + 0.05) / (min(lum, bg) + 0.05)
-    return Image.open(max(options, key=logo_contrast)).convert("RGBA")
+    return min(options, key=lambda im: logo_lost(im, background_rgb))
 
 
-def contrast_of_logo(brand, client, background_rgb):
-    """Kontrast vybranej verzie loga voči podkladu (priemer nepriehľadných bodov); None bez loga."""
+def logo_lost_on(brand, client, background_rgb):
+    """Podiel obrysu vybranej verzie loga, ktorý na podklade splýva (logo_lost); None bez loga."""
     logo = logo_image(brand, client, background_rgb)
-    if logo is None:
-        return None
-    logo.thumbnail((64, 64))
-    px = [(r, g, b) for r, g, b, a in pixels(logo) if a > 128]
-    lum = sum(luminance(p) for p in px) / len(px) if px else 1.0
-    bg = luminance(background_rgb)
-    return (max(lum, bg) + 0.05) / (min(lum, bg) + 0.05)
+    return None if logo is None else logo_lost(logo, background_rgb)
 
 
 def default_band_color(banner, brand, client):
@@ -335,8 +340,8 @@ def default_band_color(banner, brand, client):
     pruh je vo farbe pozadia a text v primárnej."""
     if banner.get("logo", "bottom-right") == "none":
         return "primarna"
-    c = contrast_of_logo(brand, client, hex_rgb(brand["farby"]["primarna"]))
-    return "pozadie" if c is not None and c < 2.0 and brand["farby"].get("pozadie") else "primarna"
+    lost = logo_lost_on(brand, client, hex_rgb(brand["farby"]["primarna"]))
+    return "pozadie" if lost is not None and lost >= LOGO_LOST_SHARE and brand["farby"].get("pozadie") else "primarna"
 
 
 def band_ink(banner, colors, fill):
@@ -434,14 +439,21 @@ def render(banner, fmt, brand, client, photo):
             line = max(3, round(0.006 * short))
             draw.rectangle((0, band[1], w, band[1] + line), fill=hex_rgb(colors["primarna"]) + (255,))
         info["boxes"].append(band)
-        logo_contrast = contrast_of_logo(brand, client, hex_rgb(fill))
-        if logo_contrast is not None and logo_contrast < 2.0 and banner.get("logo", "bottom-right") != "none":
-            info["findings"].append(("POZOR", f"logo má na farbe pruhu kontrast {logo_contrast:.1f} : 1, splýva. "
+        lost = logo_lost_on(brand, client, hex_rgb(fill))
+        if lost is not None and lost >= LOGO_LOST_SHARE and banner.get("logo", "bottom-right") != "none":
+            info["findings"].append(("POZOR", f"na farbe pruhu splýva {lost * 100:.0f} % obrysu loga. "
                                               f"Daj pruhu farbu „pozadie“ alebo logo vypni (logo: none)"))
         zx0, zy0, zx1, zy1 = band_zone
         text_right = zx1
         logo = logo_image(brand, client, hex_rgb(fill)) if banner.get("logo", "bottom-right") != "none" else None
-        if logo:
+        stacked = fmt in STACKED_BAND
+        if logo and stacked:
+            # Úzky formát: logo pod textom, text má celú šírku zóny (vedľa seba by vyšiel drobný).
+            lh = round((zy1 - zy0) * 0.24)
+            lbox = paste_logo(canvas, logo, (zx0, zy1 - lh, zx0 + round((zx1 - zx0) * 0.5), zy1))
+            info["content_boxes"].append(lbox)
+            zy1 = lbox[1] - round(0.03 * short)
+        elif logo:
             lw = round((zx1 - zx0) * 0.24)
             lh = round((zy1 - zy0) * 0.62)
             lbox = paste_logo(canvas, logo, (zx1 - lw, zy0 + ((zy1 - zy0) - lh) // 2, zx1, zy0 + ((zy1 - zy0) + lh) // 2))
@@ -450,7 +462,7 @@ def render(banner, fmt, brand, client, photo):
         sub = banner.get("podnadpis")
         head_h = (zy1 - zy0) * (0.58 if sub else 1.0)
         fitted = fit_text(banner["nadpis"], text_right - zx0, head_h, short * 0.075, short * 0.02,
-                          measurer(brand, client, "nadpis"), max_lines=1 if sub else 2)
+                          measurer(brand, client, "nadpis"), max_lines=2 if stacked or not sub else 1)
         if not fitted:
             info["findings"].append(("CHYBA", f"nadpis „{banner['nadpis']}“ sa do pruhu nezmestí ani najmenším písmom"))
             return canvas.convert("RGB"), info
@@ -507,8 +519,27 @@ def render(banner, fmt, brand, client, photo):
             x0 = safe[0] if pos.endswith("left") else safe[2] - lw
             y0 = safe[1] if pos.startswith("top") else safe[3] - lh
             lbox = (x0, y0, x0 + lw, y0 + lh)
-            logo = logo_image(brand, client, mean_rgb(canvas, lbox))
+            under = mean_rgb(canvas, lbox)
+            logo = logo_image(brand, client, under)
             if logo:
+                if banner.get("logo_podklad"):
+                    # Svetlá (tmavá) plôška pod logom vo farbe pozadia značky, keď logo na fotke nevidno.
+                    plate = hex_rgb(norm_hex(colors.get("pozadie")) or "#ffffff")
+                    logo = logo_image(brand, client, plate)
+                    m = round(lh * 0.28)
+                    fitted_w = round(logo.width * min(lw / logo.width, lh / logo.height))
+                    px0 = lbox[0] if pos.endswith("left") else lbox[2] - fitted_w - 2 * m
+                    pbox = (px0, lbox[1] - 2 * m if not pos.startswith("top") else lbox[1],
+                            px0 + fitted_w + 2 * m, lbox[3] if not pos.startswith("top") else lbox[3] + 2 * m)
+                    draw.rounded_rectangle(pbox, radius=round(radius_share * (pbox[3] - pbox[1])), fill=plate + (255,))
+                    lbox = (pbox[0] + m, pbox[1] + m, pbox[2] - m, pbox[3] - m)
+                    info["boxes"].append(pbox)
+                    info["content_boxes"].append(pbox)
+                else:
+                    lost = logo_lost(logo, under)
+                    if lost >= LOGO_LOST_SHARE:
+                        info["findings"].append(("POZOR", f"na fotke splýva {lost * 100:.0f} % obrysu loga. Daj ho do "
+                                                          f"iného rohu, zapni podklad (logo_podklad: true) alebo použi pruh"))
                 real = paste_logo(canvas, logo, lbox)
                 info["boxes"].append(real)
                 info["content_boxes"].append(real)
@@ -690,6 +721,10 @@ def cmd_samples(args):
         banner.update({"id": key, "rezim": "cover"})
         if key == "nalepka" and "akcent" not in brand["farby"]:
             banner["farba"] = "primarna"
+        if key != "pruh":
+            # Logo, ktoré na sivej fotke splýva, ukážka rovno ukáže s podkladom (tak sa na tmavej fotke použije).
+            logo = logo_image(brand, args.client, (150, 152, 156))
+            banner["logo_podklad"] = bool(logo and logo_lost(logo, (150, 152, 156)) >= LOGO_LOST_SHARE)
         image, _ = render(banner, "landscape", brand, args.client, photo)
         image.save(out / f"ukazka-{key}.png")
         print(f"  {(out / f'ukazka-{key}.png').relative_to(ROOT)}")

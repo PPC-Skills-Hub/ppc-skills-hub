@@ -349,8 +349,9 @@ def render_card(client, brand, samples=()):
         f"<span>{e(v.upper())}</span></div>" for k, v in colors.items() if norm_hex(v))
     primary = norm_hex(colors.get("primarna")) or "#333333"
     logo_boxes = ""
+    allowed = brand.get("logo_verzie", "obe")          # verziu, ktorú klient v reklamách nechce, karta neukazuje
     for key, bg in (("farebne", "#ffffff"), ("stvorec", "#f2f2f2"), ("biele", primary), ("stvorec_biele", primary)):
-        if logos.get(key):
+        if logos.get(key) and (allowed == "obe" or key.endswith("biele") == (allowed == "biele")):
             logo_boxes += f"<div class='logo' style='background:{bg}'><img src='{e(logos[key])}' alt='logo'></div>"
     type_rows = "".join(
         f"<div class='type'><span>{'Nadpis' if role == 'nadpis' else 'Text'} · {e(str(spec.get('rodina')))} "
@@ -363,7 +364,8 @@ def render_card(client, brand, samples=()):
         items = "".join(f"<li><b>{mark}</b> {e(t)}</li>" for t in brand.get(key, []))
         rules += f"<div><h3>{title}</h3><ul>{items or '<li>(nezadané)</li>'}</ul></div>"
     src = brand.get("zdroj", {})
-    note = (f"Prevzaté {e(str(src.get('prevzate', '')))} z {e(str(src.get('cesta', '')))}. Platí zdroj."
+    # Karta ide klientovi: bez cesty k zdroju na disku (tá je v brand.json).
+    note = (f"Podľa platného manuálu značky, stav k {e(str(src.get('prevzate', '')))}."
             if src.get("typ") == "prevzaté" else f"Zostavené z webu {e(brand.get('web', ''))}.")
     radius = int(float(brand.get("rohy", 0)) * 40)
     return f"""<!DOCTYPE html>

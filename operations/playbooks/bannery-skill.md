@@ -75,6 +75,11 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
 - `nalepka`: krátka nálepka v rohu a logo v druhom rohu. Nálepka nesmie byť výzva na klik ani obsahovať šípku:
   Google samostatné tlačidlá v obrázku zamieta.
 - `logo`: len logo. `ziadny`: čistý orez.
+- Vo formáte 9:16 je v pruhu logo pod textom a nadpis môže mať dva riadky; v ostatných formátoch je logo vedľa textu.
+- **Logo priamo na fotke** (prekryvy `nalepka` a `logo`): keď na nej splýva, kontrola to ohlási. Skús iný roh,
+  kde je fotka svetlejšia alebo tmavšia; ak to nestačí, `logo_podklad: true` dá pod logo plôšku vo farbe pozadia
+  značky. Podklad nepoužívaj, keď ho manuál zakazuje (pravidlo „bez rámčeka“): vtedy logo presuň alebo použi pruh.
+  Viacfarebné logo môže splývať len sčasti (názov zmizne, znak ostane), preto sa meria podiel obrysu, ktorý nevidno.
 - **V každej sade nechaj aspoň jeden banner bez prekryvu.** Google to pri PMax odporúča na každý pomer strán
   a kombinuje obrázky s textami reklamy sám; text v obrázku preto neopakuje nadpis reklamy, ale ho dopĺňa.
 
@@ -99,6 +104,7 @@ Skript hlási CHYBA (neodovzdávaj), POZOR (posúď) a INFO. Okrem toho **každ�
 | Obrázok vypĺňa plochu, bez viditeľného rámu a bez priehľadného pozadia | Google, zásady kvality obrázka a zavádzajúceho dizajnu |
 | Nálepka nie je tlačidlo | Google, zásada zavádzajúceho dizajnu |
 | Najmenšie písmo, podiel prekryvu nad 40 %, zväčšenie fotky | naše prahy; Google najvyšší podiel textu neuvádza |
+| Logo splýva s podkladom (nevidno aspoň 30 % jeho obrysu) | náš prah |
 | Čísla v texte sú v briefe alebo manuáli; zakázané výrazy | naše pravidlo (ako pri RSA) |
 
 Google pravidlá mení. Pred väčšou výrobou over stránky pomocníka uvedené v hlavičke `banner_maker.py`.
@@ -120,3 +126,5 @@ Do `log.md` klienta zapíš, ktorá sada vznikla, z akých fotiek a kto schváli
 - Ten istý text v obrázku aj v nadpise reklamy.
 - Všetky bannery s prekryvom, žiadny čistý.
 - `contain` pri fotke z prostredia: vznikne rám.
+- Brand karta poslaná klientovi bez pohľadu v prehliadači: karta ukazuje len verzie loga, ktoré manuál dovoľuje,
+  a pravidlá „vždy / nikdy“ tak, ako sú v `brand.json`; interné poznámky (cesty, názvy súborov) do nich nepíš.

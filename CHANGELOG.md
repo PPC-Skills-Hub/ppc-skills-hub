@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.12 (9. 12. 2026)
+
+- **Bannery: logo, ktoré na podklade splýva, už neprejde bez povšimnutia.** `scripts/banner_maker.py` meria, akú
+  časť obrysu loga na podklade nevidno. Viacfarebné logo totiž môže stratiť názov, hoci znak ostane viditeľný,
+  a priemer jasu to nezachytil. Pruh, na ktorom by logo splynulo, je vo farbe pozadia; pri logu priamo na fotke
+  kontrola upozorní a nové pole sady `logo_podklad: true` dá pod logo plôšku vo farbe pozadia značky.
+- **Pruh vo formáte 9:16 má logo pod textom** a nadpis môže mať dva riadky. Vedľa seba vychádzal text drobný.
+- **Brand karta je pripravená pre klienta:** ukazuje len verzie loga, ktoré manuál dovoľuje (`logo_verzie`),
+  a neuvádza cestu k zdroju manuálu na disku. Ukážky prekryvov rovno ukážu logo s podkladom, keď by na fotke splývalo.
+
 ## 1.0.11 (9. 12. 2026)
 
 - **Zápis len do účtu, ktorý poznáš.** `scripts/ads_write.py` zastaví zápis do účtu, ktorý nie je

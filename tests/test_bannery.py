@@ -208,6 +208,47 @@ class BrandCheck(unittest.TestCase):
         self.assertNotIn("product_details", b)
         self.assertEqual(b["zdroj"]["prevzate"], "2026-12-09")
 
+    def test_card_hides_unwanted_logo_version_and_local_path(self):
+        brand = {"znacka": "x", "farby": BRAND["farby"], "pisma": {}, "logo_verzie": "farebne",
+                 "loga": {"farebne": "logo.png", "biele": "logo-white.png"},
+                 "zdroj": {"typ": "prevzaté", "cesta": "/Users/niekto/generator/x", "prevzate": "2026-12-09"}}
+        card = br.render_card("x", brand)
+        self.assertIn("src='logo.png'", card)
+        self.assertNotIn("logo-white.png", card)             # klient bielu verziu nechce, karta ju neukazuje
+        self.assertNotIn("/Users/", card)                    # karta ide klientovi, cesta na disku do nej nepatrí
+        self.assertIn("logo-white.png", br.render_card("x", dict(brand, logo_verzie="obe")))
+
+
+class LogoOnBackground(unittest.TestCase):
+    """Splývanie loga s podkladom sa meria podielom obrysu, ktorý nevidno."""
+
+    @staticmethod
+    def logo(parts, size=(200, 100)):
+        from PIL import Image, ImageDraw
+        im = Image.new("RGBA", size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        for shape, box, rgb in parts:
+            getattr(d, shape)(box, fill=rgb + (255,))
+        return im
+
+    def test_two_colour_logo_loses_name_on_band_in_that_colour(self):
+        blue, green = (12, 65, 172), (154, 196, 60)
+        logo = self.logo([("rectangle", (0, 20, 60, 80), green), ("rectangle", (80, 40, 199, 60), blue)])
+        self.assertGreaterEqual(bm.logo_lost(logo, blue), bm.LOGO_LOST_SHARE)
+        self.assertLess(bm.logo_lost(logo, (255, 255, 255)), bm.LOGO_LOST_SHARE)
+
+    def test_white_lettering_inside_solid_mark_is_not_lost_on_white(self):
+        wine = (110, 39, 61)
+        logo = self.logo([("ellipse", (0, 0, 99, 99), wine), ("rectangle", (25, 30, 75, 70), (255, 255, 255))],
+                         size=(100, 100))
+        self.assertLess(bm.logo_lost(logo, (255, 255, 255)), 0.15)
+        self.assertGreaterEqual(bm.logo_lost(logo, wine), bm.LOGO_LOST_SHARE)
+
+    def test_vertical_band_stacks_logo_under_text(self):
+        self.assertIn("vertical", bm.STACKED_BAND)
+        band, zone = bm.band_px("vertical", bm.FORMATS["vertical"])
+        self.assertTrue(bm.inside(zone, bm.safe_px("vertical", bm.FORMATS["vertical"])))
+
 
 if __name__ == "__main__":
     unittest.main()
