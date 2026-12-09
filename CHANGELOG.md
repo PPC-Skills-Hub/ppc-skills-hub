@@ -1,17 +1,22 @@
 # Changelog
 
-## 1.0.17 (10. 12. 2026)
+## 1.0.18 (9. 12. 2026)
+
+- **Bannery:** príkaz `/bannery` a vzor sady `operations/bannery/sada-vzor.json` ukazujú šablónu `blok` a kanál
+  `gdn`. Šablóna je prvá ponúkaná voľba, pruh a nálepka ostávajú ako jednoduchšie možnosti.
+
+## 1.0.17 (9. 12. 2026)
 
 - **Bannery, šablóna `blok`:** logo je vo formátoch PMax a Demand Gen vyššie (5 % od horného okraja, v 9:16 8 %),
   mimo bezpečnej zóny. Text v zóne ostáva. Kontrola to pri každom obrázku uvedie ako informáciu.
 
-## 1.0.16 (10. 12. 2026)
+## 1.0.16 (9. 12. 2026)
 
 - **Bannery, šablóna `blok` pre PMax a Demand Gen:** formát na šírku má širšiu farebnú plochu a menšie logo, takže
   nadpis vyjde najviac na tri riadky. Banner bez tlačidla má menšiu farebnú plochu a väčšiu fotku; vo formáte 9:16
   plocha začína nižšie. Hrana pod logom vo formáte na šírku ide zľava doprava nadol ako v ostatných formátoch.
 
-## 1.0.15 (10. 12. 2026)
+## 1.0.15 (9. 12. 2026)
 
 - **Bannery, šablóna `blok`:** obe šikmé hrany idú rovnakým smerom, tlačidlo má menšie zaoblenie a vo vysokých
   formátoch je na stred s väčším odstupom od textu. Malé nahrávané bannery sa ukladajú bez podvzorkovania farby,
@@ -19,13 +24,13 @@
   Vo vysokých formátoch je na stred aj nadpis, v ostatných formátoch na výšku a v štvorci je tlačidlo vpravo pod textom.
   Pás 970×250 má tlačidlo vpravo pod textom a väčšie písmo.
 
-## 1.0.14 (10. 12. 2026)
+## 1.0.14 (9. 12. 2026)
 
 - **Destilát obsahovej siete (`references/gdn-tactics.md`):** ktoré formáty reklám Demand Gen na obsahovej sieti
   podporuje po migrácii z Display. Nahrávaný statický banner a responzívna reklama áno, HTML5 a reklamy tretích
   strán sú plánované na koniec 2026. Prenos pevných rozmerov bez zmeny Google nepotvrdzuje.
 
-## 1.0.13 (10. 12. 2026)
+## 1.0.13 (9. 12. 2026)
 
 - **Bannery: nová šablóna `blok`.** Výraznejšie rozloženie než pruh: fotka cez plochu, logo na svetlej ploche,
   nadpis a voliteľné tlačidlo na ploche v primárnej farbe, plochy so šikmou hranou. Rozloženie si vyberie podľa

@@ -50,7 +50,7 @@ from brand_manual import (ROOT, brand_dir, check_brand, contrast, hex_rgb, load_
 FORMATS = {"landscape": (1200, 628), "square": (1200, 1200), "portrait": (960, 1200), "vertical": (1080, 1920)}
 FILE_PREFIX = {"landscape": "landscape", "square": "square", "portrait": "portrait-4x5", "vertical": "portrait-9x16"}
 # Nahrávané obrázkové reklamy v Obsahovej sieti (kanál gdn): presné rozmery v pixeloch, súbor do 150 kB
-# („Max. size 150KB“, formáty GIF, JPG, PNG; support.google.com/google-ads/answer/1722096, overené 10. 12. 2026).
+# („Max. size 150KB“, formáty GIF, JPG, PNG; support.google.com/google-ads/answer/1722096, overené 9. 12. 2026).
 # Výber zo zoznamu rozmerov na tej stránke, nie celý zoznam.
 GDN_FORMATS = {"300x600": (300, 600), "160x600": (160, 600), "300x250": (300, 250), "336x280": (336, 280),
                "970x250": (970, 250), "728x90": (728, 90), "320x100": (320, 100)}

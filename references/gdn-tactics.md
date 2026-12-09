@@ -106,7 +106,7 @@ aby sa zahodila. Manuálne prebudovanie má zmysel len tam, kde kampaň aj tak c
 - **HTML5 a third-party reklamy:** avizované až na koniec 2026 — ak klient beží na HTML5 bannery,
   toto je blokátor migrácie, počkaj
 
-#### Formáty reklám po migrácii (stav stránky Googlu k 10. 12. 2026)
+#### Formáty reklám po migrácii (stav stránky Googlu k 9. 12. 2026)
 
 | Formát | V Demand Gen na GDN |
 |---|---|
