@@ -637,10 +637,11 @@ def render_blok(banner, fmt, brand, client, photo):
 
     keep_button_off = [False]
 
-    def place_text(box, start_px, max_lines, button_right=False, button_center=False, gap=0.7):
+    def place_text(box, start_px, max_lines, button_right=False, button_align="left", gap=0.7, center=False):
         """Nadpis, podnadpis a tlačidlo do box; zvislo na stred. Pri button_right je tlačidlo vpravo od textu."""
         x0, y0, x1, y1 = box
         bw, bh = x1 - x0, y1 - y0
+        mid = (x0 + x1) / 2                                 # stred zóny textu (v 9:16 nie je stredom plochy)
         button = None if keep_button_off[0] else banner.get("tlacidlo")
         min_px = (GDN_MIN_TEXT_PX if fmt in GDN_FORMATS else MIN_TEXT_SHARE * min(w, h) * 0.8) * k
         head_at, text_at = measurer(brand, client, "nadpis"), measurer(brand, client, "text")
@@ -663,24 +664,32 @@ def render_blok(banner, fmt, brand, client, photo):
             if button and not keep_button_off[0]:           # malý formát: skús to bez tlačidla
                 keep_button_off[0] = True
                 info["findings"].append(("INFO", f"tlačidlo sa do formátu {fmt} nezmestilo, banner je bez neho"))
-                return place_text(box, start_px, max_lines, button_right, button_center, gap)
+                return place_text(box, start_px, max_lines, button_right, button_align, gap, center)
             info["findings"].append(("CHYBA", f"text „{banner['nadpis']}“ sa do šablóny blok vo formáte {fmt} nezmestí, skráť ho"))
             return
         y = round(y0 + (bh - total) / 2)
         font = load_font(brand, client, "nadpis", px)
-        draw_text_block(draw, lines, font, x0, y, hex_rgb(ink) + (255,), line_gap=1.16)
         tw = max(font.getlength(line) for line in lines)
+        if center:                                          # riadky na stred zóny textu
+            for i, line in enumerate(lines):
+                draw.text((round(mid - font.getlength(line) / 2), y + round(i * px * 1.16)), line, font=font,
+                          fill=hex_rgb(ink) + (255,))
+        else:
+            draw_text_block(draw, lines, font, x0, y, hex_rgb(ink) + (255,), line_gap=1.16)
         yy = y + len(lines) * px * 1.16
         info["text_px"].append(px / k)
         if sub:
             sfont = load_font(brand, client, "text", spx)
-            draw.text((x0, round(yy + spx * 0.15)), sub, font=sfont, fill=hex_rgb(ink) + (255,))
+            sub_x = round(mid - sfont.getlength(sub) / 2) if center else x0
+            draw.text((sub_x, round(yy + spx * 0.15)), sub, font=sfont, fill=hex_rgb(ink) + (255,))
             tw = max(tw, sfont.getlength(sub))
             yy += spx * 1.5
             info["text_px"].append(spx / k)
-        info["content_boxes"].append((x0, y, round(x0 + tw), round(yy)))
+        tx0 = round(mid - tw / 2) if center else x0
+        info["content_boxes"].append((tx0, y, round(tx0 + tw), round(yy)))
         if button:
-            bx0 = x1 - btn_w if button_right else round((W - btn_w) / 2) if button_center else x0
+            bx0 = (x1 - btn_w if button_right or button_align == "right"
+                   else round(mid - btn_w / 2) if button_align == "center" else x0)
             by0 = round(y0 + (bh - btn_h) / 2) if button_right else round(yy + px * gap)
             # Tlačidlo vo farbe pozadia s textom v primárnej; ak by sa nečítal, v najčitateľnejšej farbe.
             b_ink = primary if contrast(primary, paper) >= CONTRAST_MIN else text_on(paper)[0]
@@ -703,10 +712,10 @@ def render_blok(banner, fmt, brand, client, photo):
         draw.polygon([(0, panel - slant / 2), (W, panel + slant / 2), (W, H), (0, H)], fill=fill_p)
         info["boxes"] += [(0, 0, W, round(top)), (0, round(panel), W, H)]
         place_logo((sx0, sy0, sx1, sy0 + logo_h))
-        inset = sx0 + (0.10 * W if tall and fmt != "160x600" else 0)
-        # vysoký formát: tlačidlo na stred šírky a ďalej od textu
+        inset = sx0                                         # text má celú šírku bezpečnej zóny
+        # vysoký formát: nadpis aj tlačidlo na stred a tlačidlo ďalej od textu; inak tlačidlo vpravo pod textom
         place_text((inset, panel + slant / 2 + 0.02 * H, sx1, sy1), 0.085 * short, 4,
-                   button_center=tall, gap=1.5 if tall else 0.7)
+                   button_align="center" if tall else "right", gap=1.5 if tall else 0.7, center=tall)
     elif layout == "side":
         slant = 0.10 * H
         pw = 0.53 * W                                       # stred šikmej hrany ľavej plochy

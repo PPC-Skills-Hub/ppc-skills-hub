@@ -5,6 +5,7 @@
 - **Bannery, šablóna `blok`:** obe šikmé hrany idú rovnakým smerom, tlačidlo má menšie zaoblenie a vo vysokých
   formátoch je na stred s väčším odstupom od textu. Malé nahrávané bannery sa ukladajú bez podvzorkovania farby,
   takže okolo bieleho tlačidla nevzniká tieň.
+  Vo vysokých formátoch je na stred aj nadpis, v ostatných formátoch na výšku a v štvorci je tlačidlo vpravo pod textom.
 
 ## 1.0.14 (10. 12. 2026)
 
