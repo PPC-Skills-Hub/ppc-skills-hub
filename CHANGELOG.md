@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.30 (10. 12. 2026)
+
+- **Nový skript `scripts/account_diagnostics.py`:** diagnostika účtu jedným behom, bez pohľadu na výkon. Šesť
+  kontrol stavby účtu so súhrnom navrchu: kampane a skupiny, ktoré sú zapnuté, ale nemôžu zobrazovať; zamietnuté
+  reklamy a assety; nefunkčné cieľové stránky reklám, skupín podkladov PMax a assetov (stránky otvára);
+  vylučujúce slová, ktoré blokujú vlastné kľúčové slová (slovo s konverziou za posledný rok je kritický nález);
+  to isté slovo vo viacerých vyhľadávacích kampaniach s rovnakou oblasťou; cielenie polohy „prítomnosť alebo
+  záujem“ a obsahová sieť pri vyhľadávacej kampani. Kontrola, ktorá zlyhá, ostatné nezastaví a v súhrne je
+  „NEPREBEHLA“. `--no-url-check` stránky neotvára, `--customer-id` pre účet mimo konfigurácie. Účty len číta.
+- **Audit a weekly check** (`ppc-audit-skill.md`, krok 8; `weekly-check-skill.md`, „Reklama sa nezobrazuje“) na
+  skript odkazujú.
+
 ## 1.0.29 (10. 12. 2026)
 
 - **Skladač bannerov (`scripts/banner_maker.py`, v1.7):** veľmi detailná fotka v malom formáte nahrávaných

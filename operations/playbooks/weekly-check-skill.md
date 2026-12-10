@@ -137,6 +137,8 @@ Pri otázke „prečo sa reklama nezobrazuje“, „prečo kampaň nemíňa rozp
 do ktorej z troch vetiev prípad patrí. Poradie je záväzné: kým nie je vylúčená prvá vetva, druhú a tretiu nerieš.
 
 1. **Do aukcie nesmie.** Niečo položku blokuje, ponukou ani rozpočtom sa to nevyrieši.
+   - Rýchly prechod celej vetvy: `python3 scripts/account_diagnostics.py --client <klient>` (blokované kampane
+     a skupiny, zamietnuté reklamy a assety, nefunkčné cieľové stránky, negatíva blokujúce vlastné slová).
    - Účet, fakturácia a rozpočet účtu: nálezy dennej kontroly (`ACCOUNT_BUDGET`, stav účtu) v
      `clients/<klient>/reports/dailycheck/`, pri pochybnosti `/denna-kontrola`.
    - Zamietnutie reklamy, slova, assetu alebo produktu: denná kontrola (`AD_DISAPPROVED`, `PRODUCT_DISAPPROVED`,

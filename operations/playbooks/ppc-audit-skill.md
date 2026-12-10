@@ -305,6 +305,14 @@ Táto sekcia je **checklist nastavení**, nie analýza výkonu. Väčšinou ide 
 na plytvanie — rob ju pri každom audite, lebo nové kampane väčšinu z toho **nededia**. Kontext a zdôvodnenia sú
 v `references/operations-tactics.md`.
 
+**Rýchly prechod jedným behom:** `python3 scripts/account_diagnostics.py --client <klient>` (účet mimo konfigurácie
+`--customer-id`). Vypíše súhrn a nálezy šiestich kontrol stavby účtu: kampane a skupiny, ktoré nemôžu zobrazovať,
+zamietnuté reklamy a assety, nefunkčné cieľové stránky reklám, skupín podkladov a assetov (otvára ich),
+negatíva blokujúce vlastné slová (8.11), to isté slovo vo viacerých kampaniach s rovnakou oblasťou a nastavenia
+polohy a obsahovej siete (8.1, 8.14). Spusti ho na začiatku tejto sekcie; body 8.1, 8.11 a 8.14 potom dopĺňaj
+len o to, čo skript nerobí (skutočná poloha používateľov, úniky cez diakritiku a pokrytie zoznamov, náklady
+partnerov). Kontrola v stave „NEPREBEHLA“ nie je „bez nálezu“. Výkon skript nehodnotí.
+
 **8.1 Geo: `PRESENCE` namiesto `PRESENCE_OR_INTEREST` a skutočná poloha používateľov**
 
 ```sql

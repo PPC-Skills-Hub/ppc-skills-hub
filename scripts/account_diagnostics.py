@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+"""
+Diagnostika účtu: rýchla kontrola stavby účtu na jednom mieste (Google Ads)
+===========================================================================
+
+ÚČEL
+    Jeden beh odpovie na otázku „je v účte niečo rozbité?“ bez pohľadu na výkon. Spája kontroly, ktoré nástroj
+    už mal roztrúsené po dennej kontrole a jednotlivých skriptoch, a dopĺňa otvorenie cieľových stránok reklám:
+
+      1. Kampane a skupiny, ktoré sú zapnuté, ale podľa Googlu nemôžu zobrazovať (bez reklamy, bez slov,
+         pozastavené slová, chybný rozpočet či stratégia, chýba cielenie polohy). Zdroj: daily_check_guard.py.
+      2. Zamietnuté reklamy a assety v bežiacich kampaniach, s témou zásady.
+      3. Nefunkčné cieľové stránky: adresy bežiacich reklám, skupín podkladov PMax a pripojených assetov sa
+         otvoria (HTTP stav, presmerovanie na inú doménu alebo na úvod, chybový titulok). Zdroj kontroly:
+         asset_coverage.py.
+      4. Vylučujúce slová, ktoré blokujú vlastné aktívne kľúčové slová (negative_conflicts.py). Slovo, ktoré
+         za posledný rok konvertovalo, je kritický nález (ppc-audit-skill.md, 8.11).
+      5. To isté kľúčové slovo aktívne vo viacerých vyhľadávacích kampaniach s rovnakým cielením polohy
+         (search_structure.py); kampane rozdelené podľa oblasti sú zámer a nálezom nie sú.
+      6. Nastavenia kampaní: cielenie polohy „prítomnosť alebo záujem“ namiesto „prítomnosť“ (8.1) a obsahová
+         sieť zapnutá pri vyhľadávacej kampani (8.14). Partneri vyhľadávania sa len vypíšu.
+
+    Navrchu je súhrn: kontrola, stav, počet nálezov a kam ísť ďalej. Kontrola, ktorá zlyhá (napr. výpadok API),
+    ostatné nezastaví; v súhrne je „NEPREBEHLA“ a beh skončí kódom 2. Bez nálezu nie je to isté ako
+    neprebehnutá kontrola.
+
+    Skript LEN ČÍTA a nič nenavrhuje meniť sám: čo s nálezom, hovoria playbooky v stĺpci „Kam ďalej“.
+
+POUŽITIE
+    python3 scripts/account_diagnostics.py --client svetloshop
+    python3 scripts/account_diagnostics.py --customer-id 1234567890 --login-customer-id 1234567890
+    python3 scripts/account_diagnostics.py --client klimaservis --no-url-check
+
+    --client          klient z operations/daily-check-config.json
+    --customer-id     účet mimo konfigurácie (s --login-customer-id manažérskeho účtu)
+    --no-url-check    neotvárať cieľové stránky (rýchlejšie; kontrola 3 sa vynechá)
+    --max-urls N      najviac toľko rôznych adries otvoriť (default 80; prednosť majú adresy reklám a tie
+                      s najviac použitiami)
+    --top N           koľko riadkov vypísať v zoznamoch (default 15)
+
+OBMEDZENIA
+    - Nehodnotí výkon, rozpočty ani ponuky: to robia weekly check, budget_advisor.py a audit.
+    - Cieľové stránky sa otvárajú bez sledovacích parametrov a bez prehliadača: stránku, ktorá sa pokazí až
+      skriptom v prehliadači, alebo web chránený proti robotom (HTTP 403, 429) kontrola správne nezhodnotí
+      a povie to. Medzi požiadavkami je pauza, pri stovkách adries sa otvorí len --max-urls.
+    - Konflikt vylučujúceho slova sa hľadá podľa textu kľúčových slov, nie podľa skutočných dopytov.
+    - Ponuku slova nad ponukou skupiny nekontroluje: pri automatických stratégiách ponuky ju Google neberie
+      do úvahy a pri ručnej CPC je vyššia ponuka slova bežný zámer.
+    - Kampane ukončených experimentov sa vynechávajú (experiment_type = BASE).
+"""
+from __future__ import annotations
+
+import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_guard.py)
+
+import argparse
+import json
+import sys
+from collections import defaultdict
+from datetime import date, timedelta
+
+LIVE = "campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE'"
+SEVERITIES = ("KRITICKÉ", "VYSOKÉ", "STREDNÉ", "INFO")
+BAD_APPROVAL = ("DISAPPROVED", "AREA_OF_INTEREST_ONLY")
+CONVERSION_LOOKBACK_DAYS = 365      # slovo s konverziou v tomto okne blokované negatívom = kritické (playbook 8.11)
+DUPLICATE_DAYS = 90                 # okno nákladov pri duplicitných slovách
+MATCH_SK = {"EXACT": "presná", "PHRASE": "frázová", "BROAD": "voľná"}
+
+
+# ---------- výpočty (bez API, testované v tests/test_account_diagnostics.py) ----------
+
+def worst(levels) -> str:
+    """Najvyššia závažnosť zo zoznamu; prázdny zoznam = bez nálezu."""
+    present = [s for s in SEVERITIES if s in set(levels)]
+    return present[0] if present else ""
+
+
+def pick_urls(uses: dict[str, list[dict]], limit: int) -> tuple[list[str], int]:
+    """Adresy na otvorenie, najviac `limit`: najprv adresy reklám, potom podľa počtu použití. Vráti aj počet
+    vynechaných. Fragment (#kotva) server nedostane, adresy líšiace sa len ním sa otvoria raz."""
+    merged: dict[str, list[dict]] = defaultdict(list)
+    for url, where in uses.items():
+        merged[url.split("#", 1)[0]].extend(where)
+    order = sorted(merged, key=lambda u: (not any(w["kind"] == "reklama" for w in merged[u]), -len(merged[u]), u))
+    return order[:limit], max(0, len(order) - limit)
+
+
+def url_severity(where: list[dict], problem: str) -> str:
+    """Nefunkčná stránka reklamy je vysoká závažnosť (platený klik na chybu), assetu stredná. Odpoveď, ktorá
+    môže byť ochranou webu proti robotom, je len informácia na overenie v prehliadači."""
+    if "proti robotom" in problem:
+        return "INFO"
+    return "VYSOKÉ" if any(w["kind"] == "reklama" for w in where) else "STREDNÉ"
+
+
+def conflict_severity(kind: str, conversions: float) -> str:
+    """Priamy konflikt so slovom, ktoré konvertovalo, je kritický; ostatné sú otázka na zámer."""
+    if kind == "PRIAMY" and conversions > 0:
+        return "KRITICKÉ"
+    return "STREDNÉ" if kind in ("PRIAMY", "CIASTOCNY") else "INFO"
+
+
+def settings_findings(campaigns: list[dict]) -> list[dict]:
+    """Nálezy z nastavení kampaní. campaigns: [{"name", "channel", "geo", "content_network", "partners"}]."""
+    out = []
+    for c in campaigns:
+        if c["geo"] == "PRESENCE_OR_INTEREST":
+            out.append({"severity": "STREDNÉ", "campaign": c["name"],
+                        "text": "cielenie polohy „prítomnosť alebo záujem“: reklamu vidí aj človek mimo oblasti, "
+                                "ktorý sa o ňu len zaujíma. Prepni na „prítomnosť“, ak klient necieli záujem o "
+                                "destináciu zámerne (over v briefe)"})
+        if c["channel"] == "SEARCH" and c["content_network"]:
+            out.append({"severity": "STREDNÉ", "campaign": c["name"],
+                        "text": "obsahová sieť zapnutá pri vyhľadávacej kampani: míňa aj mimo vyhľadávania "
+                                "a výkon sa mieša. Vypni ju, alebo jej daj nízku prioritu so stropom"})
+    return out
+
+
+def summary_row(name: str, findings: list[str] | None, next_step: str, error: str = "") -> dict:
+    """Riadok súhrnu. `findings` = závažnosti nálezov kontroly; None = kontrola sa vynechala na želanie."""
+    if error:
+        return {"name": name, "state": "NEPREBEHLA", "count": "—", "next": f"chyba: {error}"}
+    if findings is None:
+        return {"name": name, "state": "vynechaná", "count": "—", "next": next_step}
+    real = [s for s in findings if s != "INFO"]
+    return {"name": name, "state": worst(findings) if real else ("bez nálezu" if not findings else "INFO"),
+            "count": str(len(findings)) if findings else "0", "next": next_step if findings else "—"}
+
+
+# ---------- čítanie dát ----------
+
+def fetch_disapproved_ads(ga, customer_id: str, prefix: str | None) -> list[dict]:
+    """Zamietnuté reklamy v zapnutých skupinách bežiacich kampaní, s témami zásad."""
+    out = []
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, campaign.status, campaign.experiment_type, ad_group.name, ad_group.status,
+                   ad_group_ad.status, ad_group_ad.ad.id, ad_group_ad.ad.type,
+                   ad_group_ad.policy_summary.approval_status, ad_group_ad.policy_summary.policy_topic_entries
+            FROM ad_group_ad
+            WHERE {LIVE} AND ad_group.status = 'ENABLED' AND ad_group_ad.status = 'ENABLED'"""):
+        status = row.ad_group_ad.policy_summary.approval_status.name
+        if status not in BAD_APPROVAL or (prefix and not row.campaign.name.startswith(prefix)):
+            continue
+        topics = sorted({e.topic for e in row.ad_group_ad.policy_summary.policy_topic_entries if e.topic})
+        out.append({"campaign": row.campaign.name, "ad_group": row.ad_group.name, "ad_id": row.ad_group_ad.ad.id,
+                    "type": row.ad_group_ad.ad.type_.name, "status": status, "topics": topics})
+    return out
+
+
+def fetch_ad_urls(ga, customer_id: str, prefix: str | None) -> dict[str, list[dict]]:
+    """Cieľové adresy bežiacich reklám a skupín podkladov PMax: {url: [{kind: "reklama", where}]}."""
+    out: dict[str, list[dict]] = defaultdict(list)
+
+    def add(url: str, where: str) -> None:
+        entry = {"kind": "reklama", "where": where}
+        if url and entry not in out[url]:
+            out[url].append(entry)
+
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, campaign.status, campaign.experiment_type, ad_group.name, ad_group.status,
+                   ad_group_ad.status, ad_group_ad.ad.final_urls
+            FROM ad_group_ad
+            WHERE {LIVE} AND ad_group.status = 'ENABLED' AND ad_group_ad.status = 'ENABLED'"""):
+        if prefix and not row.campaign.name.startswith(prefix):
+            continue
+        for url in row.ad_group_ad.ad.final_urls:
+            add(url, f"reklama v skupine {row.ad_group.name} ({row.campaign.name})")
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, campaign.status, campaign.experiment_type, asset_group.name, asset_group.status,
+                   asset_group.final_urls
+            FROM asset_group WHERE {LIVE} AND asset_group.status = 'ENABLED'"""):
+        if prefix and not row.campaign.name.startswith(prefix):
+            continue
+        for url in row.asset_group.final_urls:
+            add(url, f"skupina podkladov {row.asset_group.name} ({row.campaign.name})")
+    return dict(out)
+
+
+def fetch_settings(ga, customer_id: str, prefix: str | None) -> list[dict]:
+    out = []
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, campaign.status, campaign.experiment_type, campaign.advertising_channel_type,
+                   campaign.geo_target_type_setting.positive_geo_target_type,
+                   campaign.network_settings.target_content_network,
+                   campaign.network_settings.target_partner_search_network
+            FROM campaign WHERE {LIVE}"""):
+        c = row.campaign
+        if prefix and not c.name.startswith(prefix):
+            continue
+        out.append({"name": c.name, "channel": c.advertising_channel_type.name,
+                    "geo": c.geo_target_type_setting.positive_geo_target_type.name,
+                    "content_network": bool(c.network_settings.target_content_network),
+                    "partners": bool(c.network_settings.target_partner_search_network)})
+    return out
+
+
+# ---------- kontroly: každá vráti (závažnosti nálezov, riadky markdownu) ----------
+
+def check_blocked(ga, client, customer_id, prefix, top):
+    import daily_check_guard as guard
+    campaigns, groups = guard.fetch_status_reasons(ga, client, customer_id, prefix)
+    alerts = guard.blocked_alerts(campaigns, groups)
+    lines = [f"- **{a['severity']}** · {a['scope']}: {a['message']}" for a in alerts[:top]]
+    if len(alerts) > top:
+        lines.append(f"- … a ďalších {len(alerts) - top}")
+    lines.append(f"\nSkontrolovaných {len(campaigns)} bežiacich kampaní a {len(groups)} zapnutých skupín. Rozpočet, "
+                 f"učenie stratégie a nízku hľadanosť táto kontrola nehlási.")
+    return [a["severity"] for a in alerts], lines
+
+
+def check_policy(ga, customer_id, prefix, top):
+    import daily_check_guard as guard
+    ads = fetch_disapproved_ads(ga, customer_id, prefix)
+    assets = guard.asset_alerts(guard.fetch_asset_policy(ga, customer_id, prefix))
+    levels, lines = [], []
+    by_campaign: dict[str, list[dict]] = defaultdict(list)
+    for ad in ads:
+        by_campaign[ad["campaign"]].append(ad)
+    for campaign, rows in sorted(by_campaign.items(), key=lambda kv: -len(kv[1]))[:top]:
+        topics = sorted({t for r in rows for t in r["topics"]})
+        levels.append("VYSOKÉ")
+        lines.append(f"- **VYSOKÉ** · {campaign}: {len(rows)} zamietnutých reklám"
+                     + (f" (zásada: {', '.join(topics)})" if topics else "")
+                     + f"; skupiny: {', '.join(sorted({r['ad_group'] for r in rows})[:4])}")
+    for a in assets[:top]:
+        levels.append(a["severity"])
+        lines.append(f"- **{a['severity']}** · {a.get('scope') or 'účet'}: {a['message']}")
+    return levels, lines
+
+
+def check_urls(ga, customer_id, prefix, top, limit):
+    import asset_coverage as ac
+    uses = fetch_ad_urls(ga, customer_id, prefix)
+    for url, where in ac.fetch_link_urls(ga, customer_id).items():
+        for w in where:
+            if prefix and "kampaň" in w["where"] and prefix not in w["where"]:
+                continue
+            uses.setdefault(url, []).append({"kind": "asset", "where": f"{ac.type_label(w['type'])} „{w['text']}“ ({w['where']})"})
+    chosen, skipped = pick_urls(uses, limit)
+    merged: dict[str, list[dict]] = defaultdict(list)
+    for url, where in uses.items():
+        merged[url.split("#", 1)[0]].extend(where)
+    results = ac.check_link_urls({u: merged[u] for u in chosen})
+    levels, lines = [], []
+    bad = [r for r in results if r["problem"]]
+    for r in bad[:top]:
+        sev = url_severity(r["uses"], r["problem"])
+        levels.append(sev)
+        places = "; ".join(w["where"] for w in r["uses"][:3]) + (f" a ďalších {len(r['uses']) - 3}" if len(r["uses"]) > 3 else "")
+        lines.append(f"- **{sev}** · {r['url']}: {r['problem']}. Použité: {places}")
+    levels += [url_severity(r["uses"], r["problem"]) for r in bad[top:]]
+    if len(bad) > top:
+        lines.append(f"- … a ďalších {len(bad) - top}")
+    chains = [r for r in results if not r["problem"] and r.get("note")]
+    lines.append(f"\nOtvorených {len(results)} rôznych adries (reklamy, skupiny podkladov, assety), s problémom {len(bad)}"
+                 + (f", s reťazou presmerovaní {len(chains)}" if chains else "")
+                 + (f". **Neotvorených {skipped}** nad limit --max-urls {limit}" if skipped else "") + ".")
+    return levels, lines
+
+
+def check_negatives(ga, customer_id, prefix, top):
+    import negative_conflicts as nc
+    keywords = [k for k in nc.fetch_keywords(ga, customer_id, None) if not prefix or k["campaign"].startswith(prefix)]
+    negatives, _ = nc.fetch_negatives(ga, customer_id)
+    conflicts = nc.find_conflicts(keywords, negatives)
+    metrics = nc.fetch_metrics(ga, customer_id, CONVERSION_LOOKBACK_DAYS) if conflicts else {}
+    rows = []
+    for c in conflicts:
+        kw = c["keyword"]
+        conv = metrics.get((kw["ad_group_id"], kw["criterion_id"]), {}).get("conversions", 0.0)
+        rows.append((conflict_severity(c["type"], conv), conv, c))
+    rows.sort(key=lambda r: (SEVERITIES.index(r[0]), -r[1]))
+    lines = []
+    for sev, conv, c in rows[:top]:
+        kw, neg = c["keyword"], c["negatives"][0]
+        lines.append(f"- **{sev}** · „{kw['text']}“ ({MATCH_SK.get(kw['match'], kw['match'])}, {kw['campaign']} › {kw['ad_group']}) "
+                     f"blokuje negatívum „{neg['text']}“ ({MATCH_SK.get(neg['match'], neg['match'])}, {neg['source']})"
+                     + (f"; slovo malo za rok {conv:.1f} konverzie".replace(".", ",") if conv else "")
+                     + (" · konflikt len cez diakritiku" if c["type"] == "DIAKRITIKA" else ""))
+    if len(rows) > top:
+        lines.append(f"- … a ďalších {len(rows) - top}")
+    lines.append(f"\nPorovnaných {len(keywords)} aktívnych slov s {len(negatives)} vylučujúcimi slovami zo všetkých "
+                 f"úrovní. Porovnáva sa text slov, nie skutočné dopyty.")
+    return [r[0] for r in rows], lines
+
+
+def check_duplicates(ga, customer_id, prefix, top, today):
+    import search_structure as ss
+    live = ss.fetch_live_keywords(ga, customer_id, prefix)
+    campaigns = {k["campaign_id"]: k["campaign"] for k in live}
+    start, end = (today - timedelta(days=DUPLICATE_DAYS)).isoformat(), (today - timedelta(days=1)).isoformat()
+    totals = ss.fetch_keyword_totals(ga, customer_id, start, end, campaigns) if campaigns else []
+    dups = ss.duplicate_keywords(live, totals, ss.fetch_campaign_areas(ga, customer_id))
+    same = [d for d in dups if d["same_area"]]
+    lines = []
+    for d in same[:top]:
+        parts = "; ".join(f"{r['campaign']} ({', '.join(MATCH_SK.get(m, m) for m in r['matches'])}, {r['cost']:.2f})".replace(".", ",")
+                          for r in d["rows"][:4])
+        lines.append(f"- **STREDNÉ** · „{d['text']}“ v {len(d['rows'])} kampaniach s rovnakou oblasťou: {parts}")
+    if len(same) > top:
+        lines.append(f"- … a ďalších {len(same) - top}")
+    lines.append(f"\nAktívnych slov {len(live)} v {len(campaigns)} vyhľadávacích kampaniach; sumy sú náklady slova za "
+                 f"{DUPLICATE_DAYS} dní. Slov v kampaniach rozdelených podľa oblasti (zámer): {len(dups) - len(same)}.")
+    return ["STREDNÉ"] * len(same), lines
+
+
+def check_settings(ga, customer_id, prefix, top):
+    campaigns = fetch_settings(ga, customer_id, prefix)
+    found = settings_findings(campaigns)
+    lines = [f"- **{f['severity']}** · {f['campaign']}: {f['text']}" for f in found[:top]]
+    if len(found) > top:
+        lines.append(f"- … a ďalších {len(found) - top}")
+    partners = [c["name"] for c in campaigns if c["channel"] == "SEARCH" and c["partners"]]
+    lines.append(f"\nPartneri vyhľadávania sú zapnutí v {len(partners)} z "
+                 f"{sum(1 for c in campaigns if c['channel'] == 'SEARCH')} vyhľadávacích kampaní; zmenu navrhni, len keď "
+                 f"to ich čísla podložia (audit, 8.14).")
+    return [f["severity"] for f in found], lines
+
+
+# ---------- výpis ----------
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Diagnostika účtu: rýchla kontrola stavby účtu na jednom mieste")
+    parser.add_argument("--client")
+    parser.add_argument("--customer-id")
+    parser.add_argument("--login-customer-id")
+    parser.add_argument("--no-url-check", action="store_true")
+    parser.add_argument("--max-urls", type=int, default=80)
+    parser.add_argument("--top", type=int, default=15)
+    args = parser.parse_args()
+    if bool(args.client) == bool(args.customer_id):
+        print("Zadaj --client (klient z konfigurácie), alebo --customer-id (účet mimo nej).")
+        return 1
+    if not 1 <= args.max_urls <= 500 or not 1 <= args.top <= 200:
+        print("--max-urls je 1 až 500, --top 1 až 200.")
+        return 1
+
+    import budget_advisor as ba   # klient API a cesta ku konfigurácii
+
+    if args.client:
+        with open(ba.CONFIG_PATH, encoding="utf-8") as fh:
+            accounts = [a for a in json.load(fh)["accounts"] if a["client"] == args.client]
+        if not accounts:
+            print(f"Klient '{args.client}' nie je v konfigurácii; účet mimo nej zadaj cez --customer-id.")
+            return 1
+        account = accounts[0]
+    else:
+        account = {"name": f"Účet {args.customer_id}", "customer_id": args.customer_id.replace("-", "")}
+    customer_id, prefix = str(account["customer_id"]), account.get("campaign_prefix")
+    login = str(args.login_customer_id or account.get("login_customer_id") or os.environ.get("GOOGLE_ADS_CUSTOMER_ID", ""))
+    client = ba.build_client(login)
+    ga = client.get_service("GoogleAdsService")
+    today = date.today()
+
+    checks = [
+        ("1. Nemôže zobrazovať", "doplň alebo zapni, čo chýba; novú kampaň over `build_verify.py`",
+         lambda: check_blocked(ga, client, customer_id, prefix, args.top)),
+        ("2. Zamietnuté reklamy a assety", "oprav stránku alebo text podľa zásady; assety `asset_coverage.py`",
+         lambda: check_policy(ga, customer_id, prefix, args.top)),
+        ("3. Nefunkčné cieľové stránky", "oprav adresu v reklame alebo assete; stránku over v prehliadači",
+         None if args.no_url_check else lambda: check_urls(ga, customer_id, prefix, args.top, args.max_urls)),
+        ("4. Negatíva blokujú vlastné slová", "`negative_conflicts.py` a `/negative-keywords` (zámer, alebo omyl?)",
+         lambda: check_negatives(ga, customer_id, prefix, args.top)),
+        ("5. Slovo vo viacerých kampaniach", "`/search-structure`: ktorá kampaň má slovo niesť",
+         lambda: check_duplicates(ga, customer_id, prefix, args.top, today)),
+        ("6. Nastavenia kampaní", "audit, kroky 8.1 a 8.14; zmena po schválení",
+         lambda: check_settings(ga, customer_id, prefix, args.top)),
+    ]
+    summary, sections, failed = [], [], 0
+    for name, next_step, run in checks:
+        if run is None:
+            summary.append(summary_row(name, None, "spusti bez --no-url-check"))
+            sections.append((name, ["Kontrola vynechaná na želanie (--no-url-check)."]))
+            continue
+        try:
+            levels, lines = run()
+        except Exception as exc:  # noqa: BLE001  (jedna zlyhaná kontrola nesmie zastaviť ostatné)
+            failed += 1
+            reason = " ".join(str(exc).split())[:160] or type(exc).__name__
+            summary.append(summary_row(name, [], next_step, error=reason))
+            sections.append((name, [f"**Kontrola neprebehla:** {reason}. Výsledok nie je „bez nálezu“."]))
+            continue
+        summary.append(summary_row(name, levels, next_step))
+        sections.append((name, lines if levels else ["Bez nálezu."] + [line for line in lines if line.startswith("\n")]))
+
+    done = [s for s in summary if s["state"] not in ("NEPREBEHLA", "vynechaná")]
+    hard = [s for s in done if s["state"] in SEVERITIES[:3]]
+    print(f"# {account['name']} — diagnostika účtu\n")
+    print(f"Beh {today.isoformat()} · len čítanie" + (f" · len kampane s prefixom „{prefix}“" if prefix else "") + "\n")
+    print(f"**Súhrn:** {len(hard)} z {len(done)} kontrol s nálezom"
+          + (f", najvyššia závažnosť {worst([s['state'] for s in hard])}" if hard else "")
+          + (f"; **{failed} kontrol neprebehlo**" if failed else "") + ".\n")
+    print("| Kontrola | Stav | Nálezov | Kam ďalej |")
+    print("|---|---|---:|---|")
+    for s in summary:
+        print(f"| {s['name']} | {s['state']} | {s['count']} | {s['next']} |")
+    for name, lines in sections:
+        print(f"\n## {name}\n")
+        print("\n".join(lines))
+    print("\nDiagnostika hovorí, čo je v stavbe účtu rozbité, nie ako účet zarába. Zmenu v účte navrhni podľa "
+          "príslušného postupu a urob ju až po schválení.")
+    return 2 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
