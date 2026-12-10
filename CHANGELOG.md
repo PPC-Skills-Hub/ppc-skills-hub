@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.26 (10. 12. 2026)
+
+- **Nový skript `scripts/account_list.py`:** vypíše účty Google Ads, na ktoré prihlásenie dosiahne, s menou
+  a manažérskym účtom, cez ktorý sa na ne pristupuje (hodnota pre `login_customer_id`). S `--search` hľadá podľa
+  názvu alebo ID, s `--tsv` dá strojový výstup. Hodí sa pri zakladaní nového klienta; účty len číta.
+
 ## 1.0.25 (10. 12. 2026)
 
 - **Audit feedu bez zápisu (`scripts/feed_audit.py --no-save`):** vypíše len súhrn, JSON s dátami ani stav príčin
