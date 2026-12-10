@@ -20,7 +20,7 @@ Výstup:
   - kompletné dáta v JSON (--out, default ./feed_audit_<mc>_<dátum>.json),
   - s --ads stav ⛔ príčín s klikmi do operations/feed-fixes/<mc>.json (produkty, podiel pred prepadom; verzované,
     podklad pre --verify po oprave),
-  - s --no-save len súhrn na stdout: JSON ani stav príčin sa nezapíše (beh z lokálnej aplikácie, ktorá len číta).
+  - s --no-save len súhrn na stdout: JSON ani stav príčin sa nezapíše (pre beh, ktorý má len čítať).
 
 Sekcie:
   A  Prehľad feedu (počty, feed labely, dostupnosť, duplicity)
