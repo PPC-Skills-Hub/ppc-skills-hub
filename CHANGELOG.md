@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.27 (10. 12. 2026)
+
+- **Nový skript `scripts/account_kpi.py`:** čísla všetkých sledovaných účtov naraz. Útrata a konverzie za posledných
+  7 a 30 dní oproti rovnako dlhému obdobiu pred tým, ROAS pri e-shope a cena za konverziu pri lead gene. Jeden
+  čítací dotaz na účet; `--client` pre jeden účet, `--tsv` denné riadky na ďalšie spracovanie. Konverzie posledných
+  dní ešte dobiehajú, výstup to uvádza.
+
 ## 1.0.26 (10. 12. 2026)
 
 - **Nový skript `scripts/account_list.py`:** vypíše účty Google Ads, na ktoré prihlásenie dosiahne, s menou

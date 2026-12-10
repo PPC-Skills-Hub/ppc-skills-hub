@@ -47,7 +47,9 @@ ga_service = client.get_service("GoogleAdsService")
 ### Listovanie všetkých klientských účtov pod MCC
 
 Hotový zoznam s menou a manažérskym účtom pre `login_customer_id`: `python3 scripts/account_list.py [--search text]`
-(len číta; účet viditeľný cez viac manažérskych účtov uvedie raz). Vlastný dotaz:
+(len číta; účet viditeľný cez viac manažérskych účtov uvedie raz). Čísla všetkých sledovaných účtov naraz (útrata
+a konverzie za 7 a 30 dní oproti obdobiu pred tým, ROAS alebo cena za konverziu): `python3 scripts/account_kpi.py`.
+Vlastný dotaz:
 
 ```python
 # Zisti všetky účty pod MCC
