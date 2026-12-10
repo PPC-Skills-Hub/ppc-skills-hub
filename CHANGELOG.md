@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.29 (10. 12. 2026)
+
+- **Skladač bannerov (`scripts/banner_maker.py`, v1.7):** veľmi detailná fotka v malom formáte nahrávaných
+  bannerov už neskončí pri ukladaní chybou „broken data stream“. Export JPEG a výber formátov bannera sú
+  v samostatných funkciách (`export_jpeg`, `spec_formats`); vyrobené obrázky sa nemenia.
+
 ## 1.0.28 (10. 12. 2026)
 
 - **Nový skript `scripts/weekly_compare.py`:** čísla kroku 1 weekly checku jedným behom. Účet za posledný týždeň

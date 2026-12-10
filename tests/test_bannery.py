@@ -357,5 +357,33 @@ class LogoOnBackground(unittest.TestCase):
         self.assertTrue(bm.inside(zone, bm.safe_px("vertical", bm.FORMATS["vertical"])))
 
 
+class ExportAFormaty(unittest.TestCase):
+    """Jedno miesto pre výber formátov a export JPEG: volá ho výroba aj náhľad v lokálnej aplikácii."""
+
+    def test_formaty_sady_a_bannera(self):
+        spec = {"kanal": "demand-gen", "formaty": ["landscape", "square"]}
+        self.assertEqual(bm.spec_formats(spec, {}), ["landscape", "square"])
+        self.assertEqual(bm.spec_formats(spec, {"formaty": ["square", "vertical"]}), ["square"])
+        self.assertEqual(bm.spec_formats({"kanal": "pmax"}, {}), list(bm.CHANNEL_FORMATS["pmax"]))
+
+    def test_export_gdn_drzi_limit_velkosti(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("bez Pillow")
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            # šum JPEG takmer nestlačí: súbor je väčší než počet bodov, čo bez väčšej pamäte zápisu končilo
+            # chybou „broken data stream“, a zároveň nad limitom 150 kB, takže kvalita musí klesať
+            noise = Image.frombytes("RGB", (970, 250), os.urandom(970 * 250 * 3))
+            path = Path(tmp) / "gdn.jpg"
+            quality = bm.export_jpeg(noise, "970x250", path)
+            self.assertLess(quality, bm.JPEG_QUALITY)                                # kvalita klesala kvôli limitu
+            self.assertTrue(path.stat().st_size <= bm.GDN_MAX_BYTES or quality <= 60)
+            plain = Path(tmp) / "pmax.jpg"
+            self.assertEqual(bm.export_jpeg(Image.new("RGB", bm.FORMATS["square"], "#0073ba"), "square", plain), bm.JPEG_QUALITY)
+
+
 if __name__ == "__main__":
     unittest.main()

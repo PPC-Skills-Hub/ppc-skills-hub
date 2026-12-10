@@ -1129,6 +1129,29 @@ def load_photo(path, background="#ffffff"):
     return photo
 
 
+def export_jpeg(image, fmt, path):
+    """Uloží banner ako JPEG tak, ako ide do účtu, a vráti použitú kvalitu. Jediné miesto exportu: výroba aj
+    náhľad v lokálnej aplikácii volajú toto, aby náhľad ukázal ten istý súbor (veľkosť, ostrosť), aký vznikne."""
+    from PIL import ImageFile
+    # Pillow pri optimize=True zapisuje do vyrovnávacej pamäte veľkej ako počet bodov obrázka; súbor väčší než ona
+    # (veľmi detailná fotka v malom formáte bez podvzorkovania) skončí chybou „broken data stream“. Väčšia pamäť
+    # je bežná obchádzka a výsledný súbor nemení.
+    ImageFile.MAXBLOCK = max(ImageFile.MAXBLOCK, 4 * image.size[0] * image.size[1])
+    sub = {"subsampling": 0} if fmt in GDN_FORMATS else {}        # malý banner: bez podvzorkovania farby,
+    quality = JPEG_QUALITY                                         # inak má biele tlačidlo okolo seba tieň
+    image.save(path, "JPEG", quality=quality, optimize=True, **sub)
+    while fmt in GDN_FORMATS and path.stat().st_size > GDN_MAX_BYTES and quality > 60:
+        quality -= 6                                               # nahrávaný banner: najviac 150 kB
+        image.save(path, "JPEG", quality=quality, optimize=True, **sub)
+    return quality
+
+
+def spec_formats(spec, banner):
+    """Formáty, v ktorých sa banner sady vyrobí: formáty sady (inak kanála) zúžené o vlastné formáty bannera."""
+    formats = spec.get("formaty") or list(CHANNEL_FORMATS[spec["kanal"]])
+    return [f for f in formats if f in (banner.get("formaty") or formats)]
+
+
 def cmd_build(args):
     from PIL import Image
     brand, spec, creatives, findings = prepare(args)
@@ -1140,7 +1163,6 @@ def cmd_build(args):
     ids = [str(b["id"]) for b in spec["bannery"]]
     if args.only and str(args.only) not in ids:
         raise SystemExit(f"Banner s id {args.only!r} v sade nie je (sú v nej: {', '.join(ids)}). Nič som nevyrobil.")
-    formats = spec.get("formaty") or list(CHANNEL_FORMATS[spec["kanal"]])
     out_dir = creatives / spec["kanal"]
     out_dir.mkdir(parents=True, exist_ok=True)
     rows, errors = [], 0
@@ -1148,15 +1170,10 @@ def cmd_build(args):
         if args.only and str(b["id"]) != str(args.only):
             continue
         photo = load_photo(creatives / b["fotka"], b.get("pozadie") or brand["farby"].get("pozadie") or "#ffffff")
-        for fmt in [f for f in formats if f in (b.get("formaty") or formats)]:
+        for fmt in spec_formats(spec, b):
             image, info = render(b, fmt, brand, args.client, photo)
             path = out_dir / output_name(fmt, args.set, b["id"])
-            sub = {"subsampling": 0} if fmt in GDN_FORMATS else {}     # malý banner: bez podvzorkovania farby,
-            image.save(path, "JPEG", quality=JPEG_QUALITY, optimize=True, **sub)   # inak má biele tlačidlo okolo seba tieň
-            quality = JPEG_QUALITY
-            while fmt in GDN_FORMATS and path.stat().st_size > GDN_MAX_BYTES and quality > 60:
-                quality -= 6                                  # nahrávaný banner: najviac 150 kB
-                image.save(path, "JPEG", quality=quality, optimize=True, **sub)
+            export_jpeg(image, fmt, path)
             lint = lint_render(info, FORMATS[fmt], path.stat().st_size)
             errors += sum(1 for s, _ in lint if s == "CHYBA")
             rows.append((b, fmt, path, info, lint))
