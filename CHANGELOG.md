@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.25 (10. 12. 2026)
+
+- **Audit feedu bez zápisu (`scripts/feed_audit.py --no-save`):** vypíše len súhrn, JSON s dátami ani stav príčin
+  v `operations/feed-fixes/` neuloží. Hodí sa na rýchly pohľad na feed; stav na overenie opravy (`--verify`) vzniká
+  ďalej len pri behu bez tohto prepínača. S `--titles`, `--verify` a `--out` sa nekombinuje.
+
 ## 1.0.24 (10. 12. 2026)
 
 - **Rozpočet v nápovedi skriptov:** `budget_pacing.py`, `budget_advisor.py`, `monthly_report.py` a `promo_readiness.py`

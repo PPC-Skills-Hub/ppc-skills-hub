@@ -19,7 +19,8 @@ Výstup:
   - čitateľný súhrn na stdout (sekcie A–I, podklad pre report),
   - kompletné dáta v JSON (--out, default ./feed_audit_<mc>_<dátum>.json),
   - s --ads stav ⛔ príčín s klikmi do operations/feed-fixes/<mc>.json (produkty, podiel pred prepadom; verzované,
-    podklad pre --verify po oprave).
+    podklad pre --verify po oprave),
+  - s --no-save len súhrn na stdout: JSON ani stav príčin sa nezapíše (beh z lokálnej aplikácie, ktorá len číta).
 
 Sekcie:
   A  Prehľad feedu (počty, feed labely, dostupnosť, duplicity)
@@ -893,7 +894,11 @@ def main():
     ap.add_argument("--geo", help="pri --titles: krajina pre Keyword Planner (SK, CZ, HU…); inak z konfigurácie")
     ap.add_argument("--lang", help="pri --titles: jazyk pre Keyword Planner (sk, cs, hu…); inak z konfigurácie")
     ap.add_argument("--out")
+    ap.add_argument("--no-save", action="store_true",
+                    help="nič nezapísať: bez JSON s dátami a bez stavu príčin v operations/feed-fixes/")
     args = ap.parse_args()
+    if args.no_save and (args.titles or args.verify or args.out):
+        ap.error("--no-save nejde s --titles, --verify ani --out (tie súbor zapisujú alebo čítajú uložený stav)")
     if args.titles and not args.ads:
         ap.error("--titles potrebuje --ads (výkon produktov a platené dopyty)")
     s = session()
@@ -1006,7 +1011,9 @@ def main():
             print("  Žiadna ⛔ príčina nemá produkty s klikmi za toto obdobie.")
         if idle:
             print(f"  Bez klikov za {LOST_DAYS} dní (môžu počkať, kým sa neopravia tie vyššie): {', '.join(idle)}")
-        if fixes:
+        if fixes and args.no_save:
+            print("  Stav na overenie opravy sa neuložil (--no-save); uloží ho beh auditu bez tohto prepínača.")
+        elif fixes:
             path = save_fix_baseline(args.mc, data["date"], fixes)
             print(f"  Stav na overenie opravy: {os.path.relpath(path)}. Po oprave: o 1–3 dni "
                   f"`feed_audit.py --mc {args.mc} --ads {args.ads} --verify <kód>` (počet zamietnutých), po prvom "
@@ -1293,6 +1300,8 @@ def main():
             print("  Žiadny label nie je vyplnený a žiadny strom podľa labelu nedelí.")
         data["custom_labels_in_tree"] = usage
 
+    if args.no_save:
+        return
     out = args.out or f"feed_audit_{args.mc}_{data['date']}.json"
     json.dump(data, open(out, "w"), ensure_ascii=False, indent=1, default=list)
     print(f"\nDáta uložené: {out}")
