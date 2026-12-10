@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.21 (10. 12. 2026)
+
+- **`/bannery` ako odporúčaný krok tam, kde vzniká potreba obrázkov:** skill na obsahovú sieť a výber príkazov
+  v plánovači kampaní, rozbor PMax pri skupine pod minimom obrázkov, kontrola Displaya a Demand Gen pri chýbajúcom
+  pomere strán alebo unavenej kreatíve a audit účtu (krok 10). Príkaz sa sám nespúšťa, potrebuje fotky a schválené
+  texty.
+
 ## 1.0.20 (10. 12. 2026)
 
 - **Bannery, varianty šablóny `panel`:** nové polia sady `tlacidlo_na_fotke` (tlačidlo v rohu fotky vo všetkých

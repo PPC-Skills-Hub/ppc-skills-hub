@@ -156,7 +156,8 @@ miera v prvom týždni po spustení meradlom nie je. Výklad:
 
 - **„Ostatné reklamy kampane taký pokles nemajú“** je kandidát na výmenu kreatívy. Navrhni novú reklamu vedľa
   starej (nie úpravu starej, tá by stratila históriu) a starú pozastav, až keď nová beží; v skupine musí ostať
-  aspoň jedna zapnutá.
+  aspoň jedna zapnutá. Keď klient novú kreatívu nedodá a má fotky, obrázky zloží `/bannery`; odporuč ho, sám
+  ho nespúšťaj. To isté pri náleze „Podklady“ (reklama bez štvorcového obrázka alebo bez formátu na výšku).
 - **„Rovnaký pokles majú aj ostatné reklamy“** (začiatok do 7 dní od seba) nie je únava jednej kreatívy. Pozri
   log klienta a archív zmien k tomu dátumu (rozpočet, cieľ, publiká, kanály), sezónu a podiel sietí; kreatívu nemeň.
 - **„Jediná reklama kampane“** sa porovnať nedá. Najprv vylúč zmenu v kampani k tomu dňu, až potom navrhni

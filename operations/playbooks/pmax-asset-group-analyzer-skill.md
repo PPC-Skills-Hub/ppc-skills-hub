@@ -144,6 +144,10 @@ ostávajú pod menom z API.
 slabé. Obmedzené a zamietnuté podklady vypíš s dôvodom. Podklady od Googlu (automaticky vytvorené) spočítaj
 a pri klientovi s prísnym brandom over v nastaveniach automatizácie (audit 8.3).
 
+Chýbajúce obrázky (pod minimom alebo pod cieľom, chýbajúci pomer strán) pri klientovi bez grafika: odporuč
+`/bannery`, ktorý ich zloží z fotiek klienta podľa brand manuálu. Sám ho nespúšťaj; potrebuje fotky v pôvodnej
+veľkosti a schválené texty. Do skupiny podkladov daj aspoň jeden obrázok bez textu na každý pomer strán.
+
 ### 5. Čo sa zobrazuje
 
 Podiel zobrazení podkladu v rámci jeho typu, len pri skupine s 1 000+ zobrazeniami a type s 3+ podkladmi.
