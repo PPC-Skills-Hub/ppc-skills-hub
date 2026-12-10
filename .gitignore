@@ -58,3 +58,8 @@ operations/daily-check-local.json
 
 # Lokálna aplikácia: uložené rozhovory chatu (údaje klientov, len na tomto počítači)
 app/data/
+
+# Fronta čakajúcich zmien je pracovný stav na tomto počítači (návrhy čakajúce na schválenie); nahraté zmeny
+# sú v operations/api-zapisy/. Sleduje sa len kostra priečinka.
+operations/cakajuce-zmeny/*.json
+operations/cakajuce-zmeny/*.tmp

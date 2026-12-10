@@ -1,0 +1,628 @@
+#!/usr/bin/env python3
+"""
+Fronta čakajúcich zmien: návrh → náhľad v účte → schválenie → nahratie (Google Ads)
+===================================================================================
+
+ÚČEL
+    Pravidlo „Claude navrhuje, človek schvaľuje“ ako zoznam. Navrhnutá zmena bežnej operatívy sa nezapíše do
+    účtu, ale do fronty klienta (`operations/cakajuce-zmeny/<klient>.json`). Človek si zmeny pozrie (príkazom
+    `list` alebo v rozhraní nad týmto skriptom), nechá si v účte spraviť náhľad a nahrá len tie, ktoré schváli. Zápis ide
+    cez `scripts/ads_write.py` so všetkými jeho poistkami a logom v `operations/api-zapisy/<klient>.csv`.
+
+    Druhy zmien (bežná operatíva; všetko ostatné ostáva na samostatný zápisový skript po schválení):
+      rozpocet   denný rozpočet kampane (poistka ads_write: najviac ±20 % naraz)
+      ciel       cieľ tROAS alebo tCPA kampane, ktorá cieľ už má (najviac ±20 %); názov kampane so stratégiou
+                 v tvare `…_troas450_…` sa premenuje v tej istej zmene
+      stav       pozastavenie alebo zapnutie kampane, skupiny, kľúčového slova alebo reklamy
+      negativum  vylučujúce slovo na kampani, skupine alebo v zdieľanom zozname
+
+    Do fronty NEPATRÍ: zmena stratégie ponúk, štart alebo zrušenie cieľa, portfóliová stratégia, konverzné akcie
+    a ciele, nová kampaň, texty reklám, assety, odstraňovanie. Poistky ads_write by ich zastavili; `add` ich
+    odmietne už pri návrhu.
+
+    Postup nahratia má dva kroky a druhý bez prvého nejde:
+      1. `preview` prečíta dnešné hodnoty v účte, pustí zmeny cez poistky a cez Google s validate_only (nič sa
+         nezapíše) a vydá kľúč náhľadu, ktorý platí PREVIEW_MINUTES minút pre presne tieto zmeny;
+      2. `upload --apply --token <kľúč>` znova prečíta účet a zapíše len vtedy, keď sa hodnoty od náhľadu
+         nezmenili. Zmeny idú v jednej požiadavke: buď prejdú všetky, alebo žiadna.
+
+POUŽITIE
+    # návrh (číta účet, aby zmenu pomenoval a uložil dnešnú hodnotu; do účtu nezapisuje)
+    python3 scripts/pending_changes.py add rozpocet  --client <klient> --campaign-id 123 --amount 12.5 --why "…"
+    python3 scripts/pending_changes.py add ciel      --client <klient> --campaign-id 123 --troas 480 --why "…"
+    python3 scripts/pending_changes.py add stav      --client <klient> --level keyword --id 456~789 --status PAUSED --why "…"
+    python3 scripts/pending_changes.py add negativum --client <klient> --campaign-id 123 --match phrase \\
+        --text "zadarmo" --text "bazár" --why "…"
+        # --ad-group-id alebo --shared-set-id namiesto --campaign-id; --source "clients/<klient>/reports/…"
+    python3 scripts/pending_changes.py list    --client <klient> [--all]
+    python3 scripts/pending_changes.py preview --client <klient> [--ids a,b]        # náhľad v účte, nič nezapíše
+    python3 scripts/pending_changes.py upload  --client <klient> --ids a,b --token <kľúč> --apply
+    python3 scripts/pending_changes.py reject  --client <klient> --id a --reason "…"
+
+    --json   strojový výstup
+    --author kto zmenu navrhol (claude-code, chat, meno); predvolene claude-code
+
+OBMEDZENIA
+    - Fronta je pracovný stav na tomto počítači a neverzionuje sa; nahraté zmeny sú v `operations/api-zapisy/`.
+    - Návrh nepozná výkon: či zmena dáva zmysel, rozhodujú playbooky (90-dňová poistka pri vylučujúcich slovách,
+      prahy a kroky pri rozpočte a cieli). `add` stráži len to, čo sa nedá nahrať.
+    - Zdieľaný rozpočet mení všetky kampane, ktoré ho používajú; návrh to uvedie.
+    - Po premenovaní kampane spusti `utm_setup.py --sync-only` (náhľad, potom `--apply`), ako pri každom premenovaní.
+"""
+from __future__ import annotations
+
+import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_guard.py)
+
+import argparse
+import contextlib
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import uuid
+from datetime import datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+QUEUE_DIR = ROOT / "operations" / "cakajuce-zmeny"
+CONFIG_PATH = ROOT / "operations" / "daily-check-config.json"
+PREVIEW_MINUTES = 15
+KEEP_DONE = 200                     # koľko vybavených zmien ostáva vo fronte ako história
+OPEN, UPLOADED, REJECTED = "čaká", "nahraté", "zamietnuté"
+KINDS = ("rozpocet", "ciel", "stav", "negativum")
+# Čo smie ísť cez frontu: zdroj → polia. Všetko ostatné `add` nevyrobí a `validate_item` odmietne.
+ALLOWED_UPDATE = {
+    "campaign_budget": {"amount_micros"},
+    "campaign": {"status", "name", "target_roas.target_roas", "maximize_conversion_value.target_roas",
+                 "target_cpa.target_cpa_micros", "maximize_conversions.target_cpa_micros"},
+    "ad_group": {"status"},
+    "ad_group_criterion": {"status"},
+    "ad_group_ad": {"status"},
+}
+ALLOWED_CREATE = {"campaign_criterion", "ad_group_criterion", "shared_criterion"}
+STATUSES = ("PAUSED", "ENABLED")
+MATCHES = {"exact": "EXACT", "phrase": "PHRASE", "broad": "BROAD", "presna": "EXACT", "frazova": "PHRASE", "volna": "BROAD"}
+MATCH_SK = {"EXACT": "presná", "PHRASE": "frázová", "BROAD": "voľná"}
+TARGET_PATHS = {  # typ stratégie kampane → (cesta cieľa tROAS, cesta cieľa tCPA)
+    "TARGET_ROAS": ("target_roas.target_roas", None),
+    "MAXIMIZE_CONVERSION_VALUE": ("maximize_conversion_value.target_roas", None),
+    "TARGET_CPA": (None, "target_cpa.target_cpa_micros"),
+    "MAXIMIZE_CONVERSIONS": (None, "maximize_conversions.target_cpa_micros"),
+}
+LEVELS = {"campaign": ("campaign", "campaigns", "kampaň"), "ad_group": ("ad_group", "adGroups", "skupina"),
+          "keyword": ("ad_group_criterion", "adGroupCriteria", "kľúčové slovo"),
+          "ad": ("ad_group_ad", "adGroupAds", "reklama")}
+
+
+class Invalid(Exception):
+    """Návrh alebo krok, ktorý sa nedá urobiť; text ide používateľovi."""
+
+
+# ---------- čisté pomocníky (testované v tests/test_pending_changes.py) ----------
+
+def sk_num(x: float, decimals: int = 2) -> str:
+    return f"{x:,.{decimals}f}".replace(",", " ").replace(".", ",")
+
+
+def pct_text(new: float, old: float) -> str:
+    """Zmena v percentách so znamienkom; pod jedno percento s desatinou, aby +0,4 % nevyzeralo ako nič."""
+    change = (new - old) / old * 100
+    shown = f"{change:+.1f}" if abs(change) < 1 else f"{change:+.0f}"
+    return shown.replace("-", "−").replace(".", ",") + " %"
+
+
+def step_problem(new: float, old: float, limit_pct: float, what: str) -> str:
+    """Krok nad poistku ads_write sa do fronty nedostane: nahrať by sa aj tak nedal („“ = v poriadku)."""
+    change = abs(new - old) / old * 100
+    if change > limit_pct + 1e-6:
+        return (f"{what} sa mení o {change:.0f} %, poistka dovolí najviac {limit_pct:.0f} % naraz. Rozdeľ zmenu na "
+                f"kroky, alebo ju po schválení sprav v Claude Code.")
+    return ""
+
+
+def same_target(a: dict, b: dict) -> bool:
+    """Dve úpravy toho istého poľa tej istej položky: druhá by v jednej dávke prepísala prvú."""
+    return (a.get("kind") == b.get("kind") == "update" and a.get("resource_name") == b.get("resource_name")
+            and bool(set(a.get("fields") or {}) & set(b.get("fields") or {})))
+
+
+def renamed_for_target(name: str, kind: str, target: float) -> str | None:
+    """Nový názov kampane, keď má stratégiu s číslom v názve (`shop_conv_troas450_sk_x`); inak None.
+    `kind` je "roas" (target ako podiel, 4,8 = 480 %) alebo "cpa" (v mene účtu)."""
+    token = f"troas{round(target * 100)}" if kind == "roas" else f"tcpa{round(target)}"
+    prefix = "troas" if kind == "roas" else "tcpa"
+    parts = name.split("_")
+    hits = [i for i, p in enumerate(parts) if re.fullmatch(prefix + r"\d+", p)]
+    if len(hits) != 1 or parts[hits[0]] == token:
+        return None
+    parts[hits[0]] = token
+    return "_".join(parts)
+
+
+def validate_item(item: dict) -> None:
+    """Zmena vo fronte smie niesť len povolený zdroj a polia; súbor fronty sa dá upraviť aj ručne."""
+    op = item.get("operacia") or {}
+    kind, res, fields = op.get("kind"), op.get("resource"), op.get("fields") or {}
+    if item.get("druh") not in KINDS or not isinstance(fields, dict) or not fields:
+        raise Invalid(f"Zmena {item.get('id', '?')}: neznámy druh alebo prázdna operácia.")
+    if kind == "update":
+        if res not in ALLOWED_UPDATE or not set(fields) <= ALLOWED_UPDATE[res] or not op.get("resource_name"):
+            raise Invalid(f"Zmena {item.get('id', '?')}: úprava {res} {sorted(fields)} cez frontu nejde.")
+        if "status" in fields and fields["status"] not in STATUSES:
+            raise Invalid(f"Zmena {item.get('id', '?')}: stav len PAUSED alebo ENABLED (odstránenie cez frontu nejde).")
+    elif kind == "create":
+        if res not in ALLOWED_CREATE or fields.get("negative") is False or not fields.get("keyword.text"):
+            raise Invalid(f"Zmena {item.get('id', '?')}: vytvoriť sa dá len vylučujúce slovo.")
+        if res != "shared_criterion" and fields.get("negative") is not True:
+            raise Invalid(f"Zmena {item.get('id', '?')}: slovo na kampani alebo skupine musí byť vylučujúce.")
+    else:
+        raise Invalid(f"Zmena {item.get('id', '?')}: operácia {kind!r} cez frontu nejde.")
+
+
+def preview_token(ids: list[str], before: dict, when: datetime) -> str:
+    """Kľúč náhľadu: viaže zoznam zmien, dnešné hodnoty v účte a čas."""
+    payload = json.dumps([sorted(ids), before, when.isoformat(timespec="seconds")], sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+
+
+def token_problem(stored: dict | None, ids: list[str], token: str, now: datetime) -> str:
+    """Prečo náhľad neplatí pre toto nahratie („“ = platí)."""
+    if not stored or not token or stored.get("token") != token:
+        return "Náhľad pre tieto zmeny neexistuje alebo je starší než posledný; sprav náhľad znova."
+    if sorted(stored.get("ids", [])) != sorted(ids):
+        return "Náhľad bol pre iný výber zmien; sprav náhľad znova."
+    if now - datetime.fromisoformat(stored["cas"]) > timedelta(minutes=PREVIEW_MINUTES):
+        return f"Náhľad je starší než {PREVIEW_MINUTES} minút; sprav ho znova."
+    return ""
+
+
+def changed_since(before: dict, now_values: dict) -> list[str]:
+    """Polia, ktorých hodnota v účte je iná než pri náhľade."""
+    out = []
+    for rn, fields in before.items():
+        for path, old in fields.items():
+            new = (now_values.get(rn) or {}).get(path)
+            same = abs(float(old) - float(new)) < 1e-6 * max(1.0, abs(float(old))) if isinstance(old, (int, float)) \
+                and isinstance(new, (int, float)) and not isinstance(old, bool) else old == new
+            if not same:
+                out.append(f"{rn}: {path} bolo {old}, teraz {new}")
+    return out
+
+
+# ---------- súbor fronty ----------
+
+def queue_path(client: str) -> Path:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", client or ""):
+        raise Invalid("Neplatný kľúč klienta.")
+    return QUEUE_DIR / f"{client}.json"
+
+
+def load(client: str) -> dict:
+    path = queue_path(client)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"zmeny": [], "nahlad": None}
+    except ValueError as exc:
+        raise Invalid(f"Súbor fronty {path.name} nie je platný JSON.") from exc
+    data.setdefault("zmeny", [])
+    data.setdefault("nahlad", None)
+    return data
+
+
+def save(client: str, data: dict) -> None:
+    path = queue_path(client)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    done = [z for z in data["zmeny"] if z.get("stav") != OPEN]
+    keep = {id(z) for z in done[-KEEP_DONE:]}
+    data["zmeny"] = [z for z in data["zmeny"] if z.get("stav") == OPEN or id(z) in keep]
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def account_of(client: str) -> dict:
+    with open(CONFIG_PATH, encoding="utf-8") as fh:
+        accounts = [a for a in json.load(fh)["accounts"] if a.get("client") == client]
+    if not accounts:
+        raise Invalid(f"Klient '{client}' nie je v operations/daily-check-config.json; frontu majú len sledované účty.")
+    return accounts[0]
+
+
+def new_item(kind: str, text: str, why: str, source: str, author: str, operation: dict, before: dict, batch: str = "",
+             note: str = "", now: datetime | None = None) -> dict:
+    why = " ".join(str(why or "").split())
+    if len(why) < 10:
+        raise Invalid("Dôvod zmeny (--why): aspoň 10 znakov, s číslom alebo nálezom, z ktorého zmena vychádza.")
+    item = {"id": uuid.uuid4().hex[:10], "vytvorene": (now or datetime.now()).isoformat(timespec="seconds"),
+            "autor": " ".join(str(author or "claude-code").split())[:40], "druh": kind, "popis": text, "dovod": why[:600],
+            "zdroj": " ".join(str(source or "").split())[:200], "poznamka": note, "davka": batch,
+            "operacia": operation, "pred": before, "stav": OPEN}
+    validate_item(item)
+    return item
+
+
+# ---------- návrhy (čítajú účet) ----------
+
+def _ga(account: dict):
+    import budget_advisor as ba
+    client = ba.build_client(str(account.get("login_customer_id") or os.environ.get("GOOGLE_ADS_CUSTOMER_ID", "")))
+    return client.get_service("GoogleAdsService")
+
+
+def _one(ga, customer_id: str, query: str):
+    rows = list(ga.search(customer_id=customer_id, query=query))
+    if not rows:
+        raise Invalid("Položka sa v účte nenašla; over ID.")
+    return rows[0]
+
+
+def build_budget(ga, cid: str, campaign_id: str, amount: float) -> tuple[str, dict, dict, str]:
+    row = _one(ga, cid, f"""SELECT campaign.name, campaign_budget.resource_name, campaign_budget.amount_micros,
+                            campaign_budget.explicitly_shared, campaign_budget.period, customer.currency_code
+                            FROM campaign WHERE campaign.id = {int(campaign_id)}""")
+    if row.campaign_budget.period.name != "DAILY":
+        raise Invalid("Kampaň má celkový rozpočet na obdobie, nie denný; zmenu sprav v Claude Code.")
+    if amount <= 0:
+        raise Invalid("Rozpočet musí byť kladná suma.")
+    old, cur = row.campaign_budget.amount_micros, row.customer.currency_code
+    new = int(round(amount * 1_000_000))
+    if new == old:
+        raise Invalid("Kampaň už tento denný rozpočet má.")
+    import ads_write as aw
+    problem = step_problem(new, old, aw.BUDGET_JUMP_PCT, "Rozpočet")
+    if problem:
+        raise Invalid(problem)
+    text = f"Denný rozpočet kampane {row.campaign.name}: {sk_num(old / 1e6)} → {sk_num(new / 1e6)} {cur} ({pct_text(new, old)})"
+    note = "Zdieľaný rozpočet: zmena platí pre všetky kampane, ktoré ho používajú." if row.campaign_budget.explicitly_shared else ""
+    op = {"kind": "update", "resource": "campaign_budget", "resource_name": row.campaign_budget.resource_name,
+          "fields": {"amount_micros": new}}
+    return text, op, {"amount_micros": old}, note
+
+
+def build_target(ga, cid: str, campaign_id: str, troas: float | None, tcpa: float | None) -> tuple[str, dict, dict, str]:
+    if (troas is None) == (tcpa is None):
+        raise Invalid("Zadaj buď --troas (v %), alebo --tcpa (v mene účtu).")
+    row = _one(ga, cid, f"""SELECT campaign.resource_name, campaign.name, campaign.bidding_strategy_type,
+                            campaign.bidding_strategy, campaign.target_roas.target_roas,
+                            campaign.maximize_conversion_value.target_roas, campaign.target_cpa.target_cpa_micros,
+                            campaign.maximize_conversions.target_cpa_micros, customer.currency_code
+                            FROM campaign WHERE campaign.id = {int(campaign_id)}""")
+    c = row.campaign
+    if c.bidding_strategy:
+        raise Invalid("Kampaň je v portfóliovej stratégii; jej cieľ sa mení na portfóliu, v Claude Code.")
+    paths = TARGET_PATHS.get(c.bidding_strategy_type.name)
+    path = paths and (paths[0] if troas is not None else paths[1])
+    if not path:
+        raise Invalid(f"Stratégia kampane ({c.bidding_strategy_type.name}) tento druh cieľa nemá; zmena stratégie "
+                      f"cez frontu nejde.")
+    obj = c
+    for part in path.split("."):
+        obj = getattr(obj, part)
+    old = obj
+    if not old:
+        raise Invalid("Kampaň zatiaľ cieľ nemá. Štart cieľa je zmena toho, na čo optimalizuje Smart Bidding; "
+                      "navrhni ju a sprav v Claude Code.")
+    kind = "roas" if troas is not None else "cpa"
+    new = troas / 100 if kind == "roas" else int(round(tcpa * 1_000_000))
+    if new <= 0 or abs(new - old) < 1e-9:
+        raise Invalid("Nový cieľ musí byť kladný a iný než dnešný.")
+    import ads_write as aw
+    problem = step_problem(new, old, aw.TARGET_JUMP_PCT, "Cieľ")
+    if problem:
+        raise Invalid(problem)
+    fields, before = {path: new}, {path: old}
+    shown = (f"tROAS {sk_num(old * 100, 0)} % → {sk_num(troas, 0)} %" if kind == "roas"
+             else f"tCPA {sk_num(old / 1e6)} → {sk_num(tcpa)} {row.customer.currency_code}")
+    name = renamed_for_target(c.name, kind, troas / 100 if kind == "roas" else tcpa)
+    note = ""
+    if name:
+        fields["name"], before["name"] = name, c.name
+        note = f"Kampaň sa premenuje na {name}. Po nahratí spusti utm_setup.py --sync-only (náhľad, potom --apply)."
+    text = f"Cieľ kampane {c.name}: {shown} ({pct_text(new, old)})"
+    return text, {"kind": "update", "resource": "campaign", "resource_name": c.resource_name, "fields": fields}, before, note
+
+
+def build_status(ga, cid: str, level: str, ident: str, status: str) -> tuple[str, dict, dict, str]:
+    if level not in LEVELS or status not in STATUSES:
+        raise Invalid("Úroveň: campaign, ad_group, keyword alebo ad; stav: PAUSED alebo ENABLED.")
+    res, collection, label = LEVELS[level]
+    if not re.fullmatch(r"\d+(~\d+)?", ident or "") or ("~" in ident) != (level in ("keyword", "ad")):
+        raise Invalid("ID: číslo kampane alebo skupiny; pri slove a reklame <ID skupiny>~<ID slova alebo reklamy>.")
+    rn = f"customers/{cid}/{collection}/{ident}"
+    names = {"campaign": "campaign.name", "ad_group": "ad_group.name, campaign.name",
+             "keyword": "ad_group_criterion.keyword.text, ad_group_criterion.negative, ad_group.name, campaign.name",
+             "ad": "ad_group_ad.ad.id, ad_group.name, campaign.name"}[level]
+    row = _one(ga, cid, f"SELECT {res}.resource_name, {res}.status, {names} FROM {res} WHERE {res}.resource_name = '{rn}'")
+    obj = getattr(row, res)
+    old = obj.status.name
+    if old == status:
+        raise Invalid(f"Položka už je v stave {status}.")
+    if old == "REMOVED":
+        raise Invalid("Položka je odstránená.")
+    if level == "keyword" and row.ad_group_criterion.negative:
+        raise Invalid("Toto je vylučujúce slovo; jeho stav sa nemení.")
+    what = {"campaign": lambda: row.campaign.name, "ad_group": lambda: f"{row.ad_group.name} ({row.campaign.name})",
+            "keyword": lambda: f"„{row.ad_group_criterion.keyword.text}“ ({row.campaign.name} › {row.ad_group.name})",
+            "ad": lambda: f"{row.ad_group_ad.ad.id} ({row.campaign.name} › {row.ad_group.name})"}[level]()
+    verb = "Pozastaviť" if status == "PAUSED" else "Zapnúť"
+    note = "Zapnutá kampaň začne míňať rozpočet." if (level, status) == ("campaign", "ENABLED") else ""
+    return (f"{verb}: {label} {what}", {"kind": "update", "resource": res, "resource_name": rn, "fields": {"status": status}},
+            {"status": old}, note)
+
+
+def build_negative(ga, cid: str, text: str, match: str, campaign_id=None, ad_group_id=None, shared_set_id=None
+                   ) -> tuple[str, dict, dict, str]:
+    word = " ".join(str(text or "").split())
+    mt = MATCHES.get(str(match or "").lower())
+    if not 1 <= len(word) <= 80 or len(word.split()) > 10 or not mt:
+        raise Invalid("Vylučujúce slovo: 1 až 80 znakov, najviac 10 slov; zhoda exact, phrase alebo broad.")
+    if sum(x is not None for x in (campaign_id, ad_group_id, shared_set_id)) != 1:
+        raise Invalid("Zadaj práve jedno z --campaign-id, --ad-group-id, --shared-set-id.")
+    kw = {"keyword.text": word, "keyword.match_type": mt}
+    if campaign_id is not None:
+        row = _one(ga, cid, f"SELECT campaign.resource_name, campaign.name FROM campaign WHERE campaign.id = {int(campaign_id)}")
+        where, res = f"kampaň {row.campaign.name}", "campaign_criterion"
+        fields = {"campaign": row.campaign.resource_name, "negative": True, **kw}
+    elif ad_group_id is not None:
+        row = _one(ga, cid, f"SELECT ad_group.resource_name, ad_group.name, campaign.name FROM ad_group WHERE ad_group.id = {int(ad_group_id)}")
+        where, res = f"skupina {row.ad_group.name} ({row.campaign.name})", "ad_group_criterion"
+        fields = {"ad_group": row.ad_group.resource_name, "negative": True, **kw}
+    else:
+        row = _one(ga, cid, f"SELECT shared_set.resource_name, shared_set.name, shared_set.type FROM shared_set "
+                            f"WHERE shared_set.id = {int(shared_set_id)}")
+        if row.shared_set.type_.name != "NEGATIVE_KEYWORDS":
+            raise Invalid("Zdieľaná množina nie je zoznam vylučujúcich slov.")
+        where, res = f"zoznam {row.shared_set.name}", "shared_criterion"
+        fields = {"shared_set": row.shared_set.resource_name, **kw}
+    return (f"Vylučujúce slovo „{word}“ ({MATCH_SK[mt]} zhoda): {where}", {"kind": "create", "resource": res,
+            "resource_name": "", "fields": fields}, {}, "")
+
+
+# ---------- náhľad a nahratie ----------
+
+def _selected(data: dict, ids: list[str] | None) -> list[dict]:
+    open_items = [z for z in data["zmeny"] if z.get("stav") == OPEN]
+    if not ids:
+        chosen = open_items
+    else:
+        by_id = {z["id"]: z for z in open_items}
+        missing = [i for i in ids if i not in by_id]
+        if missing:
+            raise Invalid(f"Zmena {missing[0]} vo fronte nečaká (už nahratá, zamietnutá alebo neexistuje).")
+        chosen = [by_id[i] for i in ids]
+    if not chosen:
+        raise Invalid("Vo fronte nečaká žiadna zmena.")
+    for item in chosen:
+        validate_item(item)
+    return chosen
+
+
+def _run(client: str, account: dict, items: list[dict], apply: bool):
+    """Pustí zmeny cez ads_write. Vracia (run, operácie, infos, dnešné hodnoty, text výstupu, chyba)."""
+    import ads_write as aw
+    purpose = (f"Fronta zmien ({len(items)}): " + "; ".join(z["popis"] for z in items))[:300]
+    run = aw.WriteRun(client, str(account["customer_id"]), purpose, apply=apply,
+                      login_customer_id=str(account.get("login_customer_id") or os.environ.get("GOOGLE_ADS_CUSTOMER_ID", "")))
+    ops = []
+    for z in items:
+        op = z["operacia"]
+        ops.append(run.update(op["resource"], op["resource_name"], op["fields"]) if op["kind"] == "update"
+                   else run.create(op["resource"], op["fields"]))
+    infos = [aw.describe(m) for m in ops]
+    current = run.read(infos)
+    return run, ops, infos, current
+
+
+def _execute(run, ops) -> tuple[list[str], str, str]:
+    """Spustí execute() a zachytí jeho výpis aj zastavenie poistkou. Vracia (výsledky, výpis, chyba)."""
+    out = io.StringIO()
+    results, error = [], ""
+    try:
+        with contextlib.redirect_stdout(out):
+            results = run.execute(ops)
+    except SystemExit as exc:                     # poistka alebo nesúlad pri overení
+        error = str(exc.code) if exc.code not in (None, 0) else ""
+    except Exception as exc:  # noqa: BLE001      # odmietnutie Googlom, výpadok API
+        error = " ".join(str(exc).split())[:1500] or type(exc).__name__
+    return results, out.getvalue().strip(), error.strip()
+
+
+def preview(client: str, ids: list[str] | None, now: datetime | None = None) -> dict:
+    now = now or datetime.now()
+    data, account = load(client), account_of(client)
+    items = _selected(data, ids)
+    run, ops, infos, current = _run(client, account, items, apply=False)
+    _, text, error = _execute(run, ops)
+    before = {i["resource_name"]: {p: (current.get(i["resource_name"]) or {}).get(p) for p in i["fields"]}
+              for i in infos if i["kind"] == "update"}
+    token = "" if error else preview_token([z["id"] for z in items], before, now)
+    data["nahlad"] = None if error else {"token": token, "ids": [z["id"] for z in items], "pred": before,
+                                         "cas": now.isoformat(timespec="seconds")}
+    save(client, data)
+    return {"ok": not error, "token": token, "ids": [z["id"] for z in items], "vystup": text, "chyba": error,
+            "plati_do": (now + timedelta(minutes=PREVIEW_MINUTES)).isoformat(timespec="minutes") if token else ""}
+
+
+def upload(client: str, ids: list[str], token: str, now: datetime | None = None) -> dict:
+    now = now or datetime.now()
+    data, account = load(client), account_of(client)
+    if not ids:
+        raise Invalid("Zadaj zmeny na nahratie (--ids).")
+    items = _selected(data, ids)
+    problem = token_problem(data.get("nahlad"), [z["id"] for z in items], token, now)
+    if problem:
+        raise Invalid(problem)
+    run, ops, infos, current = _run(client, account, items, apply=True)
+    moved = changed_since(data["nahlad"]["pred"], current)
+    if moved:
+        raise Invalid("Účet sa od náhľadu zmenil, nič som nenahral: " + "; ".join(moved)[:600] + ". Sprav náhľad znova.")
+    results, text, error = _execute(run, ops)
+    written = bool(results) or "Mutate prijatý" in text
+    stamp = now.isoformat(timespec="seconds")
+    if written:          # účet je zmenený, aj keby overenie nesedelo: zmena z fronty odchádza a chyba ostáva pri nej
+        for z, rn in zip(items, results or [""] * len(items)):
+            z.update(stav=UPLOADED, vybavene=stamp, vysledok=rn, overenie=error or "overené spätným čítaním")
+        data["nahlad"] = None
+        save(client, data)
+    return {"ok": written and not error, "zapisane": written, "ids": [z["id"] for z in items], "vystup": text,
+            "chyba": error, "premenovane": any("name" in z["operacia"]["fields"] for z in items)}
+
+
+def reject(client: str, item_id: str, reason: str, now: datetime | None = None) -> dict:
+    reason = " ".join(str(reason or "").split())
+    if len(reason) < 5:
+        raise Invalid("Dôvod zamietnutia: aspoň 5 znakov (aby sa návrh neopakoval).")
+    data = load(client)
+    item = next((z for z in data["zmeny"] if z["id"] == item_id and z.get("stav") == OPEN), None)
+    if not item:
+        raise Invalid("Zmena vo fronte nečaká.")
+    item.update(stav=REJECTED, vybavene=(now or datetime.now()).isoformat(timespec="seconds"), dovod_zamietnutia=reason[:400])
+    data["nahlad"] = None
+    save(client, data)
+    return {"ok": True, "id": item_id}
+
+
+def add(client: str, kind: str, args: dict) -> list[dict]:
+    """Vytvorí návrh (pri vylučujúcich slovách jeden na každé slovo) a uloží ho do fronty."""
+    account = account_of(client)
+    cid = str(account["customer_id"])
+    ga = _ga(account)
+    built = []
+    if kind == "rozpocet":
+        built.append(build_budget(ga, cid, args["campaign_id"], args["amount"]))
+    elif kind == "ciel":
+        built.append(build_target(ga, cid, args["campaign_id"], args.get("troas"), args.get("tcpa")))
+    elif kind == "stav":
+        built.append(build_status(ga, cid, args["level"], args["id"], args["status"]))
+    elif kind == "negativum":
+        texts = list(dict.fromkeys(t for t in args.get("text") or [] if t.strip()))
+        if not texts or len(texts) > 100:
+            raise Invalid("Zadaj 1 až 100 vylučujúcich slov (--text, opakovane).")
+        built += [build_negative(ga, cid, t, args["match"], args.get("campaign_id"), args.get("ad_group_id"),
+                                 args.get("shared_set_id")) for t in texts]
+    else:
+        raise Invalid(f"Druh zmeny: {', '.join(KINDS)}.")
+    data = load(client)
+    open_ops = [z["operacia"] for z in data["zmeny"] if z.get("stav") == OPEN]
+    waiting = {json.dumps(o, sort_keys=True) for o in open_ops}
+    batch = uuid.uuid4().hex[:8] if len(built) > 1 else ""
+    items = []
+    for text, op, before, note in built:
+        if json.dumps(op, sort_keys=True) in waiting:
+            raise Invalid(f"Rovnaká zmena už vo fronte čaká: {text}")
+        if any(same_target(op, o) for o in open_ops):
+            raise Invalid(f"Pre tú istú položku už vo fronte čaká iná zmena toho istého poľa; najprv ju nahraj alebo "
+                          f"zamietni ({text}).")
+        items.append(new_item(kind, text, args.get("why"), args.get("source"), args.get("author"), op, before, batch, note))
+    data["zmeny"] += items
+    data["nahlad"] = None                      # nový stav fronty: starý náhľad už neplatí
+    save(client, data)
+    return items
+
+
+# ---------- príkazový riadok ----------
+
+def print_items(items: list[dict]) -> None:
+    for z in items:
+        print(f"- [{z['id']}] {z['stav']} · {z['popis']}")
+        print(f"    dôvod: {z['dovod']}" + (f" · zdroj: {z['zdroj']}" if z.get("zdroj") else "")
+              + f" · navrhol {z['autor']} {z['vytvorene'][:16].replace('T', ' ')}")
+        if z.get("poznamka"):
+            print(f"    pozn.: {z['poznamka']}")
+        if z.get("dovod_zamietnutia"):
+            print(f"    zamietnuté: {z['dovod_zamietnutia']}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Fronta čakajúcich zmien (návrh, náhľad, nahratie)")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    def common(p):
+        p.add_argument("--client", required=True)
+        p.add_argument("--json", action="store_true", dest="as_json")
+
+    p_add = sub.add_parser("add")
+    kinds = p_add.add_subparsers(dest="kind", required=True)
+    for kind in KINDS:
+        p = kinds.add_parser(kind)
+        common(p)
+        p.add_argument("--why", required=True)
+        p.add_argument("--source", default="")
+        p.add_argument("--author", default="claude-code")
+        if kind in ("rozpocet", "ciel"):
+            p.add_argument("--campaign-id", required=True)
+        if kind == "rozpocet":
+            p.add_argument("--amount", type=float, required=True)
+        if kind == "ciel":
+            p.add_argument("--troas", type=float)
+            p.add_argument("--tcpa", type=float)
+        if kind == "stav":
+            p.add_argument("--level", required=True, choices=sorted(LEVELS))
+            p.add_argument("--id", required=True)
+            p.add_argument("--status", required=True, choices=STATUSES)
+        if kind == "negativum":
+            p.add_argument("--text", action="append", required=True)
+            p.add_argument("--match", required=True)
+            p.add_argument("--campaign-id")
+            p.add_argument("--ad-group-id")
+            p.add_argument("--shared-set-id")
+    p_list = sub.add_parser("list")
+    common(p_list)
+    p_list.add_argument("--all", action="store_true", help="aj nahraté a zamietnuté")
+    p_prev = sub.add_parser("preview")
+    common(p_prev)
+    p_prev.add_argument("--ids", default="")
+    p_up = sub.add_parser("upload")
+    common(p_up)
+    p_up.add_argument("--ids", required=True)
+    p_up.add_argument("--token", required=True)
+    p_up.add_argument("--apply", action="store_true", help="zapísať do účtu; bez neho skript nič nenahrá")
+    p_rej = sub.add_parser("reject")
+    common(p_rej)
+    p_rej.add_argument("--id", required=True)
+    p_rej.add_argument("--reason", required=True)
+    args = parser.parse_args()
+    ids = [i for i in getattr(args, "ids", "").split(",") if i]
+
+    try:
+        if args.cmd == "add":
+            out = {"pridane": add(args.client, args.kind, vars(args))}
+            text = lambda: (print(f"Do fronty pridané ({len(out['pridane'])}); nič nie je nahraté, čaká na schválenie:"),  # noqa: E731
+                            print_items(out["pridane"]))
+        elif args.cmd == "list":
+            data = load(args.client)
+            items = [z for z in data["zmeny"] if args.all or z.get("stav") == OPEN]
+            out = {"zmeny": items, "cakaju": sum(1 for z in data["zmeny"] if z.get("stav") == OPEN)}
+            text = lambda: (print(f"Fronta {args.client}: čaká {out['cakaju']}"), print_items(items))  # noqa: E731
+        elif args.cmd == "preview":
+            out = preview(args.client, ids or None)
+            text = lambda: print(out["vystup"] + (f"\n\nZASTAVENÉ: {out['chyba']}" if out["chyba"] else  # noqa: E731
+                                                  f"\n\nKľúč náhľadu (platí {PREVIEW_MINUTES} min): {out['token']}\n"
+                                                  f"Nahratie: upload --client {args.client} --ids {','.join(out['ids'])} "
+                                                  f"--token {out['token']} --apply"))
+        elif args.cmd == "upload":
+            if not args.apply:
+                raise Invalid("Bez --apply sa nič nenahrá. Náhľad dáva príkaz preview.")
+            out = upload(args.client, ids, args.token)
+            text = lambda: print(out["vystup"] + (f"\n\nCHYBA: {out['chyba']}" if out["chyba"] else ""))  # noqa: E731
+        else:
+            out = reject(args.client, args.id, args.reason)
+            text = lambda: print("Zamietnuté, vo fronte ostáva ako záznam.")  # noqa: E731
+    except Invalid as exc:
+        if getattr(args, "as_json", False):
+            print(json.dumps({"ok": False, "chyba": str(exc)}, ensure_ascii=False))
+        else:
+            print(f"NEDÁ SA: {exc}")
+        return 1
+    if args.as_json:
+        print(json.dumps(out, ensure_ascii=False, default=str))
+    else:
+        text()
+    return 0 if out.get("ok", True) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -247,6 +247,7 @@ ppc-skills-hub/
 │   ├── change-archive/    ← archív zmien kampaní a rozpočtov (CSV po klientoch, plní sa denne)
 │   ├── feed-fixes/        ← stav ⛔ príčin z /feed-audit po MC (produkty, podiel na klikoch) na overenie opravy, verzované
 │   ├── api-zapisy/        ← log našich zápisov cez scripts/ads_write.py (CSV po klientoch, pred → po, verzované)
+│   ├── cakajuce-zmeny/    ← fronta navrhnutých zmien na schválenie (scripts/pending_changes.py; pracovný stav, neverzionuje sa)
 │   ├── ceny/              ← história cien produktov: naša cena a benchmark trhu (CSV po klientoch, denne, verzované)
 │   ├── keyword-monitor/   ← mesačné snapshoty Keyword Plannera po klientoch (hľadanosť, cena za klik, konkurencia)
 │   ├── rsa-review/        ← skupiny posolstva nadpisov RSA po klientoch (CSV, podklad commandu rsa-review)
@@ -507,6 +508,17 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
   dosiahne všetky účty pod manažérskym účtom; nový účet pridaj do konfigurácie alebo povoľ cez `allow_account`.
   `allow_remove`, `allow_large`, `allow_bidding_change` a `allow_account` zapni len pre zmenu, ktorú používateľ schválil; v skripte ostanú ako
   záznam.
+- **Fronta čakajúcich zmien** (`scripts/pending_changes.py`): zmenu bežnej operatívy, ktorú
+  navrhuješ (denný rozpočet kampane, cieľ tROAS alebo tCPA do 20 %, pozastavenie alebo zapnutie kampane, skupiny,
+  slova či reklamy, vylučujúce slovo na kampani, skupine alebo v zdieľanom zozname), vlož do fronty klienta
+  príkazom `add` s dôvodom z dát (`--why`) a zdrojom (`--source`, napr. report), a v zhrnutí povedz, čo vo fronte
+  čaká. Do účtu sa tým nič nezapíše. Schválenie je výslovný pokyn používateľa v rozhovore; vtedy sprav `preview`
+  a `upload --apply` s kľúčom náhľadu. Zamietnutý návrh zapíš príkazom `reject` s dôvodom; ostáva vo fronte
+  (`list --all`) a neopakuj ho. Poistky playbookov platia pred návrhom (90-dňová poistka pri vylučujúcich slovách,
+  kroky a prahy pri rozpočte a cieli); skript stráži len to, čo sa nedá nahrať. Mimo fronty ostáva všetko ostatné
+  (stratégia, štart alebo zrušenie cieľa, portfólio, konverzné akcie, nová kampaň, texty, assety, odstraňovanie):
+  návrh v rozhovore a po schválení zápisový skript cez `ads_write.py`. Fronta je pracovný stav a neverzionuje sa;
+  nahraté zmeny sú v `operations/api-zapisy/`.
 - **Nová kampaň cez API vzniká pozastavená.** Poradie: kampaň `PAUSED` → skupiny, reklamy, strom produktov,
   negatíva a zoznamy → overenie spätným čítaním oproti plánu (`scripts/build_verify.py`: nastavenia, slová so zhodou,
   celé texty reklám, negatíva, assety; pozastavená skupina, slovo alebo reklama je nezhoda aj bez stavu v pláne) → zapnutie ako posledný krok toho istého behu (schválenie návrhu

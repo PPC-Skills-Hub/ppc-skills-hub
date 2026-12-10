@@ -33,7 +33,9 @@ Si senior PPC analytik vykonávajúci štandardný týždenný prehľad výkonu 
     po zmene ju skript nevyhodnotí);
   - **neurobené** a prečo (čaká na schválenie, na klienta, na dáta), alebo **zamietnuté** používateľom, aby sa návrh
     neopakoval (zamietnutie zapíš do logu s dôvodom);
-  - neurobená úloha, ktorá stále platí, ide do nového akčného zoznamu; čo medzitým stratilo zmysel, vyraď s dôvodom.
+  - neurobená úloha, ktorá stále platí, ide do nového akčného zoznamu; čo medzitým stratilo zmysel, vyraď s dôvodom;
+  - fronta čakajúcich zmien (`python3 scripts/pending_changes.py list --client <klient> --all`): čo z minulých
+    návrhov stále čaká na schválenie (pripomeň to), čo bolo nahraté a čo zamietnuté s dôvodom (neopakuj).
 - Do zhrnutia jeden riadok: „Minulý týždeň: X z Y úloh urobených“ (plus čo z neurobeného prenášame). Pri prvom weekly
   checku klienta to napíš a krok preskoč.
 
@@ -248,7 +250,9 @@ jednu položku s príkazom a dôvodom. Najviac dve za týždeň, a nie tú, ktor
 | Bežiaci A/B test titulkov dosiahol plánovaný koniec (alebo nemá zapísaný začiatok; oboje ukáže krok 0b) | `/shopping-ab-test` (vyhodnotenie, resp. `start --date`) |
 
 ### 5. Akčný zoznam
-Zostav konkrétny zoznam úloh na tento týždeň, zoradený podľa priority:
+Zostav konkrétny zoznam úloh na tento týždeň, zoradený podľa priority. Zmeny bežnej operatívy z neho (rozpočet,
+cieľ do 20 %, pozastavenie, vylučujúce slová) vlož do fronty čakajúcich zmien (`scripts/pending_changes.py add`,
+s dôvodom a odkazom na tento report) a v zozname ich označ „vo fronte“; do účtu sa dostanú až po schválení.
 - Čo treba urobiť dnes
 - Čo treba urobiť do konca týždňa
 - Čo sledovať ďalší týždeň

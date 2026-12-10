@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.31 (11. 12. 2026)
+
+- **Nový skript `scripts/pending_changes.py`: fronta čakajúcich zmien.** Zmenu bežnej operatívy (denný rozpočet,
+  cieľ tROAS alebo tCPA do 20 %, pozastavenie alebo zapnutie kampane, skupiny, slova či reklamy, vylučujúce slovo)
+  Claude nezapíše, ale vloží do fronty klienta s dôvodom a zdrojom (`add`). Zmeny si vypíšeš (`list`), v účte si
+  necháš spraviť náhľad (`preview`: Google ich overí, nič sa nezapíše) a nahráš s kľúčom náhľadu
+  (`upload --apply`), ktorý platí 15 minút pre presne ten istý výber. Zápis prebehne, len ak sa účet od náhľadu
+  nezmenil, ide cez `ads_write.py` so všetkými poistkami a je v `operations/api-zapisy/`. Krok nad 20 % a zmeny
+  mimo povolených druhov skript do fronty nepustí. `reject` zapíše zamietnutie s dôvodom, aby sa návrh neopakoval.
+- **Weekly check** vkladá zmeny z akčného zoznamu do fronty a na začiatku pozrie, čo z minulých návrhov čaká,
+  čo bolo nahraté a čo zamietnuté.
+
 ## 1.0.30 (10. 12. 2026)
 
 - **Nový skript `scripts/account_diagnostics.py`:** diagnostika účtu jedným behom, bez pohľadu na výkon. Šesť
