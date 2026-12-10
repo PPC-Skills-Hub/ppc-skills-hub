@@ -36,6 +36,7 @@ Hlavný rozhodovací skill, ktorý **deleguje na špecializované PPC skilly** p
 | „klesá trh, alebo účet?", trend a sezóna hľadanosti, skoky ceny za klik, čo sa hľadá a nie je v účte | `/keyword-monitor` |
 | odkiaľ prichádza dopyt z vyhľadávania: typy zhody, AI Max, Shopping, PMax, prekryv Search × Shopping × PMax | `/search-structure` |
 | A/B test titulkov alebo obrázkov produktov v Shoppingu a PMax, vyhodnotenie testu | `/shopping-ab-test` |
+| klient nemá bannery ani grafika, len fotky; chýbajúci pomer strán obrázka; nová kreatíva pre PMax, Demand Gen alebo obsahovú sieť | `/bannery` (brand manuál a skladač z fotiek klienta; negeneruje, nič sa neplatí) |
 | ktorý dopyt predáva ktorý produkt v Shoppingu a PMax, slová dopytov chýbajúce v titulkoch | `scripts/shopping_query_product.py` (GA4, zadarmo) |
 | čo nám chýba oproti konkurencii: stránky, sortiment, synonymá kategórií (pre Ads aj SEO) | `/competitor-gap` (DataForSEO platené, len po potvrdení) |
 | do ktorej krajiny expandovať, oplatí sa nový trh | `/market-expansion` (SERP platený, len po potvrdení) |

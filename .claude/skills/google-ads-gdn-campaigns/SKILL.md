@@ -37,7 +37,7 @@ Keď používateľ príde s požiadavkou na GDN kampaň, **postupuj v tomto pora
 1. **Zisti obchodný cieľ** — predaj, leady, návštevnosť, alebo povedomie. Bez toho nevieš zvoliť bidding ani formát.
 2. **Zisti fázu lievika a publikum** — ide o studené publikum (TOFU), zvažujúcich (MOFU), alebo retargeting/remarketing (BOFU)?
 3. **Zvoľ typ kampane** — nová kampaň je Demand Gen s kanálom GDN (pokrýva GDN, YouTube vrátane Shorts, Discover, Gmail a Mapy). Klasická Display kampaň len pri výnimke z úvodu skillu; výnimku v návrhu pomenuj.
-4. **Zisti rozpočet, trh, kreatívne assety** — má klient hotové bannery? Aké veľkosti? Má videá (dajú sa pridať do RDA)? Aký trh a denný budget? Over aj `clients/[klient]/creatives/gdn/` — ak tam klient nahral súbory, zaeviduj ich v návrhu a do účtu ich nahraj až po schválení návrhu používateľom cez `AssetService` (rovnaký princíp ako pri textových assetoch, len s `ImageAsset`), inak si obrázky vyžiadaj.
+4. **Zisti rozpočet, trh, kreatívne assety** — má klient hotové bannery? Aké veľkosti? Má videá (dajú sa pridať do RDA)? Aký trh a denný budget? Over aj `clients/[klient]/creatives/gdn/` — ak tam klient nahral súbory, zaeviduj ich v návrhu a do účtu ich nahraj až po schválení návrhu používateľom cez `AssetService` (rovnaký princíp ako pri textových assetoch, len s `ImageAsset`), inak si obrázky vyžiadaj. Keď klient dodá len fotky, obrázky aj nahrávané bannery v pevných rozmeroch (300×600, 300×250, 728×90…) zloží command `/bannery` (`operations/playbooks/bannery-skill.md`, kanál `gdn`).
 5. **Až potom navrhni štruktúru** — kampane, ad groups, bidding, cielenie, vylúčenia.
 
 Ak používateľ nezadal niektorú z týchto vecí, **opýtaj sa** skôr ako začneš navrhovať.
