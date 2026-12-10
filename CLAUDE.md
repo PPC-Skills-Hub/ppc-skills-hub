@@ -433,7 +433,8 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
   príkaz nespustil. Napríklad: rozpočet alebo cieľ → `bidding-strategy-selector-skill.md`,
   `references/bidding-tactics.md` a `scripts/budget_advisor.py`; rast účtu z X na Y mesačne → ten istý playbook,
   sekcia „Plán rastu“, a `budget_advisor.py --growth-to`; čerpanie mesiaca → `weekly-check-skill.md`, krok 3,
-  a `scripts/budget_pacing.py`; prečo klesol ROAS alebo stúpla cena za konverziu (CPC, miera konverzie, alebo
+  a `scripts/budget_pacing.py`; ako išiel týždeň po kampaniach a ktorá konverzná akcia prestala alebo začala
+  počítať → `weekly-check-skill.md`, krok 1, a `scripts/weekly_compare.py`; prečo klesol ROAS alebo stúpla cena za konverziu (CPC, miera konverzie, alebo
   hodnota objednávky?) → `weekly-check-skill.md`, krok 1, a `scripts/performance_drivers.py` (e-shopu s históriou
   cien povie aj, či sa pohla naša cena, alebo trh; detail `scripts/price_history.py report`); prečo klesli alebo
   stúpli kliky (dopyt, podiel zobrazení cez rozpočet či hodnotenie, alebo CTR?) → `weekly-check-skill.md`, krok 1,

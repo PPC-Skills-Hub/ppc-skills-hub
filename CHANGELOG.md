@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.28 (10. 12. 2026)
+
+- **Nový skript `scripts/weekly_compare.py`:** čísla kroku 1 weekly checku jedným behom. Účet za posledný týždeň
+  oproti minulému a priemeru štyroch týždňov, kampane týždeň oproti týždňu s podielom zobrazení a označením zmien
+  nad 20 %, kampane nad cieľom zoradené podľa sumy a konverzie po akciách po týždňoch s príznakom akcie, ktorá
+  prestala počítať, začala po týždňoch nuly, alebo sa zaznamenáva a do Konverzií nejde. `--goal-roas` a `--goal-cpa`
+  pre kampane bez vlastného cieľa, `--customer-id` pre účet mimo konfigurácie. Účty len číta.
+- **Weekly check** (`operations/playbooks/weekly-check-skill.md`, krok 1) na skript odkazuje; vlastný dotaz na
+  účet treba už len na to, čo skript nemá.
+
 ## 1.0.27 (10. 12. 2026)
 
 - **Nový skript `scripts/account_kpi.py`:** čísla všetkých sledovaných účtov naraz. Útrata a konverzie za posledných

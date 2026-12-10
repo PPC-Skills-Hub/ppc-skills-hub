@@ -40,6 +40,12 @@ Si senior PPC analytik vykonávajúci štandardný týždenný prehľad výkonu 
 ### 1. Výkon: Tento týždeň vs. Minulý týždeň (očistené o lag)
 - Stiahni dáta za 7 dní, ale vynechaj posledné 3 dni kvôli oneskoreniu konverzií (napr. ak je dnes piatok, analyzuj obdobie predchádzajúci utorok–pondelok vs. ešte týždeň predtým).
 - Kampane filtruj cez `campaign.experiment_type = 'BASE'` (bez kampaní ukončených experimentov).
+- **Čísla kroku dá jeden beh:** `python3 scripts/weekly_compare.py --client <klient> [--goal-roas P | --goal-cpa C]`
+  (účet mimo konfigurácie `--customer-id`). Vypíše účet spolu s priemerom 4 týždňov, kampane
+  týždeň oproti týždňu s podielom zobrazení a označením zmien nad 20 % podľa pravidla nižšie, kampane nad cieľom
+  podľa sumy a konverzie po akciách po týždňoch. Pomer (ROAS, cena za konverziu) označí len kampani s viac ako
+  10 konverziami, pri menšom počte ho pohne jedna objednávka. Konverzie sú surové; dozreté čísla a rozklad na
+  zložky dáva `performance_drivers.py`. Vlastný dotaz na účet píš len na to, čo skript nemá.
 - Porovnaj: Výdavky, kliknutia, konverzie (iba cez kliknutie), CPA, ROAS, Impression Share.
 - **Priemer 4 týždňov ako kontext:** pri súčtoch účtu uveď vedľa minulého týždňa aj priemer štyroch týždňov pred
   ním. Jeden slabý týždeň oproti silnému minulému nie je trend; povedz, ako stojí voči priemeru. Čísla dá
@@ -49,7 +55,8 @@ Si senior PPC analytik vykonávajúci štandardný týždenný prehľad výkonu 
   (`segments.conversion_action_name`, `segments.conversion_action_category`, `metrics.conversions` z `customer`
   po týždňoch za 5 týždňov). Akcia, ktorá tento týždeň prestala počítať, alebo začala po štyroch týždňoch nuly
   (napr. košík prepnutý na sekundárny), vysvetlí pohyb lepšie než akákoľvek zmena ponúk. Zmenu merania hľadaj aj
-  v logu klienta.
+  v logu klienta. Tabuľku s príznakom („prestala počítať“, „začala po N týždňoch nuly“, „zaznamenáva sa, do
+  Konverzií nejde“) dá `weekly_compare.py`, časť 4, aj s kontrolou súčtu akcií oproti kampaniam.
 - **Ktorá zložka pohla ROAS alebo cenou za konverziu:** `python3 scripts/performance_drivers.py --client <klient>`
   (7 dní oproti predchádzajúcim 7, `--days 28` na dlhší pohľad). Rozloží zmenu na CPC, mieru konverzie a hodnotu
   konverzie, povie, či je zmena miery konverzie mimo náhody, a oddelí presun klikov medzi kampaňami. Výsledok
@@ -79,7 +86,8 @@ Si senior PPC analytik vykonávajúci štandardný týždenný prehľad výkonu 
     najprv stav účtu a platby (denná kontrola), nie tento rozklad.
 - **Kde sú peniaze v ohrození:** kampane nad cieľom zoraď podľa nákladov nad cieľ, nie podľa percenta. Pri cene za
   konverziu = náklady − konverzie × cieľová cena; pri ROAS = cieľový ROAS × náklady − hodnota konverzií. Prvá
-  kampaň v tomto poradí patrí do zhrnutia.
+  kampaň v tomto poradí patrí do zhrnutia. Poradie dá `weekly_compare.py`, časť 3 (cieľ kampane, inak portfólia,
+  inak cieľ účtu z prepínača; cieľ na úrovni skupiny nečíta).
 - Označ anomálie: Zmeny výkonu o viac ako 20 % — ALE iba pri kampaniach/kľúčových slovách, ktoré minuli aspoň 3-násobok priemerného denného výdavku kampane za posledných 30 dní alebo mali >10 konverzií. Tým odfiltruješ štatistický šum z malých čísiel.
 - Štatistiky aukcií (Auction Insights): objavil sa nový konkurent s vysokým podielom zobrazení? API tieto metriky
   verejne neposkytuje, sú len v rozhraní. Z API vyhodnoť vlastný podiel zobrazení a stratu pre hodnotenie a rozpočet
