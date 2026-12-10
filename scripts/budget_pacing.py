@@ -36,7 +36,7 @@ POUŽITIE
     python3 scripts/budget_pacing.py --client notebookbazar                 # bez plánu: strop 30,4 × denné rozpočty
 
     --client    klient z operations/daily-check-config.json (povinné)
-    --monthly   mesačný rozpočet Google Ads v mene účtu (z sekcia Budget v clients/<klient>/brief.md, inak brief).
+    --monthly   mesačný rozpočet Google Ads v mene účtu (z briefu klienta, sekcia Budget).
                 Bez neho sa porovnáva so stropom: Google za kalendárny mesiac neúčtuje viac než 30,4 × priemerný
                 denný rozpočet.
     --date      deň, ku ktorému sa počíta (default dnes; posledný celý deň je včerajšok)
@@ -45,7 +45,7 @@ OBMEDZENIA
     - Kampaň, ktorá rozpočet nebrzdí, sa odhaduje z priemeru za 28 dní, resp. od poslednej zmeny rozpočtu
       (najmenej 3 dni). Pri čerstvo zvýšenom rozpočte odhad môže zaostať, výstup to pri kampani povie.
     - Zmeny rozpočtov berie z archívu zmien; staršie nepozná.
-    - Mesačný plán z registra sa nečíta automaticky (súbory majú rôzny tvar); zadáva sa cez --monthly.
+    - Mesačný plán sa nečíta automaticky; zadáva sa cez --monthly (suma z briefu klienta, sekcia Budget).
     - Mesačný strop kampane (30,4 × denný rozpočet) sa uplatní, len ak sa jej rozpočet v mesiaci nemenil.
     - Návrh rozpočtov predpokladá, že kampaň brzdená rozpočtom nový rozpočet minie. Pri väčšom zvýšení to nemusí
       platiť (dopyt sa vyčerpá), návrh je preto horná hranica; koľko kampaň unesie, ukáže `budget_advisor.py`, časť 4.

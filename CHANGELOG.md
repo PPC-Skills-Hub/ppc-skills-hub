@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.24 (10. 12. 2026)
+
+- **Rozpočet v nápovedi skriptov:** `budget_pacing.py`, `budget_advisor.py`, `monthly_report.py` a `promo_readiness.py`
+  odkazujú pri mesačnom rozpočte jednotne na sekciu `Budget` v briefe klienta. Správanie skriptov sa nemení.
+
 ## 1.0.21 (10. 12. 2026)
 
 - **`/bannery` ako odporúčaný krok tam, kde vzniká potreba obrázkov:** skill na obsahovú sieť a výber príkazov

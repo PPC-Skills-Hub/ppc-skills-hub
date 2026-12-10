@@ -55,3 +55,6 @@ operations/audits/
 
 # Osobné nastavenie dennej kontroly (adresát e-mailov, vlastné e-maily). Vzor: operations/daily-check-local.example.json.
 operations/daily-check-local.json
+
+# Lokálna aplikácia: uložené rozhovory chatu (údaje klientov, len na tomto počítači)
+app/data/

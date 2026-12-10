@@ -45,7 +45,7 @@ POUŽITIE
     --customer-id     účet mimo konfigurácie (+ --login-customer-id, --brand)
     --month           YYYY-MM (default: posledný celý mesiac)
     --quarter         štvrťročné hodnotenie (QBR) namiesto mesiaca
-    --monthly-budget  mesačný rozpočet Google Ads z sekcia Budget v clients/<klient>/brief.md
+    --monthly-budget  mesačný rozpočet Google Ads z briefu klienta (sekcia Budget)
     --goal-roas       cieľ ROAS účtu v % z briefu; --goal-cpa cieľová cena za konverziu; --goal-conv cieľ konverzií
     --metric          auto | value | conv (ako budget_advisor.py)
     --json            uložiť výsledok aj strojovo
@@ -857,7 +857,7 @@ def main() -> int:
                 line += " Simulácia rozpočtu chýba alebo je mimo rozsahu, hornú hranicu nedávam."
             print(line + " Verdikt a krok: `budget_advisor.py`.")
         print("\nRozpočet mohol byť znížený zámerne (koniec sezóny, fixný mesačný rozpočet): pred návrhom pozri časť 4, "
-              "log klienta a sekcia Budget v `brief.md`.")
+              "log klienta a sekciu `Budget` briefu.")
     attention = [c for c in rows_c if c["tier"] == "pozornosť" and c["cost"] >= 0.1 * main_sum["cost"]]
     if attention:
         print("\nPozornosť a aspoň 10 % nákladov (opraviť alebo obmedziť): "

@@ -966,7 +966,7 @@ def main() -> int:
         if limited:
             print("\nDo akcie nevstupuj s brzdou rozpočtu: zvýš ho pár dní vopred a výdavky riaď cieľom (pri manuálnom CPC "
                   "ponukami). Pri fixnom mesačnom rozpočte presun v rámci mesiaca alebo navýšenie na akciu (rozpočet "
-                  "v sekcia Budget v clients/<klient>/brief.md, zmenu schvaľuje používateľ).")
+                  "v briefe klienta, sekcia `Budget`; zmenu schvaľuje používateľ).")
 
         # 2. Stropy CPC
         print("\n## 2. Strop CPC\n")

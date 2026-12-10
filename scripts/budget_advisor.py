@@ -121,7 +121,7 @@ POUŽITIE
     python3 scripts/budget_advisor.py --client novostav --goal-cpa 15 --growth-to 900
 
     --client          klient z operations/daily-check-config.json (povinné)
-    --monthly-budget  mesačný rozpočet účtu v mene účtu (z sekcia Budget v clients/<klient>/brief.md)
+    --monthly-budget  mesačný rozpočet účtu v mene účtu (z briefu klienta, sekcia Budget)
     --growth-to       cieľové mesačné náklady účtu: plán rastu po fázach v časti 4
     --goal-roas       cieľ účtu v % pre kampane bez vlastného tROAS (z briefu)
     --goal-cpa        cieľová cena za konverziu pre kampane bez vlastného tCPA (z briefu)
