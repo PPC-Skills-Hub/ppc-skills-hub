@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.32 (11. 12. 2026)
+
+- **Fronta čakajúcich zmien (`scripts/pending_changes.py`): kontrola pred zapnutím.** Keď sa zapína reklama,
+  skupina, kampaň alebo slovo s vlastnou adresou, `add` aj `preview` otvoria cieľové stránky toho, čo začne bežať
+  (najviac 10 adries), a prečítajú texty reklám. Nefunkčná stránka, presmerovanie na inú adresu a text s minulým
+  rokom alebo sezónou mimo obdobia sú upozornenie v poznámke pri zmene a na začiatku náhľadu. Zmenu nezastavujú,
+  rozhoduješ ty. Pozastavená reklama so starou adresou sa tak ukáže pred zapnutím, nie až po ňom.
+- **Diagnostika účtu (`scripts/account_diagnostics.py`): siedma kontrola.** Nadpisy, popisy a cesty bežiacich RSA
+  a texty skupín podkladov PMax s minulým rokom (stredná závažnosť) alebo sezónou mimo obdobia (informácia). Je to
+  podnet na kontrolu textu, nie chyba.
+- **Rok v texte (`scripts/asset_coverage.py`):** číslo pred menou („2025 Kč“, „2099 Ft“) je cena, nie rok.
+
 ## 1.0.31 (11. 12. 2026)
 
 - **Nový skript `scripts/pending_changes.py`: fronta čakajúcich zmien.** Zmenu bežnej operatívy (denný rozpočet,

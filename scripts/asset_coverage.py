@@ -130,7 +130,8 @@ PERF_DAYS = 30
 # Parametre sledovania, ktoré nemenia stránku (porovnanie odkazu so stránkou reklamy).
 TRACKING_PARAM = re.compile(r"^(utm_.*|gclid|gbraid|wbraid|gad_.*|gclsrc|dclid|fbclid|msclkid|srsltid|_gl|mc_cid|mc_eid)$",
                             re.I)
-YEAR_RE = re.compile(r"(?<!\d)(20\d\d)(?![.,]?\d)")   # rok, nie cena „2025,00“ ani kód
+# Rok, nie cena „2025,00“, „2025 Kč“ ani kód.
+YEAR_RE = re.compile(r"(?<!\d)(20\d\d)(?![.,]?\d)(?!\s?(?:€|eur|kč|czk|ft|huf|zł|pln|,-))", re.I)
 # Sezóna v texte: (vzor, začiatok, koniec) ako (mesiac, deň). Mimo okna je text podnetom na kontrolu.
 # Okná sú široké zámerne (pohyblivé sviatky, predpredaj), aby nález nevznikal počas akcie.
 SEASONS = [

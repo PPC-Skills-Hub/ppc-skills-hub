@@ -306,10 +306,11 @@ na plytvanie — rob ju pri každom audite, lebo nové kampane väčšinu z toho
 v `references/operations-tactics.md`.
 
 **Rýchly prechod jedným behom:** `python3 scripts/account_diagnostics.py --client <klient>` (účet mimo konfigurácie
-`--customer-id`). Vypíše súhrn a nálezy šiestich kontrol stavby účtu: kampane a skupiny, ktoré nemôžu zobrazovať,
+`--customer-id`). Vypíše súhrn a nálezy siedmich kontrol stavby účtu: kampane a skupiny, ktoré nemôžu zobrazovať,
 zamietnuté reklamy a assety, nefunkčné cieľové stránky reklám, skupín podkladov a assetov (otvára ich),
-negatíva blokujúce vlastné slová (8.11), to isté slovo vo viacerých kampaniach s rovnakou oblasťou a nastavenia
-polohy a obsahovej siete (8.1, 8.14). Spusti ho na začiatku tejto sekcie; body 8.1, 8.11 a 8.14 potom dopĺňaj
+negatíva blokujúce vlastné slová (8.11), to isté slovo vo viacerých kampaniach s rovnakou oblasťou, nastavenia
+polohy a obsahovej siete (8.1, 8.14) a texty bežiacich reklám RSA a PMax s minulým rokom alebo sezónou mimo obdobia
+(podnet na kontrolu textu, nie chyba). Spusti ho na začiatku tejto sekcie; body 8.1, 8.11 a 8.14 potom dopĺňaj
 len o to, čo skript nerobí (skutočná poloha používateľov, úniky cez diakritiku a pokrytie zoznamov, náklady
 partnerov). Kontrola v stave „NEPREBEHLA“ nie je „bez nálezu“. Výkon skript nehodnotí.
 

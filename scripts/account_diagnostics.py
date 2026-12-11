@@ -19,6 +19,9 @@ Diagnostika účtu: rýchla kontrola stavby účtu na jednom mieste (Google Ads)
          (search_structure.py); kampane rozdelené podľa oblasti sú zámer a nálezom nie sú.
       6. Nastavenia kampaní: cielenie polohy „prítomnosť alebo záujem“ namiesto „prítomnosť“ (8.1) a obsahová
          sieť zapnutá pri vyhľadávacej kampani (8.14). Partneri vyhľadávania sa len vypíšu.
+      7. Neaktuálne texty bežiacich reklám: minulý rok alebo sezóna mimo obdobia v nadpisoch, popisoch a cestách
+         RSA a v textoch skupín podkladov PMax (assety kontroluje asset_coverage.py, časť Kvalita assetov).
+         Je to podnet na kontrolu textu, nie chyba: „Víťaz testu 2025“ môže byť zámer.
 
     Navrchu je súhrn: kontrola, stav, počet nálezov a kam ísť ďalej. Kontrola, ktorá zlyhá (napr. výpadok API),
     ostatné nezastaví; v súhrne je „NEPREBEHLA“ a beh skončí kódom 2. Bez nálezu nie je to isté ako
@@ -115,6 +118,23 @@ def settings_findings(campaigns: list[dict]) -> list[dict]:
     return out
 
 
+def stale_text_findings(texts: list[dict], today: date) -> list[dict]:
+    """Texty bežiacich reklám s minulým rokom (STREDNÉ) alebo sezónou mimo obdobia (INFO).
+    texts: [{"campaign", "where", "text"}]; ten istý text v tej istej kampani raz, s počtom výskytov."""
+    import asset_coverage as ac
+    found: dict[tuple, dict] = {}
+    for t in texts:
+        year, season = ac.stale_year(t["text"], today), ac.stale_season(t["text"], today)
+        if not (year or season):
+            continue
+        reasons = ([f"rok {year}"] if year else []) + ([f"sezóna mimo obdobia („{season}“)"] if season else [])
+        row = found.setdefault((t["campaign"], t["text"]), {
+            "severity": "STREDNÉ" if year else "INFO", "campaign": t["campaign"], "text": t["text"],
+            "reason": ", ".join(reasons), "where": t["where"], "count": 0})
+        row["count"] += 1
+    return sorted(found.values(), key=lambda r: (SEVERITIES.index(r["severity"]), r["campaign"], r["text"]))
+
+
 def summary_row(name: str, findings: list[str] | None, next_step: str, error: str = "") -> dict:
     """Riadok súhrnu. `findings` = závažnosti nálezov kontroly; None = kontrola sa vynechala na želanie."""
     if error:
@@ -173,6 +193,37 @@ def fetch_ad_urls(ga, customer_id: str, prefix: str | None) -> dict[str, list[di
         for url in row.asset_group.final_urls:
             add(url, f"skupina podkladov {row.asset_group.name} ({row.campaign.name})")
     return dict(out)
+
+
+def fetch_ad_texts(ga, customer_id: str, prefix: str | None) -> list[dict]:
+    """Texty bežiacich reklám: nadpisy, popisy a cesty RSA a texty skupín podkladov PMax."""
+    out = []
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, campaign.status, campaign.experiment_type, ad_group.name, ad_group.status,
+                   ad_group_ad.status, ad_group_ad.ad.responsive_search_ad.headlines,
+                   ad_group_ad.ad.responsive_search_ad.descriptions, ad_group_ad.ad.responsive_search_ad.path1,
+                   ad_group_ad.ad.responsive_search_ad.path2
+            FROM ad_group_ad
+            WHERE {LIVE} AND ad_group.status = 'ENABLED' AND ad_group_ad.status = 'ENABLED'
+              AND ad_group_ad.ad.type = 'RESPONSIVE_SEARCH_AD'"""):
+        if prefix and not row.campaign.name.startswith(prefix):
+            continue
+        rsa = row.ad_group_ad.ad.responsive_search_ad
+        for text in [a.text for a in rsa.headlines] + [a.text for a in rsa.descriptions] + [rsa.path1, rsa.path2]:
+            if text:
+                out.append({"campaign": row.campaign.name, "where": f"skupina {row.ad_group.name}", "text": text})
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, campaign.status, campaign.experiment_type, asset_group.name, asset_group.status,
+                   asset_group_asset.status, asset.type, asset.text_asset.text
+            FROM asset_group_asset
+            WHERE {LIVE} AND asset_group.status = 'ENABLED' AND asset_group_asset.status = 'ENABLED'
+              AND asset.type = 'TEXT'"""):
+        if prefix and not row.campaign.name.startswith(prefix):
+            continue
+        if row.asset.text_asset.text:
+            out.append({"campaign": row.campaign.name, "where": f"skupina podkladov {row.asset_group.name}",
+                        "text": row.asset.text_asset.text})
+    return out
 
 
 def fetch_settings(ga, customer_id: str, prefix: str | None) -> list[dict]:
@@ -316,6 +367,18 @@ def check_settings(ga, customer_id, prefix, top):
     return [f["severity"] for f in found], lines
 
 
+def check_texts(ga, customer_id, prefix, top, today):
+    texts = fetch_ad_texts(ga, customer_id, prefix)
+    found = stale_text_findings(texts, today)
+    lines = [f"- **{f['severity']}** · {f['campaign']}, {f['where']}"
+             + (f" a ďalšie výskyty ({f['count'] - 1})" if f["count"] > 1 else "") + f": „{f['text']}“ ({f['reason']})"
+             for f in found[:top]]
+    if len(found) > top:
+        lines.append(f"- … a ďalších {len(found) - top}")
+    lines.append(f"\nPrečítaných {len(texts)} riadkov bežiacich reklám (RSA a PMax). Rok a sezóna sú podnet: over text.")
+    return [f["severity"] for f in found], lines
+
+
 # ---------- výpis ----------
 
 def main() -> int:
@@ -364,6 +427,8 @@ def main() -> int:
          lambda: check_duplicates(ga, customer_id, prefix, args.top, today)),
         ("6. Nastavenia kampaní", "audit, kroky 8.1 a 8.14; zmena po schválení",
          lambda: check_settings(ga, customer_id, prefix, args.top)),
+        ("7. Neaktuálne texty reklám", "over text; úprava cez `/ad-copy` alebo `/rsa-review`, po schválení",
+         lambda: check_texts(ga, customer_id, prefix, args.top, today)),
     ]
     summary, sections, failed = [], [], 0
     for name, next_step, run in checks:

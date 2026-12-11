@@ -42,12 +42,20 @@ POUŽITIE
     --json   strojový výstup
     --author kto zmenu navrhol (claude-code, chat, meno); predvolene claude-code
 
+    Zapnutie reklamy, skupiny, kampane alebo slova s vlastnou adresou: `add` aj `preview` otvoria cieľové
+    stránky toho, čo začne bežať (najviac ENABLE_URL_LIMIT adries), a prečítajú texty reklám. Nefunkčná alebo
+    presmerovaná stránka a text s minulým rokom či sezónou mimo obdobia sú UPOZORNENIE (poznámka pri zmene,
+    začiatok výpisu náhľadu), nie zastavenie: rozhoduje človek, ktorý zmenu schvaľuje.
+
 OBMEDZENIA
     - Fronta je pracovný stav na tomto počítači a neverzionuje sa; nahraté zmeny sú v `operations/api-zapisy/`.
     - Návrh nepozná výkon: či zmena dáva zmysel, rozhodujú playbooky (90-dňová poistka pri vylučujúcich slovách,
       prahy a kroky pri rozpočte a cieli). `add` stráži len to, čo sa nedá nahrať.
     - Zdieľaný rozpočet mení všetky kampane, ktoré ho používajú; návrh to uvedie.
     - Po premenovaní kampane spusti `utm_setup.py --sync-only` (náhľad, potom `--apply`), ako pri každom premenovaní.
+
+    - Kontrola pri zapnutí otvára stránky bez prehliadača a bez sledovacích parametrov; web chránený proti
+      robotom (HTTP 403, 429) nezhodnotí a povie to. Pri kampani číta len reklamy a skupiny, ktoré sú v nej zapnuté.
 """
 from __future__ import annotations
 
@@ -62,13 +70,14 @@ import os
 import re
 import sys
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 QUEUE_DIR = ROOT / "operations" / "cakajuce-zmeny"
 CONFIG_PATH = ROOT / "operations" / "daily-check-config.json"
 PREVIEW_MINUTES = 15
+ENABLE_URL_LIMIT = 10               # koľko cieľových adries najviac otvoriť pri kontrole zapnutia
 KEEP_DONE = 200                     # koľko vybavených zmien ostáva vo fronte ako história
 OPEN, UPLOADED, REJECTED = "čaká", "nahraté", "zamietnuté"
 KINDS = ("rozpocet", "ciel", "stav", "negativum")
@@ -244,6 +253,40 @@ def new_item(kind: str, text: str, why: str, source: str, author: str, operation
     return item
 
 
+def enable_warnings(results: list[dict], skipped: int, texts: list[dict], today: date) -> list[str]:
+    """Upozornenia pred zapnutím. results: výstup asset_coverage.check_link_urls (uses = zoznam miest);
+    texts: [{"where", "text"}] riadky reklám, ktoré začnú bežať. Prázdny zoznam = nič nenašiel."""
+    import asset_coverage as ac
+    out = []
+    for r in results:
+        where = "; ".join(r["uses"][:2]) + (f" a ďalšie {len(r['uses']) - 2}" if len(r["uses"]) > 2 else "")
+        if r["problem"]:
+            out.append(f"Cieľová stránka {r['url']}: {r['problem']} ({where})")
+        elif ac.normalize_url(r["final"]) != ac.normalize_url(r["url"]):
+            out.append(f"Cieľová stránka {r['url']} presmeruje na {r['final']}; daj do reklamy konečnú adresu ({where})")
+    seen = set()
+    for t in texts:
+        reasons = []
+        year, season = ac.stale_year(t["text"], today), ac.stale_season(t["text"], today)
+        if year:
+            reasons.append(f"rok {year}")
+        if season:
+            reasons.append(f"sezóna mimo obdobia („{season}“)")
+        if reasons and (t["where"], t["text"]) not in seen:
+            seen.add((t["where"], t["text"]))
+            out.append(f"Text „{t['text']}“: {', '.join(reasons)} ({t['where']})")
+    if skipped:
+        out.append(f"Neotvorených adries nad limit {ENABLE_URL_LIMIT}: {skipped}; over ich `account_diagnostics.py` po zapnutí")
+    return out
+
+
+def level_of(resource_name: str) -> tuple[str, str] | None:
+    """customers/1/adGroupAds/3~4 → ("ad", "3~4"); iný zdroj None."""
+    m = re.fullmatch(r"customers/\d+/(\w+)/(\d+(?:~\d+)?)", resource_name or "")
+    by_collection = {v[1]: k for k, v in LEVELS.items()}
+    return (by_collection[m.group(1)], m.group(2)) if m and m.group(1) in by_collection else None
+
+
 # ---------- návrhy (čítajú účet) ----------
 
 def _ga(account: dict):
@@ -349,8 +392,75 @@ def build_status(ga, cid: str, level: str, ident: str, status: str) -> tuple[str
             "ad": lambda: f"{row.ad_group_ad.ad.id} ({row.campaign.name} › {row.ad_group.name})"}[level]()
     verb = "Pozastaviť" if status == "PAUSED" else "Zapnúť"
     note = "Zapnutá kampaň začne míňať rozpočet." if (level, status) == ("campaign", "ENABLED") else ""
+    if status == "ENABLED":
+        found = enable_check(ga, cid, [(level, ident)])
+        note = " ".join(filter(None, [note] + [f"POZOR: {w}." for w in found[:5]]
+                               + ([f"A ďalšie upozornenia: {len(found) - 5} (uvidíš v náhľade)."] if len(found) > 5 else [])))
     return (f"{verb}: {label} {what}", {"kind": "update", "resource": res, "resource_name": rn, "fields": {"status": status}},
             {"status": old}, note)
+
+
+def fetch_enable_targets(ga, cid: str, level: str, ident: str) -> tuple[dict[str, list[str]], list[dict]]:
+    """Čo začne bežať po zapnutí položky: ({url: [kde]}, [{"where", "text"}]). Pri kampani a skupine len
+    reklamy a skupiny, ktoré sú v nej zapnuté; pri slove len jeho vlastná adresa."""
+    urls: dict[str, list[str]] = {}
+    texts: list[dict] = []
+
+    def add(url: str, where: str) -> None:
+        if url and where not in urls.setdefault(url.split("#", 1)[0], []):
+            urls[url.split("#", 1)[0]].append(where)
+
+    if level == "keyword":
+        rn = f"customers/{cid}/adGroupCriteria/{ident}"
+        for row in ga.search(customer_id=cid, query=f"""
+                SELECT ad_group_criterion.keyword.text, ad_group_criterion.final_urls FROM ad_group_criterion
+                WHERE ad_group_criterion.resource_name = '{rn}'"""):
+            for url in row.ad_group_criterion.final_urls:
+                add(url, f"slovo „{row.ad_group_criterion.keyword.text}“")
+        return urls, texts
+    scope = {"ad": f"ad_group_ad.resource_name = 'customers/{cid}/adGroupAds/{ident}'",
+             "ad_group": f"ad_group.id = {ident} AND ad_group_ad.status = 'ENABLED'",
+             "campaign": f"campaign.id = {ident} AND ad_group.status = 'ENABLED' AND ad_group_ad.status = 'ENABLED'"}[level]
+    for row in ga.search(customer_id=cid, query=f"""
+            SELECT campaign.id, ad_group.id, ad_group.name, ad_group.status, ad_group_ad.status, ad_group_ad.ad.id,
+                   ad_group_ad.ad.final_urls, ad_group_ad.ad.responsive_search_ad.headlines,
+                   ad_group_ad.ad.responsive_search_ad.descriptions, ad_group_ad.ad.responsive_search_ad.path1,
+                   ad_group_ad.ad.responsive_search_ad.path2
+            FROM ad_group_ad WHERE {scope}"""):
+        ad = row.ad_group_ad.ad
+        where = f"reklama {ad.id}, skupina {row.ad_group.name}"
+        for url in ad.final_urls:
+            add(url, where)
+        rsa = ad.responsive_search_ad
+        for text in [a.text for a in rsa.headlines] + [a.text for a in rsa.descriptions] + [rsa.path1, rsa.path2]:
+            if text:
+                texts.append({"where": where, "text": text})
+    if level == "campaign":
+        for row in ga.search(customer_id=cid, query=f"""
+                SELECT campaign.id, asset_group.name, asset_group.status, asset_group.final_urls
+                FROM asset_group WHERE campaign.id = {ident} AND asset_group.status = 'ENABLED'"""):
+            for url in row.asset_group.final_urls:
+                add(url, f"skupina podkladov {row.asset_group.name}")
+    return urls, texts
+
+
+def enable_check(ga, cid: str, targets: list[tuple[str, str]], today: date | None = None) -> list[str]:
+    """Upozornenia pre položky, ktoré sa zapínajú ([(úroveň, ID)]). Zlyhanie kontroly zmenu nezastaví:
+    vráti jeden riadok, že sa overiť nepodarilo."""
+    try:
+        import asset_coverage as ac
+        urls: dict[str, list[str]] = {}
+        texts: list[dict] = []
+        for level, ident in targets:
+            found, lines = fetch_enable_targets(ga, cid, level, ident)
+            for url, where in found.items():
+                urls.setdefault(url, []).extend(w for w in where if w not in urls.get(url, []))
+            texts += lines
+        chosen = sorted(urls)[:ENABLE_URL_LIMIT]
+        results = ac.check_link_urls({u: urls[u] for u in chosen}) if chosen else []
+        return enable_warnings(results, len(urls) - len(chosen), texts, today or date.today())
+    except Exception as exc:  # noqa: BLE001  (kontrola je doplnok, nesmie zastaviť návrh ani náhľad)
+        return [f"Cieľové stránky a texty sa pred zapnutím nepodarilo overiť ({type(exc).__name__}); over ich ručne"]
 
 
 def build_negative(ga, cid: str, text: str, match: str, campaign_id=None, ad_group_id=None, shared_set_id=None
@@ -438,12 +548,18 @@ def preview(client: str, ids: list[str] | None, now: datetime | None = None) -> 
     _, text, error = _execute(run, ops)
     before = {i["resource_name"]: {p: (current.get(i["resource_name"]) or {}).get(p) for p in i["fields"]}
               for i in infos if i["kind"] == "update"}
+    enabling = [level_of(z["operacia"]["resource_name"]) for z in items
+                if z["operacia"]["kind"] == "update" and z["operacia"]["fields"].get("status") == "ENABLED"]
+    warnings = enable_check(_ga(account), str(account["customer_id"]), [t for t in enabling if t]) if enabling else []
+    if warnings:
+        text = "UPOZORNENIE pred zapnutím (zmenu nezastavuje, rozhodni pred nahratím):\n" \
+               + "\n".join(f"- {w}" for w in warnings) + "\n\n" + text
     token = "" if error else preview_token([z["id"] for z in items], before, now)
     data["nahlad"] = None if error else {"token": token, "ids": [z["id"] for z in items], "pred": before,
                                          "cas": now.isoformat(timespec="seconds")}
     save(client, data)
     return {"ok": not error, "token": token, "ids": [z["id"] for z in items], "vystup": text, "chyba": error,
-            "plati_do": (now + timedelta(minutes=PREVIEW_MINUTES)).isoformat(timespec="minutes") if token else ""}
+            "upozornenia": warnings, "plati_do": (now + timedelta(minutes=PREVIEW_MINUTES)).isoformat(timespec="minutes") if token else ""}
 
 
 def upload(client: str, ids: list[str], token: str, now: datetime | None = None) -> dict:
