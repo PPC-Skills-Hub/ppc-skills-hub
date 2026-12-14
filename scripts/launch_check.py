@@ -11,7 +11,8 @@ Pripravenosť pred spustením novej Search kampane (Google Ads)
       1. PRIPRAVENOSŤ — 10 bodov (✅ / ⚠️ / ❌ / ❓) a verdikt ZABLOKOVANÉ / PRIPRAVENÉ S VAROVANÍM / PRIPRAVENÉ:
          účet, automatické označovanie, meria sa nákup alebo dopyt, meranie za 30 dní zaznamenáva, dopyty
          počítané „každá“, lokalita bežiacich kampaní, negatíva účtu a zdieľaných zoznamov oproti plánovaným
-         slovám, prekryv služby s bežiacimi slovami a dopytmi (90 dní), odkazy a popisky na účte, cieľová stránka.
+         slovám, prekryv služby s bežiacimi slovami a dopytmi (90 dní), odkazy a popisky na účte, cieľová stránka
+         (odpovedá a z HTML: služba v title a v H1, formulár a telefón; scripts/page_checks.py).
       2. ČO ÚČET O SLUŽBE VIE — staré (pozastavené alebo už nemíňajúce) Search kampane so službou v názve alebo
          v slovách: 12 mesiacov do posledného mesiaca útraty, slová a dopyty s konverziou (kandidáti v poradí
          dôvery), negatíva na prevzatie a dopyty bez konverzie na posúdenie zámeru. Obnovenie starej kampane
@@ -73,6 +74,26 @@ def has_service(text: str, stems: list[str]) -> bool:
     """Obsahuje text slovo, ktoré začína niektorým začiatkom služby? Porovnáva sa bez diakritiky. Slová delí každý
     znak mimo písmen a číslic, aj „_“ a „-“ z názvov kampaní (s_conv_maxconv_sk_jazykove-skoly)."""
     return any(tok.startswith(s) for tok in re.split(r"[^0-9a-z]+", fold(text).lower()) if tok for s in stems)
+
+
+def page_content_note(facts: dict | None, stems: list[str], lead_gen: bool) -> tuple[bool, str]:
+    """Obsah cieľovej stránky z HTML (page_checks.page_facts) pre bod 10: (varovanie, text).
+
+    Varovanie, keď služba nie je v title ani v H1, alebo účet na dopyty nemá na stránke formulár ani telefón.
+    Bez HTML (chyba, ochrana proti robotom) prázdny text a žiadne varovanie: neoverené nie je nález."""
+    if facts is None:
+        return False, ""
+    import page_checks
+    in_title, in_h1 = has_service(facts["title"], stems), has_service(" ".join(facts["h1"]), stems)
+    parts = [f"služba v title {'áno' if in_title else 'nie'}, v H1 {'áno' if in_h1 else 'nie'}",
+             f"formulár {page_checks.form_text(facts)}", f"telefón {'áno' if facts['tel'] else 'nie'}"]
+    warn = not (in_title or in_h1)
+    if lead_gen and not facts["form_fields"] and not facts["tel"]:
+        warn = True
+        parts.append("stránka na dopyty bez formulára aj telefónu v HTML, over v prehliadači")
+    if facts["article"]:
+        parts.append("cieľom je článok alebo blog")
+    return warn, "obsah z HTML: " + ", ".join(parts)
 
 
 def is_brand(text: str, brand: list[str]) -> bool:
@@ -320,19 +341,25 @@ def main() -> int:
     # 10 cieľová stránka
     if args.url:
         import requests
-        from asset_coverage import check_url, url_problem   # rovnaký priečinok
-        res = check_url(requests.Session(), args.url)
+        from asset_coverage import url_problem   # rovnaký priečinok
+        import page_checks                       # rovnaký priečinok
+        got = page_checks.fetch(requests.Session(), args.url)
+        facts = page_checks.page_facts(got["html"], got["final"]) if got["html"] else None
+        res = {"status": got["status"], "final": got["final"], "error": got["error"],
+               "title": facts["title"] if facts else "", "hops": 0}
         problem = url_problem(args.url, res)
         status = res["status"]
+        content = page_content_note(facts, stems, account.get("metric") == "conv")
         if res["error"] or (status and status in (401, 403, 429, 503)):
             result = "unknown"
         elif status and status >= 400:
             result = "fail"
-        elif problem:
+        elif problem or content[0]:
             result = "warn"
         else:
             result = "pass"
-        rows.append(("10 Cieľová stránka", result, problem or f"HTTP {status}, „{res['title'][:60]}“"))
+        rows.append(("10 Cieľová stránka", result,
+                     "; ".join(x for x in (problem or f"HTTP {status}, „{res['title'][:60]}“", content[1]) if x)))
     else:
         rows.append(("10 Cieľová stránka", "unknown", "bez --url"))
 

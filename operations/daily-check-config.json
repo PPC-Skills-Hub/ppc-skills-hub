@@ -54,6 +54,8 @@
     "conv_drop_pct": 60,
     "conv_drop_min_baseline": 3.0,
     "conv_drop_max_cost_change_pct": -30,
+    "_comment_conv_drop_p": "CONV_DROP je KRITICKÉ (e-mail) len keď je pravdepodobnosť takého alebo nižšieho počtu konverzií pod conv_drop_p_critical (Poissonov test oproti očakávaniu z predchádzajúcich 4 týždňov pri dnešnej útrate), inak STREDNÉ.",
+    "conv_drop_p_critical": 0.05,
     "_comment_budget_lost": "BUDGET_LIMITED: kampaň brzdená rozpočtom od 20 % straty zobrazení pre rozpočet za 7 dní, rovnako ako playbook biddingu a BUDGET_LOST_LIMITED v budget_advisor.py (budget_pacing.py, monthly_report.py). Zjednotené z 30 na 20; pri zmene zmeň obe miesta.",
     "budget_lost_is_pct": 20,
     "change_lookback_days": 3,

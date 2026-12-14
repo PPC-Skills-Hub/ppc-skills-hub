@@ -76,7 +76,9 @@ je test − kontrola v kusoch, ostatné sú test ÷ kontrola − 1 (−0,40 = o 
    - **Okno.** Bez učenia a podľa pravidiel v `bidding-strategy-selector-skill.md`. Okno urči raz a zapíš, prečo:
      skúšanie viacerých okien, kým niektoré nevyjde, je nakúkanie. Vynechanie prvých dvoch týždňov vie p-hodnotu
      posunúť aj na polovicu, takže samotná voľba okna výsledok posúva.
-   - **Dĺžka a objem** oproti pravidlu v selektore. Nesplnené = najviac nepresvedčivé.
+   - **Dĺžka a objem** oproti pravidlu v selektore. Nesplnené = najviac nepresvedčivé. Z konverzií na rameno
+     urči podľa tabuľky „Aký rozdiel experiment vôbec zachytí“ (`bidding-strategy-selector-skill.md`), aký
+     najmenší rozdiel sa dal zachytiť, a uveď to vo výstupe.
    - **Meranie a zmeny** počas testu: log, primárne akcie, `MANY_PER_CLICK`. Zmena merania alebo zásah len v jednom
      ramene = neplatné.
    - **Oneskorenie.** Koniec v rámci konverzného cyklu od dneška: súčty ešte porastú, vyhodnoť neskôr.
@@ -116,7 +118,7 @@ Vetvy čítaj v tomto poradí a použi prvú, ktorá platí: **Neplatné → Pon
 |---|---|
 | **Ponechať zmenu** | Dĺžka a objem splnené, poistky držia a buď hlavná metrika p < 0,05 správnym smerom, alebo poistka významne lepšia a zisk po reklame je lepší aj pri spodnom okraji intervalu hodnoty (krok 4) |
 | **Ponechať pôvodné** | Hlavná metrika významne horšia alebo padla poistka |
-| **Nepresvedčivé** | Žiadna vetva vyššie neplatí: p ≥ 0,05 bez cesty cez poistku a zisk, Google nepočítal alebo objem pod pravidlom. Uveď odhad, interval Googlu a čo by to rozhodlo; pôvodné nastavenie ostáva, ak nie je dôvod mimo testu |
+| **Nepresvedčivé** | Žiadna vetva vyššie neplatí: p ≥ 0,05 bez cesty cez poistku a zisk, Google nepočítal alebo objem pod pravidlom. Uveď odhad, interval Googlu a čo by to rozhodlo (koľko konverzií na rameno by nameraný rozdiel potreboval podľa tabuľky zachytiteľného rozdielu v selektore; keď je to pri objeme kampane nedosiahnuteľné, napíš to a odporuč zmenu celej kampane s `change_impact.py` namiesto opakovania testu); pôvodné nastavenie ostáva, ak nie je dôvod mimo testu |
 | **Neplatné** | Rameno nebežalo celé okno, zmena merania, zásah len v jednom ramene, koniec `GRADUATED` sa nedá určiť |
 
 Ak výsledok z API nesedí s rozhraním Google Ads, povedz to a nerozhoduj, kým sa rozdiel nevysvetlí.

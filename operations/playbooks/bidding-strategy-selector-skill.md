@@ -430,6 +430,24 @@ EXPERIMENT GOOGLE ADS, ALEBO ZMENA CELEJ KAMPANE?
   o 10 %). Rozdelenie podľa vyhľadávaní (nie súborov cookie), trvanie aspoň 4 týždne alebo 3 konverzné cykly, učenie
   na začiatku do hodnotenia nepočítaj. Po skončení arm kampaň ostane ako `ENABLED` so stavom `ENDED` (CLAUDE.md:
   zoznamy kampaní filtruj `experiment_type = 'BASE'`). Vyhodnotenie: `/experiment-readout`.
+- **Aký rozdiel experiment vôbec zachytí** (pred spustením to povedz číslom, nie až po „nepresvedčivom“ výsledku).
+  Orientačne pre počet konverzií, 5 % hladina a 80 % sila, konverzií **na jedno rameno za celé hodnotené okno**:
+
+  | Konverzií na rameno | Zachytí rozdiel aspoň |
+  |---:|---|
+  | 25 | asi dvojnásobok (+120 % / −55 %) |
+  | 50 | +75 % / −43 % |
+  | 100 | +49 % / −33 % |
+  | 200 | +32 % / −24 % |
+  | 400 | +22 % / −18 % |
+
+  Výpočet: potrebný počet na rameno ≈ 16 ÷ ln(1 + rozdiel)² (pomer dvoch Poissonových počtov); je to bežné
+  priblíženie, nie metóda Googlu, ten ráta významnosť po svojom. Kampaň so 100 konverziami mesačne má pri
+  rozdelení 50/50 za 8 týždňov asi 100 na rameno, zachytí teda len rozdiel okolo polovice. Očakávaš menší efekt
+  (posun cieľa, texty, cieľová stránka)? Experiment ho neukáže: zmeň celú kampaň a vyhodnoť ju cez `change_impact.py`.
+  Pri hodnote konverzií a ROAS je rozptyl väčší (hodnota objednávky kolíše), takže zachytiteľný rozdiel je ešte
+  väčší než v tabuľke. Test nenaťahuj cez 8 týždňov len preto, aby „vyšiel“: sezóna a zmeny v účte ho medzitým
+  znehodnotia viac, než pridané dáta pomôžu.
 
 === PRESUN ROZPOČTU MEDZI KAMPAŇAMI (fixný mesačný rozpočet) ===
 

@@ -141,6 +141,32 @@ Jedno nesplnené = „blízko“, dve a viac = „nie“. Bod, ktorý sa nedá o
 Ads, pod tým jedna kampaň a vyhodnotenie cez `change_impact.py` (`bidding-strategy-selector-skill.md`). Pri AI Max postup
 v `/ai-max` (vo vývoji), rovnaké prahy má `scripts/ai_max_review.py`.
 
+**Postup nasadenia, keď tabuľka vyjde „áno“** (samotná voľná zhoda; AI Max má vlastný postup v `/ai-max`, vo vývoji):
+
+1. **Začni 1–2 slovami**, ktoré v tej istej skupine už konvertujú v presnej alebo frázovej zhode (časť 4 výstupu,
+   „len presná“ / „len frázová“ s konverziami). Presné slovo v skupine ostáva; voľná zhoda sa pridáva vedľa neho, nie
+   namiesto neho, a nie do novej kampane (delila by dáta, ktoré Smart Bidding potrebuje pokope).
+2. **Pred zapnutím over negatíva:** pripojené zoznamy (`negative_conflicts.py --list-coverage`) a krížové negatíva
+   medzi kampaňami; voľná zhoda nájde každú dieru, ktorú presná zakrývala.
+3. **Lead gen len s kontrolou kvality:** bez evidencie dopytov (`/lead-review`) alebo importu offline konverzií
+   voľnú zhodu nezapínaj. Smart Bidding by ju hodnotil počtom formulárov, nie tým, či z nich je zákazka.
+4. **Pravidlo vopred** (rovnaký tvar ako „Každé odporúčanie zmeny“ v `bidding-strategy-selector-skill.md`): do logu
+   zapíš kontrolu úspechu a pravidlo návratu, termín do `terminy.csv` (`terminy.py add`). Merané našimi mierami,
+   nie dennými prahmi:
+   - úspech: riadok „voľná súvislosť“ v časti 2 má po 4 týždňoch (alebo 3 konverzných cykloch) cenu za konverziu
+     alebo ROAS s verdiktom „nedá sa odlíšiť“ alebo lepším oproti presnej a frázovej zhode tej istej kampane
+     a kampaň ďalej plní cieľ;
+   - návrat (slovo späť na frázovú zhodu): verdikt „nižší“ mimo náhody, alebo nové dopyty voľnej zhody minuli
+     aspoň 3 ÷ miera konverzie kampane klikov bez konverzie (prah z `core-ppc-reasoning.md`, sekcia 4), alebo
+     kampaň prestala plniť cieľ (`budget_advisor.py`: PREVERIŤ);
+   - medzitým týždenne dopyty (`/negative-keywords`, okno odo dňa zapnutia): nesúvisiace témy vylúč hneď, to nie
+     je dôvod na návrat.
+5. **Ďalšie slová až po vyhodnotení** predchádzajúcich, nikdy dve vlny v jednom okne. Cieľ ani rozpočet počas okna
+   nemeň, inak sa výsledok nedá pripísať typu zhody.
+
+Voľnú zhodu nezapínaj kvôli tomu, že kampaň stráca zobrazenia pre rozpočet, ani so „štartovacím“ voľnejším cieľom:
+oboje robí z testu typu zhody test rozpočtu alebo cieľa.
+
 ### Súhrn `--all`
 
 Porovnávaj účty rovnakého typu: e-shopy medzi sebou, trhy jedného klienta navzájom. Rozdiel v podiele zdrojov medzi

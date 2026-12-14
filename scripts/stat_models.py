@@ -18,6 +18,9 @@ Zdieľané štatistické modely nástroja (bez API).
                   „miera je od dňa D trvalo nižšia než na vrchole“. /display-video-review ním hľadá únavu
                   kreatívy v Demand Gen (CTR a miera konverzie reklamy po dňoch). Na rozdiel od cusum_shift
                   nepotrebuje základ z prvých 4 týždňov, zlom nájde kdekoľvek v okne.
+    poisson_cdf, count_drop_p
+                  jednostranný Poissonov test poklesu počtu oproti očakávaniu. Denná kontrola ním určuje stupeň
+                  nálezu CONV_DROP: pri malých počtoch je percentuálny pokles sám osebe šum.
 
 POZNÁMKY Z KALIBRÁCIE (240 dní histórie viacerých účtov, simulovaný denný beh)
     - Pomer konverzií ku klikom (Poisson) je pre meranie nepoužiteľný: 9–14 „posunov“ za pol roka na účet, väčšinou
@@ -239,3 +242,31 @@ def rate_drop(days: list[tuple[date, float, float]], min_count: float, min_chang
     now = sum(s["count"] for s in tail) / sum(s["exposure"] for s in tail)
     return {"since": tail[0]["start"], "days": length, "peak": peak, "now": now, "change": now / peak - 1,
             "peak_start": segments[peak_i]["start"], "peak_end": segments[peak_i]["end"], "segments": segments}
+
+
+def poisson_cdf(k: float, lam: float) -> float:
+    """P(X ≤ k) pre Poissonovo rozdelenie so strednou hodnotou `lam`. Neceločíselné k (zlomkové konverzie
+    z atribúcie) sa interpoluje medzi susednými celými číslami, aby 0,9 konverzie nebolo to isté ako 0."""
+    if lam <= 0:
+        return 1.0
+    if k < 0:
+        return 0.0
+    lo = math.floor(k)
+    term = total = math.exp(-lam)
+    for i in range(1, lo + 1):
+        term *= lam / i
+        total += term
+    frac = k - lo
+    if frac > 0:
+        total += frac * term * lam / (lo + 1)
+    return min(total, 1.0)
+
+
+def count_drop_p(now: float, expected: float) -> float | None:
+    """Pravdepodobnosť, že pri očakávanom počte `expected` vyjde náhodou `now` alebo menej (jednostranný Poissonov
+    test poklesu). None bez očakávania. Pri malých počtoch je percentuálny pokles sám o sebe šum: z očakávaných
+    4 konverzií vyjde 1 alebo menej asi v 9 % týždňov. Skutočné konverzie kolíšu viac než Poisson (dni v týždni,
+    akcie), takže p je skôr optimistické; slúži na stupeň závažnosti, nie ako dôkaz."""
+    if expected is None or expected <= 0:
+        return None
+    return poisson_cdf(max(now, 0.0), expected)

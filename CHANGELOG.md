@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.33 (14. 12. 2026)
+
+- **Denná kontrola (`scripts/daily_check.py`): `CONV_DROP` pri malom objeme.** Nález je KRITICKÝ s e-mailom len
+  vtedy, keď pokles nie je v rámci náhody: Poissonov test počtu konverzií oproti očakávaniu z predchádzajúcich
+  4 týždňov pri dnešnej útrate (prah `conv_drop_p_critical` v konfigurácii, 0,05). Inak STREDNÉ bez e-mailu a text
+  povie, ako často taký počet vyjde náhodou. Pokles zo 4 konverzií na 1 už nie je poplach; spúšťač nálezu sa nemení.
+  Do vlastnej `operations/daily-check-config.json` si prah doplniť nemusíš, bez neho platí 0,05.
+- **Rozpočet a cieľ (`scripts/budget_advisor.py`), časť 1c: stĺpec „Hraničné CPC“.** Cena za klik, pri ktorej je
+  kampaň na nule: pri e-shope z marže a hodnoty konverzií, pri účte na dopyty z `--goal-cpa`. Z tvrdých konverzií
+  za 90 dní, pod 30 konverziami s intervalom, pod 5 „málo dát“. Strop CPC nad touto cenou dostane poznámku.
+- **Nový modul `scripts/page_checks.py`: obsah cieľovej stránky z HTML.** Bez skóre, výsledok áno / nie / neoverené:
+  slovo v title a v H1, čísla z nadpisov reklamy na stránke, formulár a počet polí, telefón, viewport, hodnotenie
+  v štruktúrovaných dátach, článok ako cieľ, stránka na dopyty bez formulára aj telefónu. Volá ho
+  `quality_score.py` (nová časť 5a, päť najdrahších stránok) a `launch_check.py` (bod 10). Čo dopĺňa skript
+  v prehliadači, kontrola nevidí a povie to. Výklad v `ppc-audit-skill.md`, krok 6.
+- **Voľná zhoda: postup nasadenia** (`search-structure-skill.md`, „Pripravenosť na voľnú zhodu“). Začať 1–2 slovami,
+  ktoré už konvertujú v presnej alebo frázovej zhode, pred zapnutím zapísať kontrolu úspechu a pravidlo návratu
+  s termínom, ďalšie slová až po vyhodnotení; účet na dopyty len s kontrolou kvality dopytov.
+- **Experiment: aký rozdiel zachytí** (`bidding-strategy-selector-skill.md`). Tabuľka najmenšieho rozdielu, ktorý sa
+  dá pri danom počte konverzií na rameno odlíšiť od náhody; `/experiment-readout` ju používa pri verdikte
+  „nepresvedčivé“.
+
 ## 1.0.32 (11. 12. 2026)
 
 - **Fronta čakajúcich zmien (`scripts/pending_changes.py`): kontrola pred zapnutím.** Keď sa zapína reklama,

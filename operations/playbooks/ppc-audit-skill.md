@@ -146,6 +146,21 @@ Pre každú kampaň:
   relevantnosťou, ktorých slová v nadpisoch chýbajú, a landing pages (konverzný pomer po URL, domovská stránka
   ako cieľ, zamietnutie pre cieľovú stránku, stavový kód top URL) a rovnaké slovo v rôznych skupinách
   s iným hodnotením (rozdiel ukazuje na reklamu alebo stránku, ktorou sa skupiny líšia).
+- **Obsah top stránok (časť 5a toho istého výstupu, `scripts/page_checks.py`):** čo sa dá o piatich najdrahších
+  cieľových stránkach overiť z HTML, bez skóre a s výsledkom áno / nie / neoverené: najdrahšie slovo skupín,
+  ktoré na stránku vedú, v title a v H1; čísla z bežiacich nadpisov reklamy v texte stránky; formulár a počet
+  jeho polí; odkaz na telefón; meta viewport; hodnotenie v štruktúrovaných dátach; článok alebo blog ako cieľ;
+  pri účte na dopyty stránka bez formulára aj bez telefónu. Výklad:
+  - „Nie“ pri slove v title aj v H1 a pri číslach z nadpisov je podnet otvoriť stránku, nie hotový nález: zhoda
+    je hrubá (kmene slov) a číslo môže byť v obrázku alebo v lište, ktorú dopĺňa skript.
+  - „Neoverené“ a „v HTML nie je“ nie je nález. Formulár vkladaný skriptom alebo v iframe kontrola nevidí;
+    over v prehliadači. To isté platí pre stav akcie alebo odpočet.
+  - Počet polí formulára je len číslo do zadania pre web. Koľko dopytov ktoré pole stojí, z neho neodvodzuj;
+    rozhodne test na stránke.
+  - Ručne ostáva, čo z HTML nejde: čo je vidno bez posúvania, či je jasné, čo a pre koho stránka ponúka, jedna
+    hlavná výzva k akcii, dôvera (referencie, záruky) a rýchlosť na mobile. Tieto body daj do zadania pre web
+    len po prečítaní stránky.
+  - Pri každej zmene alebo presune formulára over, že meranie dopytu ostalo funkčné (krok 7).
 - Reportuj **zložky podľa nákladov**, nie počty slov: „landing page je podpriemerná na 98 % nákladov s QS“
   hovorí viac než „12 slov“. Najprv hľadaj vzorce naprieč účtom (rovnaký slabý nadpis v 3+ skupinách, slabá
   landing page na celom webe) a rieš ich naraz.

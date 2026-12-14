@@ -69,6 +69,30 @@ class Readiness(unittest.TestCase):
         self.assertEqual(lc.counting_problem(actions), ["Calls from ads"])   # nákup „každá“ je v poriadku
 
 
+
+class PageContent(unittest.TestCase):
+    FACTS = {"title": "Záhradné brány na mieru | Svetloshop", "h1": ["Záhradné brány"], "tel": True, "form_fields": 0,
+             "form_embedded": False, "article": False}
+
+    def test_sluzba_na_stranke_bez_varovania(self):
+        warn, text = lc.page_content_note(self.FACTS, ["zahrad", "bran"], False)
+        self.assertFalse(warn)
+        self.assertIn("služba v title áno, v H1 áno", text)
+
+    def test_sluzba_nie_je_v_title_ani_h1(self):
+        warn, _ = lc.page_content_note(self.FACTS, ["rolet"], False)
+        self.assertTrue(warn)
+
+    def test_dopyty_bez_formulara_aj_telefonu(self):
+        warn, text = lc.page_content_note(self.FACTS | {"tel": False}, ["zahrad"], True)
+        self.assertTrue(warn)
+        self.assertIn("bez formulára aj telefónu", text)
+        # e-shop formulár ani telefón mať nemusí
+        self.assertFalse(lc.page_content_note(self.FACTS | {"tel": False}, ["zahrad"], False)[0])
+
+    def test_bez_html_nie_je_nalez(self):
+        self.assertEqual(lc.page_content_note(None, ["zahrad"], True), (False, ""))
+
 if __name__ == "__main__":
     unittest.main()
 

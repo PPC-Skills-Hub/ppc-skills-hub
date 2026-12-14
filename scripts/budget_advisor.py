@@ -17,6 +17,10 @@ Rozpočet, cieľ, alebo nič (Google Ads)
          references/bidding-tactics.md. Označí príliš tesný, bez účinku, chýbajúci tam, kde ho štandard vyžaduje
          (Max. kliknutia, brand na podiel zobrazení), a pri tROAS/tCPA bez stropu navrhne hygienický strop 3×.
          Search na portfóliu Max. konverzií/hodnoty bez cieľa: strop NEPLATÍ (Google ho tam ignoruje).
+         Stĺpec „Hraničné CPC“: najvyššia cena za klik, pri ktorej kampaň ešte nie je v strate. E-shop s maržou:
+         hodnota konverzií ÷ kliky ÷ DPH × marža (to isté ako hodnota konverzie bez DPH × marža × miera konverzie).
+         Lead gen s `--goal-cpa`: cieľová cena za konverziu × miera konverzie. Z tvrdých konverzií za 90 dní;
+         pod 30 konverziami s intervalom, pod 5 „málo dát“. Strop nad hraničným CPC dostane poznámku.
       2. ČO BY ZMENA PRINIESLA (prevodový pomer) z dvoch zdrojov vedľa seba:
          a) simulácie Googlu (`campaign_simulation`): odozva na +20 % rozpočtu alebo −10 % cieľa. Google ich
             počíta len pre časť kampaní; kde chýbajú, skript to povie.
@@ -246,6 +250,7 @@ GROWTH_VERDICTS = {"ZVÝŠIŤ ROZPOČET", "NIČ", "UVOĽNIŤ CIEĽ", "ZVÝŠIŤ 
 # Strop CPC oproti priemernému CPC (references/bidding-tactics.md, „Pravidlá Smart Biddingu po zmene“):
 # pásmo 2–4×, hygiena 3×, 1,5–2× len ako zámerný strop proti rastu CPC. Priemer z 90 dní, 30 je na malej kampani hluk.
 CAP_WINDOW_DAYS = 90
+MARGINAL_MIN_CONV = 5           # pod týmto počtom konverzií za 90 dní sa hraničné CPC nepočíta (málo dát)
 CAP_MIN_CLICKS = 100            # pod týmto počtom klikov za 90 dní je priemerné CPC priveľmi náhodné na pomer
 CAP_CREEP = 1.5
 CAP_LOW = 2.0
@@ -717,6 +722,74 @@ def fetch_cpc(ga, customer_id: str, start: date, end: date) -> dict[str, tuple[f
     """
     return {str(r.campaign.id): (r.metrics.cost_micros / 1e6, r.metrics.clicks)
             for r in ga.search(customer_id=customer_id, query=query)}
+
+
+def fetch_hard_conversions(ga, customer_id: str, start: date, end: date) -> dict[str, tuple[float, float]]:
+    """Tvrdé konverzie a ich hodnota za okno: kampaň → (konverzie, hodnota), bez mäkkých akcií (SOFT_CATEGORIES).
+
+    Zvlášť od fetch_cpc: segment konverznej akcie sa nedá spojiť s nákladmi ani klikmi."""
+    out: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0])
+    for r in ga.search(customer_id=customer_id, query=f"""
+        SELECT campaign.id, segments.conversion_action_category, metrics.conversions, metrics.conversions_value
+        FROM campaign
+        WHERE segments.date BETWEEN '{start.isoformat()}' AND '{end.isoformat()}'
+          AND campaign.experiment_type = 'BASE' AND metrics.conversions > 0
+    """):
+        if r.segments.conversion_action_category.name in SOFT_CATEGORIES:
+            continue
+        out[str(r.campaign.id)][0] += r.metrics.conversions
+        out[str(r.campaign.id)][1] += r.metrics.conversions_value
+    return {cid: (conv, value) for cid, (conv, value) in out.items()}
+
+
+def marginal_cpc(clicks: int, conv: float, value: float, has_value: bool, margin: float | None, vat: float,
+                 goal_cpa: float | None) -> dict | None:
+    """Hraničné CPC bežiacej kampane (časť 1c): cena za klik, pri ktorej je kampaň na nule.
+
+    E-shop s maržou: hodnota ÷ kliky ÷ DPH × marža (zisk po reklame nula). Lead gen s cieľovou cenou za
+    konverziu: cieľ × konverzie ÷ kliky (CPC, pri ktorom kampaň cieľ ešte plní). Pomery zo súčtov za okno.
+    Vracia None bez marže / cieľa alebo bez klikov; {"cpc": None, "note"} pod MARGINAL_MIN_CONV konverziami;
+    inak {"cpc", "low", "high", "kind"}, kde low–high je 95 % interval z počtu konverzií (Poisson, normálne
+    priblíženie) a vypĺňa sa len pod MIN_CONV_FOR_TARGET konverziami, keď je bod sám priveľmi neistý.
+    """
+    if not clicks:
+        return None
+    if has_value and margin:
+        per_conv, kind = (value / conv / vat * margin if conv else 0.0), "bod zvratu"
+    elif not has_value and goal_cpa:
+        per_conv, kind = goal_cpa, "pri cieľovej cene za konverziu"
+    else:
+        return None
+    if conv < MARGINAL_MIN_CONV or per_conv <= 0:
+        return {"cpc": None, "kind": kind,
+                "note": f"málo dát ({sk_num(conv, 1)} konverzií za {CAP_WINDOW_DAYS} dní)"}
+    out = {"cpc": per_conv * conv / clicks, "low": None, "high": None, "kind": kind}
+    if conv < MIN_CONV_FOR_TARGET:
+        half = 1.96 * math.sqrt(conv)
+        out["low"], out["high"] = per_conv * max(conv - half, 0.0) / clicks, per_conv * (conv + half) / clicks
+    return out
+
+
+def marginal_cpc_cell(m: dict | None) -> str:
+    """Bunka stĺpca „Hraničné CPC“."""
+    if m is None:
+        return "—"
+    if m["cpc"] is None:
+        return m["note"]
+    if m["low"] is not None:
+        return f"{sk_num(m['cpc'], 2)} ({sk_num(m['low'], 2)}–{sk_num(m['high'], 2)})"
+    return sk_num(m["cpc"], 2)
+
+
+def cap_vs_marginal(cap: float | None, m: dict | None) -> str:
+    """Poznámka k stropu oproti hraničnému CPC. Prázdna, keď strop alebo hraničné CPC chýba, alebo strop
+    neprevyšuje hornú hranicu intervalu (pri málo konverziách sa nedá povedať, že je nad)."""
+    if not cap or not m or m["cpc"] is None:
+        return ""
+    if cap > (m["high"] if m["high"] is not None else m["cpc"]):
+        return (f"; strop {sk_num(cap, 2)} je nad hraničným CPC {sk_num(m['cpc'], 2)} ({m['kind']}): pred stratovým "
+                f"klikom nechráni")
+    return ""
 
 
 def fetch_impression_share(ga, customer_id: str, start: date, end: date) -> dict[str, dict]:
@@ -1861,6 +1934,7 @@ def main() -> int:
     counted_actions = fetch_counted_actions(ga, customer_id)
     shares = fetch_impression_share(ga, customer_id, start, end)
     cpc90 = fetch_cpc(ga, customer_id, end - timedelta(days=CAP_WINDOW_DAYS - 1), end)
+    hard90 = fetch_hard_conversions(ga, customer_id, end - timedelta(days=CAP_WINDOW_DAYS - 1), end)
     simulations = fetch_simulations(ga, customer_id)
     archive = read_archive(args.client)
     small_budget = small_budget_changes(archive)
@@ -2000,6 +2074,10 @@ def main() -> int:
                             f"({sk_num(value)}); výkon stojí na jednom dni, over objednávku")
         c["responses"] = [r for r in (response(s, c, has_value) for s in simulations.get(cid, [])) if r]
         c["cap_check"] = cap_check(c, *cpc90.get(cid, (0.0, 0)))
+        if c["cap_check"]:
+            c["marginal_cpc"] = marginal_cpc(cpc90.get(cid, (0.0, 0))[1], *hard90.get(cid, (0.0, 0.0)), has_value,
+                                             minfo["margin"], minfo["vat"], args.goal_cpa)
+            c["cap_check"]["text"] += cap_vs_marginal(c.get("cap"), c["marginal_cpc"])
         rows.append(c)
     rows.sort(key=lambda c: -c["main"]["cost"])
     reconcile_portfolios(rows, today)
@@ -2113,18 +2191,29 @@ def main() -> int:
     caps = [c for c in rows if c["cap_check"]]
     if caps:
         print(f"\n## 1c. Strop CPC oproti priemernému CPC za {CAP_WINDOW_DAYS} dní\n")
-        print("| Kampaň | Stratégia | Strop | Priemerné CPC (kliky) | Pomer | Stav | Čo s tým |")
-        print("|---|---|---:|---|---:|---|---|")
+        print("| Kampaň | Stratégia | Strop | Priemerné CPC (kliky) | Pomer | Hraničné CPC | Stav | Čo s tým |")
+        print("|---|---|---:|---|---:|---|---|---|")
         for c in caps:
             k = c["cap_check"]
             print(f"| {cell(c['name'])} | {strategy_text(c).split(',')[0]} | {sk_num(c.get('cap'), 2)} "
                   f"| {sk_num(k['cpc'], 2)} ({k['clicks']}) | {'—' if k['ratio'] is None else sk_num(k['ratio'], 1) + '×'} "
-                  f"| **{k['state']}** | {cell(k['text'])} |")
+                  f"| {marginal_cpc_cell(c.get('marginal_cpc'))} | **{k['state']}** | {cell(k['text'])} |")
         print(f"\nPásmo z references/bidding-tactics.md: {sk_num(CAP_LOW, 0)}–{sk_num(CAP_HIGH, 0)}× priemerného CPC, "
               f"hygiena {sk_num(CAP_HYGIENE, 0)}×, {sk_num(CAP_CREEP, 1)}–{sk_num(CAP_LOW, 0)}× len zámerne proti rastu "
               f"CPC. Strop obmedzuje ponuku, nie zaplatenú cenu: kliky nad ním kampaň nekúpi lacnejšie, prestane ich "
               f"kupovať. Pred sezónou stropy zdvihni; pri sezónnom účte ber priemer z minuloročnej špičky (ručne). "
               f"Zmena stropu spúšťa čakaciu dobu.")
+        if any(c.get("marginal_cpc") for c in caps):
+            what = ("hodnota konverzií bez DPH × marža ÷ kliky, pri ňom je zisk po reklame nula" if has_value else
+                    "cieľová cena za konverziu (--goal-cpa) × konverzie ÷ kliky, nad ním kampaň cieľ neplní")
+            print(f"\nHraničné CPC: {what}; tvrdé konverzie za {CAP_WINDOW_DAYS} dní, v zátvorke 95 % interval pod "
+                  f"{MIN_CONV_FOR_TARGET} konverziami. Je to priemer kampane: jednotlivé slovo či produkt znesie viac "
+                  f"alebo menej. Pri cieli tROAS / tCPA len informácia, ponuky riadi cieľ"
+                  + ("" if minfo["vat_known"] or not has_value else "; DPH v hodnote konverzií nie je zadaná, ráta sa "
+                     "ako bez DPH (pole value_vat)") + ".")
+        else:
+            print("\nHraničné CPC sa neráta: " + ("chýba marža (pole `margin` účtu alebo --margin)." if has_value
+                                                   else "chýba cieľová cena za konverziu (--goal-cpa, z briefu)."))
 
     print("\n## 2. Čo by zmena priniesla\n")
     print("### a) Podľa simulácií Googlu\n")

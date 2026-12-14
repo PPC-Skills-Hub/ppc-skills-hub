@@ -19,6 +19,9 @@ Denná kontrola účtov (pulz účtu)
                      (→ meranie v Google Ads), alebo padá aj tam (→ web alebo meranie na webe); krok lievika
                      s najväčším prepadom a rozdiel mobil / počítač. GA4 sa volá len pri náleze. Pri náleze rozloží
                      obe okná po konverzných akciách a vypíše akcie s najväčším poklesom.
+                     KRITICKÉ len keď pokles nie je v rámci náhody: Poissonov test počtu konverzií oproti
+                     očakávaniu z predchádzajúcich 4 týždňov pri dnešnej útrate (prah `conv_drop_p_critical`,
+                     0,05; scripts/stat_models.py, count_drop_p). Inak STREDNÉ bez e-mailu.
       MEASUREMENT_CHANGE  CONV_DROP, ktorý vysvetľuje zmena merania: bez akcií, ktoré sa dnes do stĺpca Konverzie
                      nepočítajú (sekundárne, skryté, cieľ mimo biddingu), prepad nie je (STREDNÉ, bez e-mailu).
                      Rozhoduje dnešné nastavenie akcií (platí aj pre zmenu spred prvej snímky); akcia, ktorá
@@ -228,6 +231,29 @@ def build_client(login_customer_id: str) -> GoogleAdsClient:
         "login_customer_id": login_customer_id,
         "use_proto_plus": True,
     })
+
+
+CONV_DROP_EXPECT_WEEKS = 4      # z koľkých týždňov pred vyhodnocovaným sa berie očakávaný počet konverzií
+
+
+def conv_drop_chance(conv_series: dict[date, float], cost_series: dict[date, float], target_day: date
+                     ) -> tuple[float | None, float | None]:
+    """Očakávaný počet konverzií posledných 7 dní a pravdepodobnosť, že skutočný alebo nižší vyjde náhodou.
+
+    Očakávanie = konverzie na euro z CONV_DROP_EXPECT_WEEKS týždňov pred vyhodnocovaným × útrata posledných 7 dní
+    (pomer zo súčtov; jeden predošlý týždeň je sám šum). Bez útraty v základe priemer týždňa. (None, None), keď
+    základ nemá konverzie. Test: stat_models.count_drop_p (Poisson, jednostranný).
+    """
+    import stat_models
+    base_end, base_days = target_day - timedelta(days=7), 7 * CONV_DROP_EXPECT_WEEKS
+    conv_base = sum(conv_series.get(base_end - timedelta(days=i), 0.0) for i in range(base_days))
+    cost_base = sum(cost_series.get(base_end - timedelta(days=i), 0.0) for i in range(base_days))
+    conv_now = sum(conv_series.get(target_day - timedelta(days=i), 0.0) for i in range(7))
+    cost_now = sum(cost_series.get(target_day - timedelta(days=i), 0.0) for i in range(7))
+    if conv_base <= 0:
+        return None, None
+    expected = conv_base / cost_base * cost_now if cost_base > 0 else conv_base / CONV_DROP_EXPECT_WEEKS
+    return expected, stat_models.count_drop_p(conv_now, expected)
 
 
 def pct_change(current: float, baseline: float) -> float | None:
@@ -1903,9 +1929,19 @@ def check_account(account: dict, thresholds: dict, target_day: date,
                 except (Exception, SystemExit) as exc:  # ga4_report pri chybe HTTP končí cez SystemExit
                     reason = (str(exc) or type(exc).__name__).splitlines()[0][:120]
                     check_txt = f"GA4 sa nepodarilo načítať ({reason}). " + check_txt
+            # Stupeň: pri malých počtoch je −60 % bežný výkyv. KRITICKÉ (e-mail) len mimo náhody.
+            expected, chance = conv_drop_chance(conv_series, cost_series, target_day)
+            p_limit = thresholds.get("conv_drop_p_critical", 0.05)
+            by_chance = chance is not None and chance >= p_limit
+            chance_txt = ""
+            if chance is not None:
+                chance_txt = (f"Pri tejto útrate by sme podľa predchádzajúcich {CONV_DROP_EXPECT_WEEKS} týždňov čakali "
+                              f"asi {expected:.1f}; toľko alebo menej vyjde náhodou "
+                              + ("v menej než 1 % týždňov" if chance < 0.01 else f"asi v {chance * 100:.0f} % týždňov")
+                              + (", pokles sa od bežného výkyvu nedá odlíšiť (preto STREDNÉ). " if by_chance else ". "))
             alerts.append(Alert(
-                "KRITICKÉ", "CONV_DROP", "účet",
-                head + detail
+                "STREDNÉ" if by_chance else "KRITICKÉ", "CONV_DROP", "účet",
+                head + detail + chance_txt
                 + "Signál na overenie, nie dôkaz: posledné dni môžu byť ešte neúplné (oneskorené konverzie). "
                 + check_txt + " Keď sa potvrdí výpadok so známou príčinou: vylúčenie dát "
                 + "(`bidding_events.py outage --broke … --fixed …`).",

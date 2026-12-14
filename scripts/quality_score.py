@@ -16,6 +16,10 @@ Quality Score: ktorá zložka je slabá, na koľkých peniazoch a čo s ňou (Go
          diakritiky) z väčšej časti nie sú v žiadnom nadpise reklám jeho skupiny. Najjasnejšia oprava.
       5. LANDING PAGES — náklady, kliky a konverzný pomer po URL (Search), URL pod polovicou konverzného pomeru
          účtu, domovská stránka ako cieľ, reklamy so zamietnutím pre cieľovú stránku a stavový kód top URL.
+     5a. OBSAH TOP STRÁNOK — strojová kontrola HTML piatich URL s najväčšími nákladmi (scripts/page_checks.py),
+         bez skóre, výsledok áno / nie / neoverené: najdrahšie slovo skupín, ktoré na stránku vedú, v title
+         a v H1; čísla z bežiacich nadpisov na stránke; formulár a počet polí; telefón; viewport; hodnotenie
+         v štruktúrovaných dátach; článok ako cieľ; pri účte na dopyty stránka bez formulára aj telefónu.
      5b. MOBIL A POČÍTAČ — miera konverzie mobilu oproti počítaču za 90 dní po kampaniach (Search, Shopping, PMax),
          nález len mimo náhody. Zadanie na mobilnú stránku, nie na ponuky; bez merania telefonátov upozorní,
          že časť rozdielu môže byť meranie.
@@ -51,6 +55,8 @@ OBMEDZENIA
     - Zhoda slov s nadpismi je hrubá (koreň = prvých 5 písmen bez diakritiky). Je to podnet, nie verdikt.
     - Stavový kód 403/429 nie je dôkaz nefunkčnej stránky (ochrana proti robotom); rozhoduje zamietnutie od Googlu.
     - Landing page s dobrým hodnotením Googlu môže nepredávať: hodnotenie meria relevanciu a použiteľnosť.
+    - Časť 5a vidí len HTML zo servera: formulár alebo obsah dopĺňaný skriptom je „neoverené“ alebo „v HTML nie
+      je“, nie dôkaz, že na stránke chýba. Rýchlosť, poradie prvkov a zrozumiteľnosť ponuky nehodnotí.
 """
 
 from __future__ import annotations
@@ -62,8 +68,6 @@ import os
 import re
 import sys
 import unicodedata
-import urllib.error
-import urllib.request
 from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
@@ -71,6 +75,7 @@ from pathlib import Path
 from budget_advisor import build_client, cell, fetch_counted_actions, sk_num   # rovnaký priečinok
 from performance_drivers import Z_LIMIT, cr_z                      # rovnaký priečinok
 from search_structure import load_accounts                         # rovnaký priečinok
+import page_checks                                                 # rovnaký priečinok
 
 PARTS = {"ctr": "Očakávaná miera prekliku", "rel": "Relevantnosť reklamy", "lp": "Skúsenosť s landing page"}
 WARN, FAIL = 0.20, 0.40           # podiel nákladov s QS na podpriemernej zložke
@@ -476,18 +481,6 @@ def is_home(url: str) -> bool:
     return bool(re.match(r"^https?://[^/]+$", clean_url(url)))
 
 
-def http_status(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (kontrola landing page)"})
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            final = resp.geturl()
-            return f"{resp.status}" + (f" → {final}" if clean_url(final) != clean_url(url) else "")
-    except urllib.error.HTTPError as e:
-        return f"{e.code}" + (" (ochrana proti robotom? rozhoduje Google)" if e.code in (403, 429) else "")
-    except Exception as e:                       # sieť, certifikát, časový limit
-        return f"nedostupné ({type(e).__name__})"
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Quality Score po zložkách (Google Ads)")
     target = parser.add_mutually_exclusive_group(required=True)
@@ -554,6 +547,7 @@ def main() -> int:
         return 0
 
     headline_roots: dict[int, set[str]] = defaultdict(set)
+    ag_headlines: dict[int, list[str]] = defaultdict(list)
     ag_url: dict[int, tuple[float, str]] = {}
     policy = []
     for r in ga.search(customer_id=customer_id, query=f"""
@@ -567,6 +561,8 @@ def main() -> int:
         ad = r.ad_group_ad
         for h in ad.ad.responsive_search_ad.headlines:
             headline_roots[r.ad_group.id] |= roots(h.text)
+            if h.text not in ag_headlines[r.ad_group.id]:
+                ag_headlines[r.ad_group.id].append(h.text)
         url = ad.ad.final_urls[0] if ad.ad.final_urls else ""
         cost = r.metrics.cost_micros / 1e6
         if url and cost >= ag_url.get(r.ad_group.id, (-1, ""))[0]:
@@ -678,6 +674,8 @@ def main() -> int:
     top = sorted(pages.items(), key=lambda x: -x[1]["cost"])
     print("| URL | Náklady | Kliky | Konv. pomer | Náklady slov s podpriemernou LP | Poznámka |")
     print("|---|---:|---:|---:|---:|---|")
+    content: list[tuple[str, str, dict]] = []
+    session = None
     for i, (url, p) in enumerate(top[:15]):
         cvr = p["conv"] / p["clicks"] if p["clicks"] else 0.0
         notes = []
@@ -686,10 +684,38 @@ def main() -> int:
         if is_home(url):
             notes.append("domovská stránka")
         if not args.no_http and i < HTTP_TOP:
-            notes.append(f"HTTP {http_status(url)}")
+            if session is None:
+                import requests
+                session = requests.Session()
+            res = page_checks.fetch(session, url)
+            notes.append(f"HTTP {page_checks.status_text(res, url)}")
+            on_url = [g for g in groups.values() if g["url"] == url]
+            word = max((k for k in keywords if groups[k["ag"]]["url"] == url), key=lambda k: k["cost"],
+                       default={"text": ""})["text"]
+            lines = [h for ag, g in groups.items() if g["url"] == url for h in ag_headlines.get(ag, [])]
+            facts = page_checks.page_facts(res["html"], res["final"]) if res["html"] else None
+            if on_url:
+                content.append((url, word, page_checks.review(facts, word, lines, account.get("metric") == "conv")))
         below = lp_rating.get(url, {}).get("BELOW_AVERAGE", 0.0)
         print(f"| {cell(url)} | {sk_num(p['cost'])} | {sk_num(p['clicks'])} | {pct1(cvr)} | {sk_num(below)} "
               f"| {cell('; '.join(notes)) or '—'} |")
+    if content:
+        print("\n### 5a. Obsah top stránok (strojová kontrola HTML)\n")
+        print("| URL | Najdrahšie slovo | V title | V H1 | Čísla z nadpisov na stránke | Formulár | Telefón "
+              "| Viewport | Hodnotenie v dátach |")
+        print("|---|---|---|---|---|---|---|---|---|")
+        for url, word, c in content:
+            print(f"| {cell(url)} | {cell(word) or '—'} | {c['in_title']} | {c['in_h1']} | {c['numbers']} "
+                  f"| {c['form']} | {c['tel']} | {c['viewport']} | {c['rating']} |")
+        found = [(url, n) for url, _, c in content for n in c["notes"]]
+        if found:
+            print("\nNa pohľad:\n")
+            for url, note in found:
+                print(f"- {cell(url)}: {cell(note)}")
+        print("\nKontrola číta len HTML zo servera, bez skóre. „Neoverené“ a „v HTML nie je“ nie sú nález: formulár, "
+              "telefón či obsah môže dopĺňať skript, over v prehliadači. Zhoda slova je hrubá (kmene slov). Rýchlosť, "
+              "čo je vidno bez posúvania a zrozumiteľnosť ponuky sa odtiaľto posúdiť nedajú (ppc-audit, krok 6). "
+              "Pri presune alebo zmene formulára over, že meranie dopytu ostalo funkčné.")
     if policy:
         print("\n**Reklamy zamietnuté pre cieľovú stránku (rozhoduje Google):**\n")
         for camp, ag, url, topics in policy:

@@ -455,7 +455,11 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
   `scripts/shopping_query_product.py`; dopyty a vylučujúce slová → `negative-keyword-skill.md`; umiestnenia, video, kanály a únava kreatívy
   Display, YouTube a Demand Gen → `display-video-review-skill.md` a `scripts/display_video_review.py`; publiká,
   remarketingové zoznamy, Customer Match a vek či pohlavie → `audience-review-skill.md` a `scripts/audience_review.py`; Quality Score
-  a landing pages (aj mobil oproti počítaču) a prečo sa slovo nezobrazuje (stav slov podľa Googlu, časť 7) → `ppc-audit-skill.md` krok 6 a `scripts/quality_score.py`; ktoré kategórie e-shopu dať do Searchu
+  a landing pages (aj mobil oproti počítaču) a prečo sa slovo nezobrazuje (stav slov podľa Googlu, časť 7) → `ppc-audit-skill.md` krok 6 a `scripts/quality_score.py`
+  (časť 5a: čo sa dá o top cieľových stránkach overiť z HTML – slovo v title a H1, čísla z nadpisov, formulár, telefón –
+  bez skóre, `scripts/page_checks.py`); kedy a ako pustiť voľnú zhodu → `search-structure-skill.md`, „Pripravenosť na
+  voľnú zhodu“ s postupom nasadenia a pravidlom návratu; aký rozdiel experiment zachytí →
+  `bidding-strategy-selector-skill.md`, „Experiment Google Ads, alebo zmena celej kampane?“; ktoré kategórie e-shopu dať do Searchu
   → skill `google-ads-keyword-research` Krok 0 a `scripts/landing_page_priority.py`. Pri návrhu
   nových kampaní platia skilly v `.claude/skills/`. Vlastnú znalosť použi na výklad a tam, kde naše postupy odpoveď
   nemajú; vo výstupe vtedy jednou vetou povedz, že ide o tvoje odporúčanie mimo našich postupov. Pri rozpore
@@ -588,6 +592,9 @@ a posun v meraní (`CONV_SHIFT`: podiel jednej z dvoch akcií, ktoré merajú to
 a nákup z GA4, sa trvalo posunul; CUSUM v `scripts/stat_models.py`, bez e-mailu; účty bez druhého merania sa nekontrolujú).
 Dvojicu potvrdenú používateľom zapíš do poľa `conv_shift_pair` účtu; bez nej skript páruje len akcie s rovnakou kategóriou
 a nález hlási ako podozrenie (jedna akcia môže byť podmnožinou druhej, napr. noví zákazníci).
+`CONV_DROP` je KRITICKÉ s e-mailom len mimo náhody: Poissonov test počtu konverzií oproti očakávaniu
+z predchádzajúcich 4 týždňov pri dnešnej útrate, prah `conv_drop_p_critical` 0,05; inak STREDNÉ (dovtedy bolo „4 → 1“
+kritické, hoci to z očakávaných 4 vyjde náhodou asi v 9 % týždňov).
 Nadpočítanie (`CONV_SPIKE`): konverzie vysoko nad mediánom dňa v týždni bez nárastu klikov, bez e-mailu.
 Zamietnutý produkt s klikmi (`PRODUCT_DISAPPROVED`): nové zamietnutie produktu, ktorý mal za 30 dní
 kliky v Shoppingu/PMax, aj pod prahom `FEED_DROP`; podiel klikov od 10 % VYSOKÉ, od 1 % alebo 20 € STREDNÉ, s radou,
@@ -720,7 +727,9 @@ našich zásahov cez API. Aj automatické migrácie kampaní Googlom na AI Max a
   Mäkké konverzie v biddingu (košík, zobrazenie stránky…) do verdiktu nepočíta a vymenuje ich, cieľ a strop
   portfólia číta, stav stratégie podľa Googlu (strop CPC, učenie) uvedie v dôvode.
   Časť 1c porovná strop CPC s priemerným CPC za 90 dní (pásmo 2–4×); v Searchi na portfóliu
-  Max. konverzií / hodnoty bez cieľa strop Google ignoruje, skript ho označí NEPLATÍ. Kampani bez vlastného
+  Max. konverzií / hodnoty bez cieľa strop Google ignoruje, skript ho označí NEPLATÍ. Stĺpec „Hraničné
+  CPC“: cena za klik, pri ktorej je kampaň na nule, z marže (e-shop) alebo z `--goal-cpa` (lead gen)
+  a tvrdých konverzií za 90 dní, pod 30 konverziami s intervalom; strop nad ním dostane poznámku. Kampani bez vlastného
   cieľa nad prahom 30 / 50 konverzií napíše „PRAH SPLNENÝ“ s návrhom štartu cieľa (brána B4 plánu rozbehu); Search
   a Shopping na Manual CPC či Max. kliknutiach od 15 s návrhom Max. konverzií / hodnoty bez cieľa.
   Učenie dlhšie, než by malo, dá PREVERIŤ; hlavička hlási krátke konverzné okno a nákup počítaný „jedna“.
