@@ -122,6 +122,31 @@ class Page(unittest.TestCase):
         self.assertEqual([rp.axis_num(7.5e6), rp.axis_num(750000), rp.axis_num(1e6)], ["7,5 mil.", "750 000", "1 mil."])
 
 
+class LeadGen(unittest.TestCase):
+    LEADS = {"total": 5, "good": 3, "firms": 2, "good_firms": 1, "ads": 0, "no_source": 2, "bad_dates": 0,
+             "types": {"domácnosť": {"good": 2, "other": 1}, "firma": {"good": 1, "other": 1}}}
+
+    def test_leads_replace_conversions_tile(self):
+        text = rp.visible_text(tpl.kpis(sample(has_value=False), None, "€", self.LEADS))
+        self.assertIn("relevantné od firiem 1", text)
+        self.assertNotIn("Konverzie", text)
+        self.assertIn("Konverzie", rp.visible_text(tpl.kpis(sample(has_value=False), None, "€")))
+
+    def test_who_asked_puts_firms_first(self):
+        text = rp.visible_text(tpl.who_asked(self.LEADS))
+        self.assertLess(text.index("Firmy"), text.index("Domácnosti"))
+        self.assertEqual(tpl.who_asked(None), "")
+
+    def test_types_are_counted(self):
+        text = "Dátum,Typ,Relevantnosť\n4.11.2026,Firma,relevantný\n5.11.2026,firma,spam\n6.11.2026,,relevantný\n"
+        self.assertEqual(rp.leads_summary(text, START, END)["types"],
+                         {"firma": {"good": 1, "other": 1}, "neuvedené": {"good": 1, "other": 0}})
+
+    def test_terms_merge_diacritics(self):
+        got = rp.merge_terms([("solarne panely", 39, 44.0), ("solárne panely", 10, 10.0), ("fve", 4, 8.0)])
+        self.assertEqual([(t["term"], t["clicks"], t["cost"]) for t in got], [("solárne panely", 49, 54.0), ("fve", 4, 8.0)])
+
+
 class Template(unittest.TestCase):
     CFG = {"campaigns": [["okna", "Okná – vyhľadávanie"], ["brand", "Brand (X)"]]}
 

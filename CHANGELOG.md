@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.39 (15. 12. 2026)
+
+- **Stránka mesačného reportu pre firmy s dopytmi (B2B):** s evidenciou dopytov má okno Dopyty namiesto Konverzií, časť „Kto sa
+  ozval“ (firmy, domácnosti, relevantnosť) a pri každom účte na dopyty „Čo ľudia hľadali, keď klikli na reklamu“. Grafy
+  kliknutí a nákladov sú vedľa seba, dátumy a sumy sa v texte nelámu.
+
 ## 1.0.38 (15. 12. 2026)
 
 - **Stránka mesačného reportu: jedna šablóna pre všetkých klientov.** Nahrádza základnú aj farebnú podobu, prepínač `--look`

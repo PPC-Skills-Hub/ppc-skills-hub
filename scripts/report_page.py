@@ -79,7 +79,7 @@ MONTHS = ["január", "február", "marec", "apríl", "máj", "jún", "júl", "aug
           "december"]
 SYMBOLS = {"EUR": "€", "CZK": "Kč", "HUF": "Ft"}
 CHANNELS = {"Paid Shopping": "Nákupy Google (platené)", "Paid Search": "Platené vyhľadávanie",
-            "Organic Search": "Neplatené vyhľadávanie", "Cross-network": "Viac sietí Googlu (napr. Performance Max)",
+            "Organic Search": "Neplatené vyhľadávanie", "Cross-network": "Viac sietí Googlu naraz",
             "Paid Social": "Platené sociálne siete", "Direct": "Priame návštevy", "Referral": "Odkazy z iných webov",
             "Organic Social": "Neplatené sociálne siete", "Display": "Obsahová sieť", "Email": "E-mail",
             "AI Assistant": "AI asistenti", "Unassigned": "Nezaradené", "Organic Shopping": "Nákupy Google (neplatené)",
@@ -188,7 +188,11 @@ def leads_summary(text: str, start: date, end: date) -> dict:
     rows = [r for r in rows if "duplic" not in fold(r.get("quality", ""))]
     good = [r for r in rows if fold(r.get("quality", "")).startswith(("relevant", "kvalifik"))]
     firms = [r for r in rows if fold(r.get("type", "")).startswith("firm")]
-    return {"total": len(rows), "good": len(good) if "quality" in heads else None,
+    types: dict[str, dict] = {}
+    for r in rows if {"type", "quality"} <= set(heads) else []:
+        t = types.setdefault(r["type"].strip().lower() or "neuvedené", {"good": 0, "other": 0})
+        t["good" if r in good else "other"] += 1
+    return {"total": len(rows), "types": types, "good": len(good) if "quality" in heads else None,
             "firms": len(firms) if "type" in heads else None,
             "good_firms": len([r for r in good if r in firms]) if {"type", "quality"} <= set(heads) else None,
             "ads": len([r for r in rows if is_google_ads(r["source"])]) if "source" in heads else None,
@@ -208,6 +212,29 @@ def fetch_contacts(account: dict, start: str, end: str) -> list[dict]:
             n = r.segments.conversion_action_name
             out[n] = out.get(n, 0.0) + r.metrics.all_conversions
     return [{"name": k, "count": v} for k, v in sorted(out.items(), key=lambda x: -x[1])]
+
+
+def merge_terms(rows: list[tuple[str, int, float]]) -> list[dict]:
+    """Dopyty [(text, kliknutia, náklady)] zlúčené bez ohľadu na diakritiku; zobrazí sa tvar s diakritikou."""
+    out: dict[str, dict] = {}
+    for term, clicks, cost in rows:
+        t = out.setdefault(fold(term), {"term": term, "clicks": 0, "cost": 0.0})
+        t["clicks"] += clicks
+        t["cost"] += cost
+        if sum(ord(c) > 127 for c in term) > sum(ord(c) > 127 for c in t["term"]):
+            t["term"] = term
+    return sorted(out.values(), key=lambda t: (-t["clicks"], -t["cost"]))
+
+
+def fetch_terms(account: dict, start: str, end: str) -> list[dict]:
+    """Dopyty s kliknutím vo vyhľadávacích kampaniach za mesiac (len tie, ktoré Google ukazuje)."""
+    ga = build_client(account["login_customer_id"]).get_service("GoogleAdsService")
+    prefix = account.get("campaign_prefix")
+    return merge_terms([(r.search_term_view.search_term, r.metrics.clicks, r.metrics.cost_micros / 1e6)
+                        for r in ga.search(customer_id=account["customer_id"], query=f"""
+            SELECT search_term_view.search_term, campaign.name, metrics.clicks, metrics.cost_micros FROM search_term_view
+            WHERE segments.date BETWEEN '{start}' AND '{end}' AND metrics.clicks > 0""")
+                        if not prefix or r.campaign.name.startswith(prefix)])
 
 
 def fetch_ga4(prop: str, start: str, end: str, has_value: bool, events: list[str]) -> dict:
@@ -261,6 +288,7 @@ def collect(account: dict, month: str, cfg: dict, args) -> dict:
             data["notes"].append(f"GA4 sa nepodarilo načítať, pohľad chýba: {str(e)[:160]}")
     if not data["has_value"]:
         data["contacts"] = fetch_contacts(account, start, end)
+        data["terms"] = fetch_terms(account, start, end)
     return data
 
 
@@ -291,6 +319,7 @@ def split_comment(text: str) -> tuple[str, str, str]:
 def inline(text: str) -> str:
     t = html.escape(re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text))
     t = re.sub(r"(?<=\d) (?=\d{3}(?!\d)|[%€×]|Kč|Ft)", "\u00a0", t)     # „1 095 €“ sa nesmie zalomiť
+    t = re.sub(r"(?<=\d\.) (?=\d{1,2}\.)", "\u00a0", t)                  # ani „18. 12.“
     t = VERIFY_RE.sub(lambda m: f"<mark>{m.group(0)}</mark>", t)
     t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
     t = t.replace("**", "")
@@ -443,7 +472,7 @@ def build(data: dict, text: str, cfg: dict, *, agency: str = "", budget: float |
     model = views_shop(data, store, vat, cur) if data["has_value"] else views_leads(data, leads)
     sources = ("reklamný účet Google Ads" + (" a Google Analytics" if data.get("ga4") else "")
                + (", vaša evidencia dopytov" if leads else "") + (", export objednávok e-shopu" if store else ""))
-    return template.page(data, text, cfg, agency=agency, budget=budget, model=model, sources=sources, draft=draft,
+    return template.page(data, text, cfg, agency=agency, budget=budget, model=model, leads=leads, sources=sources, draft=draft,
                          pdf_name=pdf_name, pdf_link=pdf_link)
 
 

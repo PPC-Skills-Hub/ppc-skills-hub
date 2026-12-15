@@ -146,6 +146,10 @@ python3 scripts/report_page.py --client <klient> --month YYYY-MM --comment <kome
   logo klienta sa nepoužívajú. Skupiny v „Kam išli peniaze“ určuje tretí údaj pravidla `campaigns` v konfigurácii. Odseky
   zhrnutia, ktoré začínajú tučným menom skupiny, dostanú jej farbu z grafu. Rovnaký beh vyrobí aj PDF (A4, potrebuje Chrome
   alebo Edge); PDF sa neverzionuje, dá sa vyrobiť znova.
+- **Firma s dopytmi (lead gen, B2B):** s evidenciou dopytov je na stránke namiesto okna Konverzie okno Dopyty, pribudne „Kto sa ozval“
+  (firmy, domácnosti, relevantnosť) a „Čo ľudia hľadali, keď klikli“; dopyty idú pred kliknutia. Pred behom stiahni čerstvú
+  evidenciu, do `inputs/` ulož CSV **bez mien a poznámok** a cestu zapíš do konfigurácie (`leads`). Text stránky postav na
+  firemných dopytoch; ak sa líši od komentára do Data Studia, ulož ho vedľa neho ako `YYYY-MM_<klient>_stranka-reportu.md`.
 - **Artefakt (len na výslovný pokyn pri konkrétnom klientovi):** `publish_files` s `index.html` (= `YYYY-MM.html`) a PDF pod jeho
   vlastným názvom, potom `declare_capabilities` `{"downloads": {}}`. Ďalší mesiac do toho istého artefaktu (slug a verzia), nové
   PDF pridať a staré odobrať cez `remove`; slug si zapíš do briefu klienta.

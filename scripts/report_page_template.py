@@ -23,6 +23,7 @@ VIOLET = "#6a4ce2"
 OTHER = "#a39c96"
 WHITE_INK = {"#257de0", "#008a17"}                       # na ostatných výplniach je čitateľný tmavý text
 MAX_GROUPS = len(PALETTE)
+TERMS_TOP = 10
 PAID_GOOGLE = {"Paid Shopping", "Paid Search", "Cross-network", "Display", "Paid Video"}
 
 
@@ -71,7 +72,7 @@ def chip(now: float, before: float, good: str | None, when: str) -> str:
     if d is None:
         return ""
     up, same = now > before, d == "0 %"
-    tone = "" if same or good is None else (" ok" if up == (good == "up") else " low")
+    tone = "" if same or good is None or abs(now / before - 1) < 0.02 else (" ok" if up == (good == "up") else " low")
     return f"<small class='chip{tone}'><b>{'→' if same else '↑' if up else '↓'} {d}</b> {when}</small>"
 
 
@@ -80,7 +81,16 @@ def series(data: dict) -> list[tuple[str, dict]]:
     return [(k, v) for k, v in sorted(data["months"].items()) if v["cost"] > 0 and k <= end]
 
 
-def kpis(data: dict, budget: float | None, cur: str) -> str:
+def leads_card(leads: dict) -> str:
+    """Pri firme s evidenciou dopytov je hlavným číslom dopyt, nie konverzia (klik na telefón či e-mail)."""
+    notes = [f"od firiem {leads['firms']}" if leads["firms"] is not None else "",
+             f"relevantné od firiem {leads['good_firms']}" if leads["good_firms"] is not None else
+             f"relevantné {leads['good']}" if leads["good"] is not None else "", "z evidencie, všetky zdroje"]
+    return (f"<div class='kpi violet'><p class='eyebrow'>Dopyty</p><strong>{leads['total']}</strong>"
+            + "".join(f"<small>{n}</small>" for n in notes if n) + "</div>")
+
+
+def kpis(data: dict, budget: float | None, cur: str, leads: dict | None = None) -> str:
     m, p, y = (data["sums"][k] for k in ("M", "P", "Y"))
     hist = [v for _, v in series(data)]
     per = lambda a, b: a / b if b else 0.0
@@ -105,20 +115,21 @@ def kpis(data: dict, budget: float | None, cur: str) -> str:
         out = [card("blue", PALETTE[0], "Kliknutia na web", sk_num(m["clicks"]), lambda s: s["clicks"], "up"), cost,
                card("green", "#0c8f5f", "Cena za kliknutie", f"{sk_num(per(m['cost'], m['clicks']), 2)} {cur}",
                     lambda s: per(s["cost"], s["clicks"]), "down"),
-               card("violet", VIOLET, "Konverzie", count(m["conv"]), lambda s: s["conv"], "up", cpa)]
+               leads_card(leads) if leads else card("violet", VIOLET, "Konverzie", count(m["conv"]), lambda s: s["conv"], "up", cpa)]
     return f"<div class='kpis'>{''.join(out)}</div>"
 
 
 # ---------- grafy ----------
 
 W, LEFT = 900, 88
+HALF = 460                              # šírka grafu, keď sú dva vedľa seba
 
 
-def frame(title: str, peak: float, fmt, h: int, top: int, bottom: int, key: str = ""):
+def frame(title: str, peak: float, fmt, h: int, top: int, bottom: int, key: str = "", w: int = W):
     y = lambda v: top + (h - top - bottom) * (1 - v / peak)
-    out = f"<figure><figcaption>{title}</figcaption>{key}<svg viewBox='0 0 {W} {h}' role='img' aria-label='{esc(title)}'>"
+    out = f"<figure><figcaption>{title}</figcaption>{key}<svg viewBox='0 0 {w} {h}' role='img' aria-label='{esc(title)}'>"
     for t in (0, peak / 2, peak):
-        out += (f"<line class='{'axis' if not t else 'grid'}' x1='{LEFT}' x2='{W}' y1='{y(t):.1f}' y2='{y(t):.1f}'/>"
+        out += (f"<line class='{'axis' if not t else 'grid'}' x1='{LEFT}' x2='{w}' y1='{y(t):.1f}' y2='{y(t):.1f}'/>"
                 f"<text x='{LEFT - 10}' y='{y(t) + 4:.1f}' text-anchor='end'>{fmt(t)}</text>")
     return out, y
 
@@ -147,10 +158,10 @@ def pair_chart(months, cur: str) -> str:
     return out + "</svg></figure>"
 
 
-def line_chart(title: str, points: list[tuple[str, float]], fmt, color: str) -> str:
+def line_chart(title: str, points: list[tuple[str, float]], fmt, color: str, w: int = W) -> str:
     h, top, bottom = 200, 26, 28
-    out, y = frame(title, rp.nice_max(max(v for _, v in points)), fmt, h, top, bottom)
-    band = (W - LEFT) / len(points)
+    out, y = frame(title, rp.nice_max(max(v for _, v in points)), fmt, h, top, bottom, w=w)
+    band = (w - LEFT) / len(points)
     xy = [(LEFT + band * (i + .5), y(v)) for i, (_, v) in enumerate(points)]
     line = " ".join(f"{a:.1f},{b:.1f}" for a, b in xy)
     out += (f"<polygon points='{xy[0][0]:.1f},{y(0):.1f} {line} {xy[-1][0]:.1f},{y(0):.1f}' fill='{color}' opacity='.1'/>"
@@ -162,7 +173,8 @@ def line_chart(title: str, points: list[tuple[str, float]], fmt, color: str) -> 
                 f"<circle cx='{a:.1f}' cy='{b:.1f}' r='{5.5 if i == len(points) - 1 else 4}' fill='{color}' stroke='#fff' stroke-width='2'/>"
                 + (f"<text class='val' x='{a:.1f}' y='{b - 11:.1f}' text-anchor='middle'>{fmt(v)}</text>"
                    if i in (top_i, len(points) - 1) else "")
-                + f"</g><text x='{a:.1f}' y='{h - 8}' text-anchor='middle'>{k}</text>")
+                + "</g>" + (f"<text x='{a:.1f}' y='{h - 8}' text-anchor='middle'>{k}</text>"
+                            if w == W or len(points) <= 6 or (len(points) - 1 - i) % 3 == 0 else ""))
     return out + "</svg></figure>"
 
 
@@ -175,12 +187,12 @@ def trend(data: dict, cur: str) -> str:
         charts = [pair_chart(months, cur), line_chart("Návratnosť reklamy (ROAS) po mesiacoch", [
             (lab(k), v["value"] / v["cost"] * 100) for k, v in months], lambda v: f"{sk_num(v)} %", "#0c8f5f")]
     else:
-        charts = [line_chart("Kliknutia na web po mesiacoch", [(lab(k), v["clicks"]) for k, v in months], sk_num, PALETTE[0]),
-                  line_chart(f"Náklady na reklamu po mesiacoch ({cur})", [(lab(k), v["cost"]) for k, v in months], rp.axis_num, "#b87800")]
+        charts = [line_chart("Kliknutia na web po mesiacoch", [(lab(k), v["clicks"]) for k, v in months], sk_num, PALETTE[0], HALF),
+                  line_chart(f"Náklady na reklamu po mesiacoch ({cur})", [(lab(k), v["cost"]) for k, v in months], rp.axis_num, "#b87800", HALF)]
     rows = [[lab(k), f"{sk_num(v['cost'])} {cur}", sk_num(v["clicks"]),
              *([f"{sk_num(v['value'])} {cur}", rp.ratio(v["value"], v["cost"])] if value else [])] for k, v in reversed(months)]
     table = rp.table(["Mesiac", "Náklady", "Kliknutia", *(["Tržby", "ROAS"] if value else [])], rows)
-    return panel("blue", "Vývoj", "Ako sa darilo v posledných mesiacoch", "".join(box(c) for c in charts)
+    return panel("blue", "Vývoj", "Ako sa darilo v posledných mesiacoch", ("".join(box(c) for c in charts) if value else f"<div class='two'>{''.join(box(c) for c in charts)}</div>")
                  + f"<details><summary>Čísla v tabuľke</summary>{box(table)}</details>")
 
 
@@ -280,6 +292,39 @@ def channels(data: dict, cur: str) -> str:
                  box(legend([("Platené kanály Googlu", PALETTE[0]), ("Ostatné zdroje", OTHER)]) + f"<div class='rows'>{bars}</div>")
                  + "<p class='note'>Podľa Google Analytics. Návštevy bez súhlasu s meraním tu chýbajú, preto ich je menej než "
                    "kliknutí na reklamy.</p>")
+
+
+def who_asked(leads: dict | None) -> str:
+    """Dopyty z evidencie podľa typu zákazníka a relevantnosti."""
+    types = (leads or {}).get("types") or {}
+    if len(types) < 2:
+        return ""
+    names = {"firma": "Firmy", "domácnosť": "Domácnosti", "samospráva": "Samosprávy", "iné": "Iné"}
+    peak = max(t["good"] + t["other"] for t in types.values())
+    order = sorted(types.items(), key=lambda x: (not x[0].startswith("firm"), -(x[1]["good"] + x[1]["other"])))
+    bars = "".join(
+        f"<div class='row'><span>{esc(names.get(n, n.capitalize()))}</span><span class='track'>"
+        f"<i style='width:{t['good'] / peak * 100:.1f}%;background:{PALETTE[0]}'></i>"
+        f"<i style='width:{t['other'] / peak * 100:.1f}%;background:{OTHER}'></i></span><b>{t['good'] + t['other']}</b>"
+        f"<em>relevantné {t['good']}</em></div>" for n, t in order)
+    return panel("pink", "Dopyty", "Kto sa ozval", box(legend([("Relevantné dopyty", PALETTE[0]), ("Ostatné", OTHER)])
+                 + f"<div class='rows'>{bars}</div>")
+                 + "<p class='note'>Podľa vašej evidencie, dopyty zo všetkých zdrojov. Relevantnosť ste určili vy.</p>")
+
+
+def searches(data: dict, cur: str) -> str:
+    """Najčastejšie dopyty, po ktorých ľudia klikli na reklamu."""
+    terms = data.get("terms") or []
+    if len(terms) < 5:
+        return ""
+    top, peak = terms[:TERMS_TOP], terms[0]["clicks"]
+    rows = [[esc(t["term"]), f"<span class='meter'><i style='width:{t['clicks'] / peak * 100:.0f}%;background:{PALETTE[0]}'></i></span>"
+             f"<span class='num'>{sk_num(t['clicks'])}</span>", f"{sk_num(t['cost'])} {cur}", f"{sk_num(t['cost'] / t['clicks'], 2)} {cur}"] for t in top]
+    seen, total = sum(t["clicks"] for t in terms), data["sums"]["M"]["clicks"]
+    return panel("violet", "Vyhľadávania", "Čo ľudia hľadali, keď klikli na reklamu",
+                 box(rp.table(["Vyhľadávanie", "Kliknutia", "Náklady", "Cena za kliknutie"], rows))
+                 + f"<p class='note'>{len(top)} najčastejších vyhľadávaní, zápis s diakritikou a bez nej je spolu. Google ukazuje vyhľadávania "
+                   f"len pri časti kliknutí, v tomto mesiaci pri {sk_num(seen / total * 100)} %.</p>")
 
 
 def reach(data: dict) -> str:
@@ -393,8 +438,8 @@ figure{margin:0}figcaption{font-size:13.5px;color:var(--mut);margin-bottom:6px}s
 .split{display:grid;grid-template-columns:78px 1fr;gap:12px;align-items:center;margin:8px 0;font-size:14.5px}.split>div{display:flex;gap:2px;height:32px}.split i{border-radius:5px;font-style:normal;font-weight:700;font-size:13px;display:flex;align-items:center;padding-left:8px;min-width:4px;white-space:nowrap}.split i:hover,.split i:focus-visible{filter:brightness(1.08)}
 .meter{display:inline-block;width:100px;height:8px;border-radius:4px;background:var(--track);margin-right:12px;overflow:hidden;vertical-align:1px}.meter i{display:block;height:100%;border-radius:4px}.meter.wide{display:block;width:100%;height:9px;margin:2px 0 12px}
 .views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin-bottom:12px}.view{margin:0}.view strong{display:block;font-size:29px}.view p:last-child{font-size:14px;color:#4b464f;margin:12px 0 0}dl{margin:0;display:flex;flex-wrap:wrap;gap:6px 22px}dt{color:var(--mut);font-size:12.5px}dd{margin:0;font-weight:700}dl.list{display:block}dl.list div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}dl.list dt{font-size:inherit}
-.rows{display:grid;grid-template-columns:minmax(150px,max-content) 1fr auto auto;gap:13px 14px;align-items:center;font-size:14.5px}.rows .row{display:contents}.track{height:10px;border-radius:5px;background:var(--track);overflow:hidden}.track i{display:block;height:100%;border-radius:5px}.row b{text-align:right;white-space:nowrap}.row em{font-style:normal;color:var(--mut);text-align:right;white-space:nowrap}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14.5px}th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top;font-variant-numeric:tabular-nums}tbody tr:last-child>*{border-bottom:0}th:first-child,td:first-child{text-align:left;padding-left:0}th:last-child,td:last-child{padding-right:0}
+.rows{display:grid;grid-template-columns:minmax(150px,max-content) 1fr auto auto;gap:13px 14px;align-items:center;font-size:14.5px}.rows .row{display:contents}.track{height:10px;border-radius:5px;background:var(--track);overflow:hidden}.track{display:flex;gap:2px}.track i{display:block;height:100%;border-radius:5px;flex:none}.row b{text-align:right;white-space:nowrap}.row em{font-style:normal;color:var(--mut);text-align:right;white-space:nowrap}
+.num{display:inline-block;min-width:2.4em}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}.two .box{margin:0}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14.5px}th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top;font-variant-numeric:tabular-nums}tbody tr:last-child>*{border-bottom:0}th:first-child,td:first-child{text-align:left;padding-left:0}th:last-child,td:last-child{padding-right:0}
 td{white-space:nowrap}td small{display:block;color:var(--mut);font-size:12.5px}tbody th{font-weight:600;min-width:150px}thead th{color:var(--mut);font-weight:600;font-size:12px;letter-spacing:.03em;text-transform:uppercase}tr.sum>*{font-weight:800;border-top:2px solid #d8d3ce}tr.sum small{font-weight:500}
 details{margin:0}summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--e);margin-bottom:10px}
 .time,.next{list-style:none;padding:0;margin:0}.time.box{padding:8px 20px}.time li{display:grid;grid-template-columns:104px 1fr;gap:18px;margin:0;padding:11px 0;border-bottom:1px solid var(--line)}.time li:last-child{border:0}.time b{font-family:var(--head);font-size:14.5px;color:var(--e);white-space:nowrap}
@@ -402,12 +447,13 @@ details{margin:0}summary{cursor:pointer;font-size:14px;font-weight:600;color:var
 mark{background:#ffe08a;padding:0 3px}.draft{background:#ffe08a;border-radius:10px;padding:10px 16px;margin-bottom:22px;font-weight:700}footer{border-top:1px solid var(--line);padding-top:16px;margin-top:26px;color:var(--mut);font-size:13.5px}
 #tip{position:fixed;pointer-events:none;background:#1d1b20;color:#fff;border-radius:7px;padding:6px 10px;font-size:13px;display:none;z-index:2}#tip b{display:block}
 @media screen and (max-width:820px){.kpis{grid-template-columns:1fr 1fr}}
+@media screen and (max-width:700px){.two{grid-template-columns:1fr}.two svg:not(.spark) text{font-size:13px!important}}
 @media screen and (max-width:560px){main{padding:22px 16px 32px}h1{font-size:28px}.who{gap:16px;flex-wrap:wrap}.who div+div{padding-left:16px}.who b{font-size:19px}.who .act{margin:0;width:100%}.kpis{gap:10px}.kpi{padding:14px 14px 10px}.kpi strong{font-size:22px}.panel{padding:18px 14px;border-radius:16px}.box{padding:14px}
 .split{grid-template-columns:1fr;gap:4px}.rows{grid-template-columns:1fr auto auto;gap:5px 10px}.rows .row>span:first-child{grid-column:1/-1;margin-top:6px}.time li{grid-template-columns:1fr;gap:2px}svg:not(.spark) text{font-size:21px}svg:not(.spark) .thin{display:none}.meter:not(.wide){display:none}.lead p{font-size:16.5px}}
 @page{size:A4;margin:13mm 13mm 16mm;@bottom-left{content:"%(foot)s";font:500 8.5pt 'Manrope',sans-serif;color:#625d66}@bottom-right{content:counter(page) " / " counter(pages);font:500 8.5pt 'Manrope',sans-serif;color:#625d66}}
 @media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{font-size:12px;line-height:1.5}main{max-width:none;padding:0}.act,details,#tip{display:none!important}h1{font-size:29px}.who{margin-bottom:14px}.rule{margin:9px 0 14px}
 .kpis{gap:10px;margin-bottom:12px}.kpi{padding:13px 13px 8px;border-radius:14px}.kpi strong{font-size:20.5px}.kpi small{font-size:11.5px}.panel{padding:15px 16px;margin-bottom:11px;border-radius:15px;box-decoration-break:clone;-webkit-box-decoration-break:clone}.panel h2{font-size:16.5px;margin-bottom:11px}.box{padding:13px 15px;margin-bottom:9px}
-.lead p{font-size:13.2px}p{margin-bottom:8px}.notes{columns:2;margin-top:10px}.notes>div{padding:9px 13px;margin-bottom:8px}.spark{height:34px;padding-top:5px}.notes p,.next li,.rows,.split,.view p:last-child{font-size:12px}.note,figcaption,.legend{font-size:11.5px}table{font-size:12px}td small{font-size:10.5px}th,td{padding:3px 7px;line-height:1.35}.views{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}dl.list div{font-size:11.5px;padding:3px 0}thead th{font-size:10px}.eyebrow{font-size:10px}.rows{gap:8px 12px}.next{grid-template-columns:repeat(3,1fr)}.view strong{font-size:23px}
+.lead p{font-size:13.2px}p{margin-bottom:8px}.notes{columns:2;margin-top:10px}.notes>div{padding:9px 13px;margin-bottom:8px}.spark{height:34px;padding-top:5px}.notes p,.next li,.rows,.split,.view p:last-child{font-size:12px}.note,figcaption,.legend{font-size:11.5px}table{font-size:12px}td small{font-size:10.5px}th,td{padding:3px 7px;line-height:1.35}.views{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}dl.list div{font-size:11.5px;padding:3px 0}thead th{font-size:10px}.eyebrow{font-size:10px}.rows{gap:8px 12px}.next{grid-template-columns:repeat(3,1fr)}.next li{padding:12px 14px}.time li{padding:7px 0}footer{margin-top:10px;padding-top:8px;font-size:10.5px}.view strong{font-size:23px}
 figure,tr,li,.short,.box.view,.row,.split,.kpi,.keep{break-inside:avoid}.eyebrow,h2,h3{break-after:avoid}.panel.yellow,.panel.violet,.panel.green,.panel.pink{break-inside:avoid}}
 """
 
@@ -424,7 +470,7 @@ b.onclick=async()=>{try{await d.save({filename:name,data})}catch(e){console.warn
 """
 
 
-def page(data: dict, text: str, cfg: dict, *, agency: str, budget: float | None, model: dict | None, sources: str, draft: bool,
+def page(data: dict, text: str, cfg: dict, *, agency: str, budget: float | None, model: dict | None, sources: str, draft: bool, leads: dict | None,
          pdf_name: str, pdf_link: str | None) -> str:
     cur = rp.SYMBOLS.get(data["currency"], data["currency"])
     start, end = (date.fromisoformat(x) for x in data["periods"]["M"])
@@ -441,8 +487,8 @@ def page(data: dict, text: str, cfg: dict, *, agency: str, budget: float | None,
             + f"<header><div class='who'>{who}<div class='act'>{button}</div></div><p class='eyebrow'>Mesačný report · Google Ads</p>"
               f"<h1>{when[:1].upper()}{when[1:]}</h1><p class='sub'>{start.day}. – {end.day}. {end.month}. {end.year} · {n} {noun} · údaje "
               f"k {run.day}. {run.month}. {run.year}</p><div class='rule'></div></header>"
-            + kpis(data, budget, cur) + summary(main, group_colors(groups(data, cfg))) + trend(data, cur) + split(data, cfg, cur)
-            + views(data, model) + channels(data, cur) + reach(data) + campaigns(data, cfg, cur)
+            + kpis(data, budget, cur, leads) + summary(main, group_colors(groups(data, cfg))) + who_asked(leads) + views(data, None if data["has_value"] else model)
+            + trend(data, cur) + split(data, cfg, cur) + searches(data, cur) + views(data, model if data["has_value"] else None) + channels(data, cur) + reach(data) + campaigns(data, cfg, cur)
             + steps("pink", "Naša práca", "Čo sme urobili", done, "time") + steps("green", "Čo ďalej", "Ďalšie kroky", nxt, "next")
             + f"<footer>Zdroj údajov: {sources}. Konverzie z posledných týždňov môžu ešte mierne pribudnúť.</footer>")
     foot = re.sub(r'["\\\n<]', "", f"{agency + ' · ' if agency else ''}{client} · Google Ads, {when}")
