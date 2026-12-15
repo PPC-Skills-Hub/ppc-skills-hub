@@ -142,6 +142,9 @@ python3 scripts/report_page.py --client <klient> --month YYYY-MM --comment <kome
   dopyty. Skript z nej berie len počty. Pozri dátum uloženia CSV, ktorý vypíše: starší než koniec mesiaca nie je úplný.
 - **Zmenilo sa meranie medzi mesiacmi** (časť 3 skriptu): percentá zmeny konverzií v tabuľke kampaní vtedy klamú; povedz
   to v komentári jednou vetou.
+- **Farebná podoba** (`--look farebna`, súbor `YYYY-MM-farebna.html`): ten istý obsah a čísla, navyše okná metrík s vývojom za
+  rok, tržby a náklady v jednom grafe, krivka návratnosti a podiel skupín na nákladoch a tržbách. Skupiny určuje tretí údaj
+  pravidla `campaigns` v konfigurácii. Odseky zhrnutia, ktoré začínajú tučným menom skupiny, dostanú jej farbu z grafu.
 - **Odoslanie:** súbor alebo PDF (tlač z prehliadača). Zverejnenie ako odkaz (artefakt na claude.ai) len na výslovný
   pokyn pri konkrétnom klientovi: stránka nesie jeho obchodné čísla a verejný odkaz otvorí každý, kto ho má. Zdieľanie
   zapína človek. Ďalší mesiac sa publikuje do toho istého artefaktu, aby odkaz ostal rovnaký.

@@ -23,7 +23,7 @@ Stránka mesačného reportu pre klienta (jeden HTML súbor)
 POUŽITIE
     python3 scripts/report_page.py --client svetloshop --month 2026-11 --comment <komentár.md> [--draft]
         [--monthly-budget N] [--numbers <ďalší zdroj čísel>] [--allow <číslo>]
-        [--store <objednávky.csv>] [--leads <evidencia.csv>] [--refresh] [--out <súbor.html>]
+        [--look farebna] [--store <objednávky.csv>] [--leads <evidencia.csv>] [--refresh] [--out <súbor.html>]
 
     --comment   súbor komentára v tvare z playbooku `mesacny-komentar-skill.md`
     --refresh   načítať čísla znova; bez neho sa použije uložená snímka mesiaca, aby sa po úprave textu nemenili
@@ -281,6 +281,7 @@ def split_comment(text: str) -> tuple[str, str, str]:
 
 def inline(text: str) -> str:
     t = html.escape(re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text))
+    t = re.sub(r"(?<=\d) (?=\d{3}(?!\d)|[%€×]|Kč|Ft)", "\u00a0", t)     # „1 095 €“ sa nesmie zalomiť
     t = VERIFY_RE.sub(lambda m: f"<mark>{m.group(0)}</mark>", t)
     t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
     t = t.replace("**", "")
@@ -399,7 +400,7 @@ def bar_list(rows: list[tuple[str, float]], unit: str) -> str:
 
 
 def campaign_label(c: dict, cfg: dict) -> str:
-    for part, label in cfg.get("campaigns", []):
+    for part, label, *_ in cfg.get("campaigns", []):       # tretí údaj = skupina v grafe farebnej podoby
         if part in c["name"]:
             return label
     theme = c["name"].split("_")[-1] if "_" in c["name"] else c["name"].split("|")[-1].strip()
@@ -423,6 +424,9 @@ def branding(client: str) -> dict:
     color = (b.get("farby") or {}).get("primarna", "")
     if re.fullmatch(r"#[0-9a-fA-F]{6}", color) and contrast_on_white(color) >= 3:
         out["color"] = color
+    accent = (b.get("farby") or {}).get("akcent", "")
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", accent) and contrast_on_white(accent) >= 3:
+        out["accent"] = accent
     logo = (b.get("loga") or {}).get("farebne")
     if logo and (folder / logo).exists() and logo.lower().endswith((".png", ".jpg", ".svg")):
         kind = {"png": "png", "jpg": "jpeg", "svg": "svg+xml"}[logo.lower().rsplit(".", 1)[1]]
@@ -640,7 +644,8 @@ const hide=()=>t.style.display='none';b.addEventListener('pointerenter',show);b.
 
 
 def build(data: dict, text: str, cfg: dict, brand: dict, *, agency: str = "", budget: float | None = None,
-          vat: float | None = None, store: dict | None = None, leads: dict | None = None, draft: bool = False) -> str:
+          vat: float | None = None, store: dict | None = None, leads: dict | None = None, draft: bool = False,
+          look: str = "zakladna") -> str:
     cur = SYMBOLS.get(data["currency"], data["currency"])
     start = date.fromisoformat(data["periods"]["M"][0])
     title, when = cfg.get("title") or data["name"], f"{MONTHS[start.month - 1]} {start.year}"
@@ -650,21 +655,27 @@ def build(data: dict, text: str, cfg: dict, brand: dict, *, agency: str = "", bu
     if not data["has_value"]:
         views = views.replace("<table>", "<table class='text'>", 1)
     run = date.fromisoformat(data["run"])
+    if look == "farebna":
+        import report_page_rich as rich                    # až tu: modul sám používa funkcie tejto stránky
+    else:
+        rich = None
     font = f"'{brand['font'][0]}',system-ui,sans-serif" if brand["font"] else 'system-ui,-apple-system,"Segoe UI",sans-serif'
     face = (f"@font-face{{font-family:'{brand['font'][0]}';font-weight:400 800;src:url(data:font/ttf;base64,{brand['font'][1]})}}"
             if brand["font"] else "")
     body = (("<div class='draft'>NÁVRH – pred odoslaním klientovi treba skontrolovať a doplniť.</div>" if draft else "")
-            + f"<header><div><h1>Google Ads – {when}</h1><p>{html.escape(title)} · mesačný report</p></div>"
+            + (rich.sections(data, text, cfg, brand, budget=budget, vat=vat, store=store, leads=leads, title=title, when=when,
+                             cur=cur) if rich else
+            f"<header><div><h1>Google Ads – {when}</h1><p>{html.escape(title)} · mesačný report</p></div>"
             + (f"<img alt='{html.escape(title, quote=True)}' src='{brand['logo']}'>" if brand["logo"] else "") + "</header>"
             + tiles(data, budget, cur) + block("Zhrnutie mesiaca", main) + trend(data, cur) + views + channels(data, cur)
-            + reach_section(data) + campaigns(data, cfg, cur) + block("Čo sme urobili", done) + block("Ďalšie kroky", nxt)
+            + reach_section(data) + campaigns(data, cfg, cur) + block("Čo sme urobili", done) + block("Ďalšie kroky", nxt))
             + f"<footer>Zdroj údajov: reklamný účet Google Ads{' a Google Analytics' if data.get('ga4') else ''}"
               f"{', vaša evidencia dopytov' if leads else ''}{', export objednávok e-shopu' if store else ''}. Stav k "
               f"{run.day}. {run.month}. {run.year}; konverzie z posledných týždňov môžu ešte mierne pribudnúť."
               f"{' Pripravila ' + html.escape(agency) + '.' if agency else ''}</footer>")
     return (f"<!DOCTYPE html><html lang='sk'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,"
             f"initial-scale=1'><meta name='robots' content='noindex,nofollow'><title>{html.escape(title)} – Google Ads, {when}"
-            f"</title><style>{face}{CSS % {'color': brand['color'], 'font': font}}</style></head><body><main>{body}</main>"
+            f"</title><style>{face}{CSS % {'color': brand['color'], 'font': font}}{rich.CSS % {'font': font} if rich else ''}</style></head><body><main>{body}</main>"
             f"<div id='tip' role='status'></div><script>{JS}</script></body></html>")
 
 
@@ -685,6 +696,8 @@ def main() -> int:
     ap.add_argument("--store", type=Path)
     ap.add_argument("--leads", type=Path)
     ap.add_argument("--draft", action="store_true", help="vytvoriť návrh aj s nálezmi kontroly alebo miestami [overiť]")
+    ap.add_argument("--look", choices=["zakladna", "farebna"], default="zakladna",
+                    help="farebna: okná metrík, viac grafov a farieb (report_page_rich.py), súbor YYYY-MM-farebna.html")
     ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
@@ -705,7 +718,7 @@ def main() -> int:
         raise SystemExit("Komentár nemá v úvode čiaru `---`, ktorá oddeľuje interný úvod od textu pre klienta; doplň ju.")
     text = client_part(comment, None, False)
 
-    out = a.out or ROOT / "clients" / a.client / "reports" / "mesacny" / f"{a.month}.html"
+    out = a.out or ROOT / "clients" / a.client / "reports" / "mesacny" / f"{a.month}{'-farebna' if a.look == 'farebna' else ''}.html"
     snap = ROOT / "clients" / a.client / "reports" / "mesacny" / f"{a.month}.json"
     if snap.exists() and not a.refresh:
         data = json.loads(snap.read_text(encoding="utf-8"))
@@ -739,15 +752,15 @@ def main() -> int:
     leads = from_csv(a.leads, cfg.get("leads"), lambda t: leads_summary(t, start, end), "Evidencia dopytov") \
         if not data["has_value"] else None
 
-    derived = [c["name"] for c in data["campaigns"] if not any(p in c["name"] for p, _ in cfg.get("campaigns", []))]
+    derived = [c["name"] for c in data["campaigns"] if not any(p in c["name"] for p, *_ in cfg.get("campaigns", []))]
     if derived:
         print("POZOR názvy odvodené bez diakritiky, doplň `campaigns` v operations/report-page-config.json: " + ", ".join(derived))
     page = build(data, text, cfg, branding(cfg.get("brand_from", a.client)), agency=conf.get("agency", ""), budget=a.monthly_budget, vat=vat,
-                 store=store, leads=leads, draft=a.draft)
+                 store=store, leads=leads, draft=a.draft, look=a.look)
 
     # Čísla v texte: výstup monthly_report.py, čísla, ktoré stránka sama ukazuje, a zadané zdroje.
     empty = build(data, "", cfg, {"color": DEFAULT_COLOR, "logo": None, "font": None}, budget=a.monthly_budget, vat=vat,
-                  store=store, leads=leads)
+                  store=store, leads=leads, look=a.look)
     sources = Sources()
     for t in [data["text"], visible_text(empty), *(read_source(p.expanduser()) for p in a.numbers)]:
         sources.merge(source_values(t))

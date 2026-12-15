@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.37 (15. 12. 2026)
+
+- **Stránka mesačného reportu: farebná podoba (`report_page.py --look farebna`).** Rovnaký obsah a čísla, navyše okná metrík
+  s vývojom za rok, tržby a náklady v jednom grafe, krivka návratnosti a podiel skupín na nákladoch a tržbách. Farby berie
+  z brand manuálu klienta. Základná podoba ostáva predvolená.
+
 ## 1.0.36 (15. 12. 2026)
 
 - **Stránka mesačného reportu pre klienta (`scripts/report_page.py`).** Z komentára `/mesacny-komentar` a čísel účtu

@@ -126,5 +126,40 @@ class Page(unittest.TestCase):
         self.assertGreater(rp.contrast_on_white("#0073ba"), 3)
 
 
+class RichLook(unittest.TestCase):
+    CFG = {"campaigns": [["okna", "Okná – vyhľadávanie"], ["brand", "Brand (X)"]]}
+
+    def page(self, text="", **kw):
+        return rp.build(kw.pop("data", sample()), text, self.CFG, PLAIN, look="farebna", **kw)
+
+    def test_same_key_numbers_as_basic_look(self):
+        basic, rich = (rp.visible_text(rp.build(sample(), "", self.CFG, PLAIN, vat=1.23, look=x)) for x in ("zakladna", "farebna"))
+        for number in ("500 €", "246 €", "200 €", "222 %"):
+            self.assertIn(number, basic)
+            self.assertIn(number, rich)
+
+    def test_groups_put_brand_last_and_keep_totals(self):
+        import report_page_rich as rich
+        rows = rich.groups(sample(), self.CFG)
+        self.assertEqual([g["name"] for g in rows], ["Okná", "Brand"])
+        self.assertEqual(sum(g["value"] for g in rows), 500)
+
+    def test_text_color_matches_chart_group(self):
+        text = "Úvod.\n\n**Okná** rástli.\n\n**Okná na mieru** klesli.\n\n**Niečo iné** stálo."
+        self.assertEqual(self.page(text).count(f"<div style='--k:{rp.DEFAULT_COLOR}'><p>"), 2)
+
+    def test_steps_drop_trailing_rule_and_escape(self):
+        import report_page_rich as rich
+        out = rich.steps("Ďalšie kroky", "- **Prvý.** text <b>\n- **Druhý.** iný\n\n---", "next")
+        self.assertNotIn("---", out)
+        self.assertIn("&lt;b&gt;", out)
+        self.assertEqual(out.count("<li>"), 2)
+
+    def test_lead_gen_has_no_revenue(self):
+        text = rp.visible_text(self.page(data=sample(has_value=False)))
+        self.assertNotIn("Tržby", text)
+        self.assertIn("Cena za kliknutie", text)
+
+
 if __name__ == "__main__":
     unittest.main()
