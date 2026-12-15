@@ -229,6 +229,18 @@ PRE TARGET CPA:
 PRE TARGET ROAS:
 - Východisko: Aktuálne priemerné ROAS alebo 10-20% pod ním (konzervatívny buffer)
 - Zohľadni marže: 50% marža = 200% ROAS na pokrytie nákladov
+- **Vratky a storná patria do bodu zvratu**. Reklama je zaplatená aj za objednávku, ktorá sa
+  zruší alebo vráti, marža z nej nie je: **bod zvratu = DPH ÷ (marža × (1 − podiel vratiek))**. Marža 40 %, DPH 1,23:
+  308 % bez vratiek, 342 % pri 10 %. Podiel ber z briefu (hodnota stornovaných a vrátených objednávok ÷ hodnota
+  všetkých, najlepšie za 12 mesiacov a po kategóriách) a zapíš ho do poľa `returns` účtu v `daily-check-config.json`
+  (0.1 = 10 %); číta ho `budget_advisor.py`, `change_impact.py`, `change_history.py`, `product_bucketing.py`,
+  `promo_readiness.py`, odporúčania, prognóza aj inkrementalita. Bez neho sa neráta a skripty to povedia. Podiel neodhaduj; keď chýba, opýtaj sa.
+  Poštovné a poplatky za vratku v ňom nie sú.
+- **Úprava konverzií v Google Ads** (zrušenie alebo zníženie hodnoty podľa čísla objednávky; pomocník Googlu 7686447
+  a 7686280, 15. 12. 2026): reporty ju prijmú do 55 dní, **Smart Bidding len do 7 dní** od konverzie. Pomôže teda pri
+  rýchlych stornách a neschválených splátkach, nie pri vratkách po 14 dňoch; tie rieši vzorec vyššie. Potrebuje číslo
+  objednávky v konverzii a nahrávanie z e-shopu: je to zmena merania, schvaľuje používateľ. Keď klient storná nahráva,
+  v poli `returns` nechaj len to, čo sa nenahráva, inak sa odpočítajú dvakrát.
 - Rovnaké pravidlá krokov a čakania ako pri Target CPA
 - **Zníženie cieľa spočítaj vopred.** Nižší cieľ zníži výnos aj na predajoch, ktoré kampaň
   už má. Zisk po reklame ostane rovnaký, len keď útrata narastie aspoň o
@@ -261,7 +273,7 @@ nevymýšľaj ich: výpočet označ ako odhad a odporuč evidenciu dopytov cez `
 
 Vzorec pre ecommerce:
 1. LTV = (AOV x Miera opakovania x Marža) - Vrátenie tovaru
-2. Break-even ROAS = 1 / Marža
+2. Break-even ROAS = DPH v hodnote / (Marža x (1 - podiel vratiek)); bez DPH v hodnote a bez vratiek 1 / Marža
 3. Hraničný CPC (strop pre Max Clicks, najvyššia ponuka pri Manual CPC) = LTV x Miera konverzie webu
 Príklad: (30 € x 1,33 x 40%) - 2% = 15,64 € → Break-even ROAS = 2,5x → hraničný CPC = 15,64 € x 8% = 1,25 € (s rezervou nižšie)
 
@@ -666,6 +678,14 @@ NAJPRV — vylúč príčiny nesúvisiace s biddingom (najčastejšie):
 - Sezónnosť alebo pokles objemu vyhľadávania? (Skontroluj Google Trends)
 - Noví konkurenti? (Skontroluj Auction Insights)
 - Chyby webu, problémy so skladom, zmeny cien?
+
+PREPAD PO ZMENE COOKIE LIŠTY: nová alebo zmenená lišta (aj jej text či predvoľba) uberie časť
+meraných konverzií, predaj ostáva. Vykázaný ROAS klesne, cena za konverziu stúpne a kampaň s cieľom sa začne brzdiť.
+- Over skôr, než siahneš na cieľ: deň zmeny (log, `shift_suspects.py --gtm`), objednávky v e-shope oproti nákupom
+  v Ads a GA4 pred zmenou a po nej. Objednávky držia a meranie kleslo = meranie, nie kampaň.
+- Cieľ neznižuj natrvalo podľa nižšieho ROAS. Najprv oprava merania; keď pokles ostane (menej súhlasov), porovnaj cieľ
+  s novým pomerom „Ads ÷ e-shop“ a úpravu predlož ako zmenu merania. Výkon pred lištou a po nej sa neporovnáva.
+- Účet pod prahom modelovania konverzií stratu Googlom doplnenú nedostane (`ppc-audit-skill.md`, consent mode).
 
 PO OTRASE ÚČTU: výpadok webu alebo meraní na dni, výmena katalógu či feedu, vypnutá
 lokalita, veľká zmena sortimentu. Zvýšenie cieľa nepomôže, Smart Bidding sa učí na histórii, ktorá už neplatí.

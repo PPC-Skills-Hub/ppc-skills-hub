@@ -142,6 +142,7 @@ POUŽITIE
     --lag-days        koľko posledných dní vynechať (default 3, zhodne s core-ppc-reasoning.md)
     --margin          marža v % pre bod zvratu a zníženie tROAS (inak pole `margin` účtu v konfigurácii, z briefu)
     --value-vat       1 + DPH, ak sú hodnoty konverzií s DPH, napr. 1.23 (inak pole `value_vat` účtu)
+    --returns         podiel vrátených a stornovaných objednávok v % do bodu zvratu (inak pole `returns` účtu)
     --json            uložiť výsledok aj strojovo
 
 OBMEDZENIA
@@ -2049,7 +2050,7 @@ def print_monthly_marginal(rows: list[dict], band: float | None, has_value: bool
               f"| {cell(step_text(r['vs_year'], has_value))}{profit} |")
     if has_value and minfo and minfo.get("margin"):
         be = change_impact.breakeven_roas(minfo["margin"], minfo.get("vat", 1.0))
-        print(f"\nBod zvratu pri marži {minfo['margin'] * 100:.0f} %: ROAS {be * 100:.0f} %. Euro navyše pod ním zisk "
+        print(f"\nBod zvratu pri marži {minfo['margin'] * 100:.0f} %{change_impact.returns_text(minfo)}: ROAS {be * 100:.0f} %. Euro navyše pod ním zisk "
               f"znížilo, aj keď priemerný ROAS ostal nad ním.")
     elif has_value:
         print("\nBez marže (pole `margin` účtu alebo `--margin`) sa zisk nedá spočítať; „na nule pri marži“ hovorí, "
@@ -2177,6 +2178,7 @@ def main() -> int:
     parser.add_argument("--lag-days", type=int, default=3)
     parser.add_argument("--margin", type=float, help="marža v %% (prednosť pred `margin` účtu v konfigurácii)")
     parser.add_argument("--value-vat", type=float, help="1 + DPH v hodnote konverzií, napr. 1.23")
+    parser.add_argument("--returns", type=float, help="podiel vrátených a stornovaných objednávok v %% (inak `returns` účtu)")
     parser.add_argument("--months-only", action="store_true",
                         help="len časť 4c: hraničný ROAS / CPA účtu po mesiacoch (rýchle, bez verdiktov)")
     parser.add_argument("--json")
@@ -2189,7 +2191,7 @@ def main() -> int:
         return 1
     account = accounts[0]
     try:
-        minfo = change_impact.margin_setup(account, args.margin, args.value_vat)
+        minfo = change_impact.margin_setup(account, args.margin, args.value_vat, args.returns)
     except ValueError as exc:
         print(f"Chybná marža alebo DPH: {exc}")
         return 1
@@ -2489,7 +2491,7 @@ def main() -> int:
               f"kupovať. Pred sezónou stropy zdvihni; pri sezónnom účte ber priemer z minuloročnej špičky (ručne). "
               f"Zmena stropu spúšťa čakaciu dobu.")
         if any(c.get("marginal_cpc") for c in caps):
-            what = ("hodnota konverzií bez DPH × marža ÷ kliky, pri ňom je zisk po reklame nula" if has_value else
+            what = (f"hodnota konverzií bez DPH{' a vratiek' if minfo['returns'] else ''} × marža ÷ kliky, pri ňom je zisk po reklame nula" if has_value else
                     "cieľová cena za konverziu (--goal-cpa) × konverzie ÷ kliky, nad ním kampaň cieľ neplní")
             print(f"\nHraničné CPC: {what}; tvrdé konverzie za {CAP_WINDOW_DAYS} dní, v zátvorke 95 % interval pod "
                   f"{MIN_CONV_FOR_TARGET} konverziami. Je to priemer kampane: jednotlivé slovo či produkt znesie viac "

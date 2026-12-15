@@ -346,11 +346,16 @@ def roas(x):
 
 def account_vat(client: str | None) -> float | None:
     """`value_vat` účtu z daily-check-config.json (1 + DPH, ak sú hodnoty konverzií s DPH). None, ak nie je zadané."""
+    return account_field(client, "value_vat")
+
+
+def account_field(client: str | None, field: str):
+    """Pole účtu z daily-check-config.json (`value_vat`, `returns`…), None bez neho."""
     if not client or not os.path.exists(DAILY_CHECK_CONFIG):
         return None
     with open(DAILY_CHECK_CONFIG, encoding="utf-8") as fh:
         accounts = json.load(fh).get("accounts", [])
-    return next((a.get("value_vat") for a in accounts if a.get("client") == client), None)
+    return next((a.get(field) for a in accounts if a.get("client") == client), None)
 
 
 def break_even_roas(margin: float | None, vat: float = 1.0) -> float | None:
@@ -940,6 +945,9 @@ def main():
     margin = args.margin or cfg.get("margin")
     # Hodnoty konverzií s DPH posúvajú bod zvratu: 1,23 ÷ 60 % = 205 %, nie 167 %.
     vat = args.value_vat or cfg.get("value_vat") or account_vat(args.client) or 1.0
+    from change_impact import returns_share             # rovnaký priečinok
+    back = returns_share(account_field(args.client, "returns"))      # reklama je zaplatená aj za vrátené objednávky
+    vat, vat_text = vat / (1 - back), ("s DPH" if not back else f"s DPH a vratkami {back * 100:.0f} %")
     break_even = break_even_roas(margin, vat)
     cur = [(c["target_roas"], costs30.get(k, 0.0)) for k, c in camps.items() if c["target_roas"]]
     spent = sum(w for _, w in cur)
@@ -948,7 +956,7 @@ def main():
     store_target = args.target_roas or cfg.get("target_roas") or current_target or break_even
     if break_even and store_target and min(TROAS_MULT.values()) * store_target < break_even:
         notes.append(f"Niektorý tROAS by bol pod break-even {break_even:.2f} (marža {margin} %"
-                     + (f", hodnoty s DPH ÷ {vat:.2f}" if vat != 1.0 else "") + ") – zdvihnúť cieľ obchodu.")
+                     + (f", hodnoty {vat_text} ÷ {vat:.2f}" if vat != 1.0 else "") + ") – zdvihnúť cieľ obchodu.")
     fsums = defaultdict(lambda: [0, 0, 0.0, 0.0, 0.0])
     for b, x in sums.items():
         if b in final_map:
@@ -1111,7 +1119,7 @@ def main():
     print(f"\nPLÁN (pool {eur(pool)}/deň zo skutočnej útraty 30 d, cieľ obchodu "
           + (f"{store_target:.2f}" if store_target else "nezadaný")
           + (f", dnešný tROAS {current_target:.2f}" if current_target else "")
-          + (f", break-even {break_even:.2f}" + (f" pri hodnotách s DPH ÷ {vat:.2f}" if vat != 1.0 else "")
+          + (f", break-even {break_even:.2f}" + (f" pri hodnotách {vat_text} ÷ {vat:.2f}" if vat != 1.0 else "")
              if break_even else "") + "):")
     for b, x in plan.items():
         print(f"  {b:9} entít {x['entit']:5}  podiel cost {x['cost_share']:5.0%}  konv/mes {x['conv_month']:6.1f}  "

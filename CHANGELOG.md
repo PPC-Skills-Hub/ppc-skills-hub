@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.40 (15. 12. 2026)
+
+- **Zľava a bod zvratu (`promo_readiness.py --discount 25`):** marža po zľave, bod zvratu ROAS pri nej, o koľko viac objednávok
+  treba na rovnaký zisk, odhad ROAS kampaní a hranica, pod ktorú cieľ neznižovať. `--sale-share` pri zľave len na časť
+  sortimentu, `--sale-margin` pri marži od klienta. S `--phase den` ROAS od začiatku akcie oproti bodu zvratu. Playbook akcie má
+  nový krok 0: tri otázky klientovi a pravidlo zastavenia.
+- **Vratky a storná v bode zvratu:** nepovinné pole `returns` účtu (0.1 = 10 %) alebo `--returns`. Ráta s ním rozpočet a cieľ,
+  vyhodnotenie zmien, história zmien, delenie produktov, odporúčania, prognóza aj akcia. Bez neho sa výpočty nemenia.
+- **Playbook biddingu:** úprava konverzií pri stornách (Smart Bidding ju berie len do 7 dní) a prepad po zmene cookie lišty.
+- **Odpoveď na otázku klienta** (`references/operations-tactics.md`): čo sa opýtať, tvar odpovede, kontrola čísel.
+
 ## 1.0.39 (15. 12. 2026)
 
 - **Stránka mesačného reportu pre firmy s dopytmi (B2B):** s evidenciou dopytov má okno Dopyty namiesto Konverzií, časť „Kto sa

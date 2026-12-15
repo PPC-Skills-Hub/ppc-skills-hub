@@ -58,7 +58,7 @@ from datetime import date, timedelta
 import negative_conflicts as nc                                          # rovnaký priečinok
 from budget_advisor import (BUDGET_LOST_LIMITED, build_client, cell, fetch_impression_share,  # rovnaký priečinok
                             fetch_portfolios, sk_num)
-from change_impact import breakeven_roas                                 # rovnaký priečinok
+from change_impact import breakeven_roas, value_divisor                                 # rovnaký priečinok
 from search_structure import load_accounts                               # rovnaký priečinok
 
 CRITICAL = "riešiť hneď"
@@ -381,9 +381,9 @@ def campaigns_text(names: list[str]) -> str:
 
 
 def account_breakeven(account: dict) -> float | None:
-    """Bod zvratu z marže a DPH v konfigurácii účtu, bez marže žiadny."""
+    """Bod zvratu z marže, DPH a vratiek v konfigurácii účtu, bez marže žiadny."""
     margin = account.get("margin")
-    return breakeven_roas(margin, account.get("value_vat") or 1.0) if margin else None
+    return breakeven_roas(margin, value_divisor(account)) if margin else None
 
 
 # ---------- čítanie ----------

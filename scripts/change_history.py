@@ -650,6 +650,7 @@ def main() -> int:
     parser.add_argument("--metric", choices=["auto", "value", "conv"], default="auto")
     parser.add_argument("--margin", type=float)
     parser.add_argument("--value-vat", type=float)
+    parser.add_argument("--returns", type=float, help="podiel vrátených a stornovaných objednávok v %%")
     parser.add_argument("--date-order", choices=["mdy", "dmy"], default="mdy")
     parser.add_argument("--json")
     args = parser.parse_args()
@@ -685,7 +686,7 @@ def main() -> int:
     customer_id = account["customer_id"]
     prefix = account.get("campaign_prefix")
     try:
-        minfo = change_impact.margin_setup(account, args.margin, args.value_vat)
+        minfo = change_impact.margin_setup(account, args.margin, args.value_vat, args.returns)
     except ValueError as exc:
         print(f"Chybná marža alebo DPH: {exc}")
         return 1

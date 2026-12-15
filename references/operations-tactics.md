@@ -223,3 +223,16 @@ konverzie** a **podľa času kliku**. Náš `weekly-check` to už rieši vynecha
 - **Kliky na nule zo dňa na deň** = stav účtu a platby; **cena za konverziu absurdná zo dňa na deň** = meranie.
 - **Pokles CTR pri rovnakých zobrazeniach** over najprv na pozícii (zobrazenia navrchu stránky) a assetoch, až potom
   prepisuj texty.
+
+### Odpoveď na otázku klienta: najprv otázky, potom čísla, potom text (2026-12)
+
+- **E-mail prečítaj ako zoznam otázok.** V každej vete hľadaj, čo chýba na rozhodnutie. Vypýtaj si najviac tri veci,
+  jednou vetou každú; prvá je marža, ak ide o zľavu alebo rozpočet. Z e-mailu samotného nediagnostikuj.
+- **Odpoveď má pár viet bez odborných slov:** čo urobíme s číslom a trvaním, jedna veta, čo sa nemení a prečo, číslované
+  prosby na klienta, **čo sa stane, keď neodpovie** („ak sa do štvrtka neozvete, rozpočet ostáva“) a skutočný dátum
+  návratu, nie „pondelok po akcii“.
+- **Odhad označ ako odhad.** Pri sume uveď menu a či je s DPH. Keď meníme názor oproti minulému e-mailu, povedz to.
+- **Pozor na zámenu kampaní:** veta o cieli jednej kampane v texte pre klienta platí pre všetky, ak ju nepomenuješ.
+- **Čísla v texte over** `client_text_check.py --whole --numbers <výstup skriptu>`; platia aj pravidlá klientskych textov (`CLAUDE.md`).
+- **Tabuľka v e-maile** len jedna či dve a krátke; dlhšia analýza patrí do stránky alebo PDF. Koncept môže vzniknúť
+  v Gmaile, odosiela vždy človek.

@@ -207,7 +207,7 @@ Výsledok ide do sekcie briefu `Účet a prístupy`, nevybavené body do `Otvore
 - CRM alebo evidencia dopytov a možnosť vracať do Ads výsledok dopytu (offline konverzie).
 
 **Zaradenie do nástroja** (po vyplnení briefu, pri účte, ktorý ideme spravovať)
-- `operations/daily-check-config.json`: účet s poľami `metric`, pri e-shope `margin` a `value_vat`, `ga4_property`,
+- `operations/daily-check-config.json`: účet s poľami `metric`, pri e-shope `margin`, `value_vat` a `returns`, `ga4_property`,
   prípadne `target_age` (CLAUDE.md, „Denná kontrola účtov“).
 - Podľa CLAUDE.md, „Štandardy pri každej práci na klientovi“: naming a UTM, Sheet zmien, témy monitora slov.
 
@@ -498,7 +498,7 @@ Existuje clients/[klient]/brief.md?
 | **`/product-bucketing`** | Marža po kategóriách (`inputs/marze.csv` → `margins_file`), čo chce klient tlačiť |
 | **KW Research, `landing_page_priority.py`** | Cieľ ROAS alebo PNO (`--goal-roas`, `--pno`) na rovnakom základe ako tržby v GA4, marža po kategóriách |
 | **Router, plán rozbehu (B0)** | Účet a prístupy, Otvorené otázky na klienta, termín spustenia |
-| **Denná kontrola** (`daily-check-config.json`) | Segment → `metric`, marža → `margin`, DPH → `value_vat`, ID GA4 → `ga4_property`, cieľový vek → `target_age` |
+| **Denná kontrola** (`daily-check-config.json`) | Segment → `metric`, marža → `margin`, DPH → `value_vat`, vratky a storná → `returns` (0.1 = 10 %), ID GA4 → `ga4_property`, cieľový vek → `target_age` |
 | **Targeting Library** | Vertikála → správne segmenty na grep |
 
 ---

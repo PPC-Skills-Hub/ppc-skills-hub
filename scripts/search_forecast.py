@@ -61,6 +61,7 @@ import sys
 from collections import defaultdict
 from datetime import date, timedelta
 
+from change_impact import value_divisor                              # rovnaký priečinok
 from budget_advisor import cell, sk_num, start_strategy             # rovnaký priečinok
 from ngram_search_terms import fold                                 # rovnaký priečinok
 
@@ -452,7 +453,7 @@ def main() -> int:
             account = found[0]
         else:
             account = {"customer_id": args.customer_id, "login_customer_id": args.login_customer_id, "brand": []}
-        vat = account.get("value_vat") or 1.0
+        vat = value_divisor(account)
         acc = account_numbers(account, args.campaign_contains)
     scope = f"kampane s „{args.campaign_contains}“" if args.campaign_contains else "non-brand Search účtu"
     ctr, ctr_src = ((args.ctr, "zadané") if args.ctr else (acc["ctr"], f"{scope}, 30 dní") if acc.get("ctr") and
@@ -500,7 +501,7 @@ def main() -> int:
         f"; priaznivý {pct(cvr_case['priaznivý'], 2)} a opatrný {pct(cvr_case['opatrný'], 2)} = hranice 90 % intervalu"
         if cvr_case["priaznivý"] != cvr else ""))
     if aov:
-        print(f"- Hodnota konverzie: {m(aov, 2)} ({'zadané' if args.aov else scope + ', 90 dní'}), bez DPH "
+        print(f"- Hodnota konverzie: {m(aov, 2)} ({'zadané' if args.aov else scope + ', 90 dní'}), bez DPH{' a vratiek' if (account or {}).get('returns') else ''} "
               f"{m(aov / vat, 2)}")
     t = acc.get("t90")
     if t and t["clicks"]:

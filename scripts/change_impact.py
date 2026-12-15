@@ -778,10 +778,15 @@ def value_metric(account: dict, value: float, cost: float, override: str = "auto
                           + " náklady; nastav `metric` v daily-check-config.json")
 
 
-def margin_setup(account: dict, margin: float | None = None, value_vat: float | None = None) -> dict:
+def margin_setup(account: dict, margin: float | None = None, value_vat: float | None = None,
+                 returns: float | None = None) -> dict:
     """Marža a DPH v hodnote konverzií. Prepínače majú prednosť pred poľami `margin` a `value_vat` účtu
     v daily-check-config.json. Maržu berie ako podiel (0,6) aj v percentách (60). `value_vat` je 1 + sadzba DPH,
-    ak sú hodnoty konverzií s DPH (1,23); bez neho sa predpokladá hodnota bez DPH a výstup to povie."""
+    ak sú hodnoty konverzií s DPH (1,23); bez neho sa predpokladá hodnota bez DPH a výstup to povie.
+
+    `returns` je podiel hodnoty objednávok, ktoré sa stornujú alebo vrátia (pole `returns`, 0,1 alebo 10). Reklama
+    je zaplatená aj za ne, marža z nich nie je. Vo vzorcoch je preto `vat` deliteľ DPH ÷ (1 − vratky); sadzba
+    DPH na výpis je `vat_rate`."""
     def share(x: float | None) -> float | None:
         if x is None:
             return None
@@ -794,10 +799,30 @@ def margin_setup(account: dict, margin: float | None = None, value_vat: float | 
     vat = value_vat if value_vat is not None else account.get("value_vat")
     if vat is not None and not 1 <= vat < 2:
         raise ValueError(f"value_vat je 1 + sadzba DPH (napr. 1,23), zadané {vat}")
-    return {"margin": m,
+    back = returns_share(returns if returns is not None else account.get("returns"))
+    return {"margin": m, "returns": back, "vat_rate": vat or 1.0,
             "margin_source": None if m is None else ("prepínač --margin" if margin is not None else "konfigurácia účtu"),
-            "vat": vat or 1.0, "vat_known": vat is not None,
+            "vat": (vat or 1.0) / (1 - back), "vat_known": vat is not None,
             "vat_source": None if vat is None else ("prepínač --value-vat" if value_vat is not None else "konfigurácia účtu")}
+
+
+def returns_share(x: float | None) -> float:
+    """Podiel stornovaných a vrátených objednávok na hodnote: 0,1 aj 10 (%) → 0,1; nezadané → 0."""
+    x = x or 0.0
+    x = x / 100 if x >= 1 else x
+    if not 0 <= x < 0.95:
+        raise ValueError(f"podiel vratiek musí byť medzi 0 a 95 %, zadané {x}")
+    return x
+
+
+def value_divisor(account: dict) -> float:
+    """Čím vydeliť hodnotu konverzií, aby ostala hodnota bez DPH z objednávok, ktoré sa nevrátili."""
+    return (account.get("value_vat") or 1.0) / (1 - returns_share(account.get("returns")))
+
+
+def returns_text(minfo: dict) -> str:
+    """„, vratky a storná 10 %“ do viet o bode zvratu; prázdne, keď nie sú zadané."""
+    return f", vratky a storná {minfo['returns'] * 100:.0f} %" if minfo.get("returns") else ""
 
 
 def breakeven_roas(margin: float, vat: float = 1.0) -> float:
@@ -880,13 +905,14 @@ def profit_view(res: dict, minfo: dict) -> dict | None:
 
 def margin_header(minfo: dict) -> str:
     """Veta do hlavičky: z akej marže a DPH sa ráta zisk po reklame (používa aj budget_advisor.py)."""
-    vat = (f"hodnota konverzií s DPH {sk_num(minfo['vat'], 2)} ({minfo['vat_source']})" if minfo["vat_known"] else
-           "hodnota konverzií sa berie ako bez DPH (`value_vat` nie je zadané)")
+    vat = (f"hodnota konverzií s DPH {sk_num(minfo['vat_rate'], 2)} ({minfo['vat_source']})" if minfo["vat_known"] else
+           "hodnota konverzií sa berie ako bez DPH (`value_vat` nie je zadané)") + returns_text(minfo)
     if minfo["margin"] is None:
         return (f"Marža nie je zadaná (--margin alebo `margin` účtu v konfigurácii): zisk po reklame sa vyčísli len "
                 f"ako hraničná marža; {vat}.")
     return (f"Marža {minfo['margin'] * 100:.0f} % ({minfo['margin_source']}), {vat} → bod zvratu ROAS "
-            f"{breakeven_roas(minfo['margin'], minfo['vat']) * 100:.0f} %. Zisk po reklame = hodnota bez DPH × marža − náklady.")
+            f"{breakeven_roas(minfo['margin'], minfo['vat']) * 100:.0f} %. Zisk po reklame = hodnota bez DPH{' a vratiek' if minfo['returns'] else ''} × marža − náklady."
+            + ("" if minfo["returns"] else " Vratky a storná nie sú zadané (pole `returns`), bod zvratu ich neráta."))
 
 
 def threshold_text(t: dict) -> str:
@@ -904,8 +930,8 @@ def profit_lines(pv: dict | None, minfo: dict, currency: str, n: int) -> list[st
     if pv is None:
         return []
     m, vat = minfo["margin"], minfo["vat"]
-    vat_note = (f"hodnota s DPH ÷ {sk_num(vat, 2)}" if minfo["vat_known"] else
-                "predpoklad: hodnota konverzií bez DPH (inak `value_vat` v konfigurácii alebo --value-vat)")
+    vat_note = (f"hodnota s DPH ÷ {sk_num(minfo['vat_rate'], 2)}" if minfo["vat_known"] else
+                "predpoklad: hodnota konverzií bez DPH (inak `value_vat` v konfigurácii alebo --value-vat)") + returns_text(minfo)
     lines = [""]
     if m is None:
         lines.append(f"**Zisk po reklame:** marža nie je zadaná; {threshold_text(pv['threshold'])} ({vat_note}). "
@@ -1258,6 +1284,7 @@ def main() -> int:
     parser.add_argument("--weeks", type=int, default=26)
     parser.add_argument("--margin", type=float, help="marža v %% alebo ako podiel (prednosť pred `margin` účtu)")
     parser.add_argument("--value-vat", type=float, help="1 + DPH v hodnote konverzií, napr. 1.23 (prednosť pred `value_vat`)")
+    parser.add_argument("--returns", type=float, help="podiel vrátených a stornovaných objednávok v %% (prednosť pred `returns`)")
     parser.add_argument("--json", help="cesta k strojovému výstupu")
     args = parser.parse_args()
 
@@ -1268,7 +1295,7 @@ def main() -> int:
         return 1
     account = accounts[0]
     try:
-        minfo = margin_setup(account, args.margin, args.value_vat)
+        minfo = margin_setup(account, args.margin, args.value_vat, args.returns)
     except ValueError as exc:
         print(f"Chybná marža alebo DPH: {exc}")
         return 1

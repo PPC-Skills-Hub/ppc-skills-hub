@@ -21,6 +21,8 @@ Pripravenosť účtu na akciu (Black Friday, veľký výpredaj) a návrat po nej
       6. Zmeny štruktúry od 1. 11. (nové a odstránené kampane a skupiny reklám, change_event 30 dní; skupiny podkladov
          PMax change_event nepozná).
       7. Sezónne úpravy a vylúčenia dát, ktoré zasahujú do akcie.
+      8. Zľava a bod zvratu (len s --discount): marža po zľave, bod zvratu ROAS pri nej, o koľko viac objednávok treba
+         na rovnaký zisk, odhad ROAS kampaní so zľavou a najnižší cieľ, ktorý ešte nie je stratový.
     po (deň po akcii)
       Rozpočty zmenené od začiatku akcie (archív zmien, pred → teraz), promo podklady a texty akcie, ktoré ešte bežia,
       vianočné texty, stropy CPC a sezónne úpravy po konci akcie.
@@ -45,8 +47,16 @@ POUŽITIE
     python3 scripts/promo_readiness.py --client notebookbazar --event 2026-11-27:2026-11-30 --phase den  # v deň akcie
     python3 scripts/promo_readiness.py --client notebookbazar --event 2026-11-27:2026-11-30 --phase den \
         --last-year 2025-11-28:2025-12-01 --items "notebook|thinkpad"                         # aj vlaňajšok a produkty
+    python3 scripts/promo_readiness.py --client notebookbazar --event 2026-11-27:2026-11-30 --discount 25 [--sale-share 60]
+                                                            # zľava a bod zvratu; s --phase den aj ROAS od začiatku akcie
+
+    --discount      zľava v % (marža, DPH a vratky z konfigurácie účtu, inak --margin)
+    --sale-share    aký podiel tržieb tvoria zľavnené produkty v % (predvolene 100)
+    --sale-margin   marža po zľave od klienta v %, keď časť zľavy hradí dodávateľ (inak sa dopočíta)
 
 OBMEDZENIA
+    - Zľava a bod zvratu: odhad ROAS predpokladá rovnakú mieru konverzie a cenu za klik ako teraz. Akcia mieru zvyčajne
+      zdvihne, odhad je preto opatrný; kampaň s cieľom sa pri nižšej hodnote objednávky sama stiahne.
     - Text akcie a vianočný text sa hľadajú podľa slov (SK, CZ, HU, EN), nie podľa významu.
     - change_event siaha 30 dní dozadu; staršie zmeny štruktúry sú v archíve zmien len na úrovni kampaní.
     - Očakávaná útrata je hrubý odhad; pri účte bez vlaňajška sa ráta z dnešnej dennej útraty.
@@ -73,6 +83,7 @@ from datetime import date, datetime, timedelta
 from bidding_events import adjustment_note, eligible_for_adjustment, fetch_set, parse_range            # rovnaký priečinok
 from budget_advisor import (CAP_WINDOW_DAYS, build_client, cap_check, cell, fetch_campaigns, fetch_cpc,
                             fetch_portfolios, read_archive, sk_num)
+from change_impact import margin_setup, returns_text
 from daily_check import fetch_account_budgets
 from landing_page_priority import ga4_realtime, ga4_report
 from search_structure import load_accounts
@@ -102,6 +113,7 @@ CPC_UP = 0.20               # CPC o 20 % vyššie než v porovnávanom dni…
 CLICKS_FLAT = 0.05          # …pri klikoch nanajvýš +5 % = ďalšie peniaze už len zdražujú
 TOP_ITEMS = 10              # najpredávanejšie produkty dnes
 PAID_SOURCE = "google / cpc"
+SALE_LAG_DAYS = 7           # ROAS na odhad zľavy bez posledných 7 dní, konverzie ešte dobiehajú
 
 
 # ---------- čisté výpočty ----------
@@ -428,6 +440,101 @@ def cpc_note(t_clicks: float, t_cost: float, r_clicks: float, r_cost: float, lab
 
 
 # ---------- čítanie ----------
+
+def sale_math(margin: float, discount: float, share: float = 1.0, divisor: float = 1.0,
+              sale_margin: float | None = None) -> dict:
+    """Čo zľava spraví s maržou (podiely 0–1). `share` = podiel zľavnených produktov na tržbách, `divisor` = DPH ÷
+    (1 − vratky), `sale_margin` = marža zľavnených produktov po zľave od klienta, inak (marža − zľava) ÷ (1 − zľava).
+
+    keep      – koľko z dnešnej hodnoty ostane pri rovnakých objednávkach
+    margin    – marža celého mixu po zľave
+    breakeven – ROAS, pri ktorom je zisk po reklame nula (None pri nulovej alebo zápornej marži)
+    more      – o koľko viac objednávok treba na rovnaký hrubý zisk (None, ak ho nevráti žiadny objem)"""
+    item = sale_margin if sale_margin is not None else (margin - discount) / (1 - discount)
+    keep = 1 - share * discount
+    gross = (1 - share) * margin + share * (1 - discount) * item      # hrubý zisk na 1 € dnešných tržieb
+    blended = gross / keep
+    return {"keep": keep, "item_margin": item, "margin": blended, "breakeven": divisor / blended if blended > 0 else None,
+            "more": margin / gross - 1 if gross > 0 else None}
+
+
+def sale_verdict(roas: float | None, target: float | None, s: dict) -> str:
+    """Čo s cieľom kampane počas zľavy. Cieľ je priemer, preto spodná hranica nie je odporúčaná hodnota."""
+    be = s["breakeven"]
+    if be is None:
+        return "pri tejto zľave sa na objednávke nezarába ani bez reklamy; reklamu nepridávať"
+    if target and target < be:
+        return f"cieľ je pod bodom zvratu pri zľave; na akciu ho zvýšiť aspoň na {be * 100:.0f} %"
+    if roas is None:
+        return "bez konverzií, nehodnotí sa"
+    if roas * s["keep"] < be:
+        return "odhad je pod bodom zvratu: cieľ neznižovať, rozpočet nepridávať, kým miera konverzie nestúpne"
+    if not target:
+        return f"nad bodom zvratu; bez cieľa sledovať ROAS od začiatku akcie oproti {be * 100:.0f} %"
+    if target > roas * s["keep"]:
+        return f"priestor je: odhad nedosiahne dnešný cieľ, znížiť sa dá najviac na {be * 100:.0f} %, radšej s rezervou"
+    return f"cieľ nechať (znižovať najviac na {be * 100:.0f} %); ak kampaň míňa celý rozpočet, skôr rozpočet"
+
+
+def print_sale(ga, cid: str, camps: dict, minfo: dict, s: dict, discount: float, share: float, yday: date) -> None:
+    """Časť 8 fázy pred."""
+    end = yday - timedelta(days=SALE_LAG_DAYS)
+    start = end - timedelta(days=29)
+    print(f"\n## 8. Zľava {discount * 100:.0f} % a bod zvratu\n")
+    print(sale_summary(minfo, s, share))
+    now = fetch_roas(ga, cid, start, end)
+    print(f"\n| Kampaň | ROAS {start.day}. {start.month}. – {end.day}. {end.month}. | Odhad so zľavou | Cieľ | Čo s tým |\n|---|---:|---:|---:|---|")
+    for k, c in camps.items():
+        cost, value = now.get(k, (0.0, 0.0))
+        if not cost:
+            continue
+        roas = value / cost if value else None
+        target = c["target"] if c.get("target_kind") == "roas" else None
+        print(f"| {cell(c['name'])} | {pct(roas)} | {pct(roas * s['keep'] if roas else None)} | {pct(target)} | "
+              f"{sale_verdict(roas, target, s)} |")
+    print("\nOdhad = rovnaké objednávky a kliky, len nižšia cena; akcia mieru konverzie zvyčajne zdvihne, preto je opatrný. "
+          "Platí pre kampane, ktoré nesú zľavnené produkty. Bod zvratu je hranica, nie cieľ: krok cieľa je aj na akciu najviac "
+          "20 %, potom sa vracia späť. Verdikt nie je pokyn: rozpočet a Promotion mode rieši časť 0 a 1. "
+          "**Pravidlo zastavenia zapíš pred akciou:** ROAS od jej začiatku oproti bodu zvratu, kto ho denne pozrie a čo urobí "
+          "(`--phase den --discount`).")
+
+
+def sale_summary(minfo: dict, s: dict, share: float) -> str:
+    """Marža pred a po zľave, bod zvratu a potrebný nárast objednávok."""
+    if s["breakeven"] is None:
+        return (f"Marža {minfo['margin'] * 100:.0f} % klesne na {s['margin'] * 100:.0f} %: na objednávke sa nezarobí nič ani bez "
+                "reklamy. Over s klientom, či časť zľavy nehradí dodávateľ (`--sale-margin`).")
+    return (f"Marža {minfo['margin'] * 100:.0f} % → **{s['margin'] * 100:.0f} %**"
+            + (f" (zľavnené produkty {s['item_margin'] * 100:.0f} %, tvoria {share * 100:.0f} % tržieb)" if share < 1 else "")
+            + f". Bod zvratu ROAS {minfo['vat'] / minfo['margin'] * 100:.0f} % → **{s['breakeven'] * 100:.0f} %**"
+            + returns_text(minfo) + f". Na rovnaký hrubý zisk treba o **{s['more'] * 100:.0f} % viac objednávok**.")
+
+
+def print_sale_day(ga, cid: str, camps: dict[str, str], minfo: dict, s: dict, share: float, start: date, yday: date) -> None:
+    """ROAS od začiatku akcie oproti bodu zvratu pri zľave (fáza den)."""
+    print("\n## Zľava: ROAS od začiatku akcie\n")
+    print(sale_summary(minfo, s, share))
+    if yday < start:
+        print("\nAkcia beží prvý deň, porovnanie bude od zajtra.")
+        return
+    rows = fetch_roas(ga, cid, start, yday)
+    print(f"\n| Kampaň | Náklady {start.day}. {start.month}. – {yday.day}. {yday.month}. | ROAS | Oproti bodu zvratu |\n|---|---:|---:|---|")
+    for k, (cost, value) in sorted(rows.items(), key=lambda x: -x[1][0]):
+        if cost:
+            be = s["breakeven"]
+            state = "—" if be is None else "nad ním" if value / cost >= be else "**pod ním**"
+            print(f"| {cell(camps.get(k, k))} | {sk_num(cost)} | {pct(value / cost)} | {state} |")
+    print("\nKonverzie posledných dní ešte dobiehajú, skutočný ROAS bude vyšší. Pri pár objednávkach na kampaň rozhoduj podľa "
+          "účtu spolu. Keď je pod bodom zvratu aj bez posledných 3 dní: vrátiť rozpočet alebo zvýšiť cieľ (návrh na schválenie).")
+
+
+def fetch_roas(ga, customer_id: str, start: date, end: date) -> dict[str, tuple[float, float]]:
+    """Kampaň → (náklady, hodnota konverzií) za obdobie."""
+    return {str(r.campaign.id): (r.metrics.cost_micros / 1e6, r.metrics.conversions_value)
+            for r in ga.search(customer_id=customer_id, query=f"""SELECT campaign.id, metrics.cost_micros,
+                 metrics.conversions_value FROM campaign WHERE segments.date BETWEEN '{start}' AND '{end}'
+                 AND campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE'""")}
+
 
 def fetch_budget_days(ga, customer_id: str, end: date) -> dict[str, list[float]]:
     start = end - timedelta(days=6)
@@ -884,7 +991,15 @@ def main() -> int:
     ap.add_argument("--last-year", help="den: vlaňajšia akcia OD:DO na porovnanie dňa s rovnakým poradím, napr. "
                                         "2025-11-28:2025-12-01")
     ap.add_argument("--items", help="den: produkty akcie podľa názvu (regulárny výraz, bez ohľadu na veľkosť písmen)")
+    ap.add_argument("--discount", type=float, help="zľava v %%: marža a bod zvratu pri nej (časť 8)")
+    ap.add_argument("--sale-share", type=float, default=100, help="podiel zľavnených produktov na tržbách v %%")
+    ap.add_argument("--sale-margin", type=float, help="marža zľavnených produktov po zľave v %% od klienta")
+    ap.add_argument("--margin", type=float, help="bežná marža v %% (inak pole `margin` účtu)")
     args = ap.parse_args()
+    if args.discount is not None and not 0 < args.discount < 95:
+        ap.error("--discount je zľava v percentách, napr. 25")
+    if not 0 < args.sale_share <= 100:
+        ap.error("--sale-share je podiel tržieb v percentách, 1 až 100")
     account = next((a for a in load_accounts() if a["client"] == args.client), None)
     if not account:
         print(f"Klient {args.client} nie je v operations/daily-check-config.json.", file=sys.stderr)
@@ -893,14 +1008,27 @@ def main() -> int:
     cid, prefix = account["customer_id"], account.get("campaign_prefix")
     start, end = parse_range(args.event)
     today = date.today()
+    sale = minfo = None
+    if args.discount is not None:
+        minfo = margin_setup(account, args.margin)
+        if minfo["margin"] is None:
+            print("Zľavu bez marže spočítať nejde: opýtaj sa klienta na maržu po zľave (playbook, krok 0) a zadaj --margin, "
+                  "alebo doplň pole `margin` účtu. Zvyšok kontroly beží bez nej.\n")
+        else:
+            sale = sale_math(minfo["margin"], args.discount / 100, args.sale_share / 100, minfo["vat"],
+                             args.sale_margin / 100 if args.sale_margin is not None else None)
     yday = today - timedelta(days=1)
     if args.phase == "den":
         print(f"\n# {account.get('name') or args.client} — deň akcie {start} až {end}\n")
         print("Len čítanie. Postup pri náleze: `operations/playbooks/akcia-skill.md`, krok 3.\n")
         texts, reviews = fetch_texts(ga, cid)
-        return day_check(ga, cid, account, fetch_promos(ga, cid), reviews, start, end,
+        code = day_check(ga, cid, account, fetch_promos(ga, cid), reviews, start, end,
                          last_year=parse_range(args.last_year) if args.last_year else None,
                          items_re=re.compile(args.items, re.I) if args.items else None)
+        if sale:
+            print_sale_day(ga, cid, {k: c["name"] for k, c in fetch_campaigns(ga, cid, prefix).items()}, minfo, sale,
+                           args.sale_share / 100, start, yday)
+        return code
     currency = next(iter(ga.search(customer_id=cid, query="SELECT customer.currency_code FROM customer"))).customer.currency_code
     camps = fetch_campaigns(ga, cid, prefix)
     portfolios = fetch_portfolios(ga, cid)
@@ -1075,6 +1203,12 @@ def main() -> int:
               f"(je na chyby merania), na akciu je sezónna úprava")
     if not near and not near_ex:
         print("Žiadne." + (" Výšku úpravy z vlastných dát: `bidding_events.py season`." if args.phase == "pred" else ""))
+
+    if args.phase == "pred" and sale:
+        print_sale(ga, cid, camps, minfo, sale, args.discount / 100, args.sale_share / 100, yday)
+    elif args.phase == "pred" and account.get("metric") == "value" and args.discount is None:
+        print("\n## 8. Zľava a bod zvratu\n\nNepočítané: pridaj `--discount <zľava v %>` (a `--sale-share`, keď v akcii nie je "
+              "všetko). Zľava zdvihne bod zvratu viac, než sa zdá.")
 
     if args.phase == "po":
         print("\n## 4. Rozpočty zmenené od začiatku akcie (archív zmien)\n")

@@ -9,10 +9,34 @@ Podklady: fázy sezóny a postup počas BF v `references/operations-tactics.md`;
 pravidlá sezónnej úpravy v `bidding-strategy-selector-skill.md`, sekcia „Vylúčenia dát a sezónne úpravy“; feed pred
 akciou v `feed-audit-skill.md`, sekcia „Pred Black Friday a veľkou akciou“. Pri rozpore platia playbooky.
 
+## 0. Otázky klientovi a bod zvratu pri zľave
+
+Klient napíše „od piatka 25 % zľava, potlačte reklamy, rozpočet nie je problém“. Skôr než otvoríš účet, vypýtaj si
+tri veci, jednou vetou každú:
+1. **Marža zľavnených produktov po zľave** (a či v nej je doprava, poplatky a či časť zľavy hradí dodávateľ).
+2. **Odkedy dokedy platia ceny na webe a vo feede** (`sale_price`, `sale_price_effective_date`; `price` ostáva pôvodná).
+3. **Koľko najviac navyše za celú akciu.** „Nie je problém“ nie je suma. Zisti aj, či ju chce minúť, alebo len dovoliť.
+
+Potom `python3 scripts/promo_readiness.py --client <klient> --event OD:DO --discount 25 [--sale-share 60] [--sale-margin 25]`,
+časť 8 (bez marže v konfigurácii `--margin`):
+- **Marža po zľave = (marža − zľava) ÷ (1 − zľava).** Zo 40 % je pri zľave 25 % len 20 %, bod zvratu sa zdvihne
+  z 250 na 500 % a na rovnaký hrubý zisk treba o 167 % viac objednávok. Klient uvádza vyššiu maržu? Over prečo.
+- **Cieľ** počas zľavy nikdy pod bod zvratu pri zľave, radšej s rezervou (cieľ je priemer, časť klikov je pod ním).
+  Krok najviac 20 % a po akcii späť. Kampaň, ktorej odhad je už pod bodom zvratu, cieľ neznižuje.
+- **Rozpočet pridaj len kampani, ktorá ho míňa celý** a stráca pre rozpočet zobrazenia (PMax: čerpanie 95 %+).
+- **Pravidlo zastavenia zapíš pred spustením:** ROAS od začiatku akcie oproti bodu zvratu pri zľave, kto ho denne
+  pozrie, čo urobí a deň návratu (`--phase den --discount`, termín do `terminy.csv`). Posledné 3 dni sú len včasné
+  varovanie, konverzie dobiehajú.
+- **Search spusti, keď sú ceny na webe, Shopping a PMax, keď sú vo feede.** Podklady bežiacej PMax počas akcie nemeň.
+  Odkaz na akciu pridaný na kampaň nahradí odkazy z účtu: over, čo sa stratí.
+
+**Odpoveď klientovi:** `references/operations-tactics.md`, „Odpoveď na otázku klienta“.
+
 ## Kalendár
 
 | Kedy | Čo | Nástroj |
 |---|---|---|
+| hneď ako sa o akcii dozvieš | tri otázky klientovi, bod zvratu pri zľave, pravidlo zastavenia (krok 0) | `promo_readiness.py --discount` |
 | 3 týždne pred | retrospektíva minulej akcie, výška sezónnej úpravy, feed audit | `bidding_events.py retro`, `season`, `/feed-audit` |
 | týždeň pred | kontrola pripravenosti, rozpočty a texty pripravené, posledné zmeny | `promo_readiness.py --phase pred` |
 | 3–4 dni pred | texty akcie, vianočné texty a promo podklady schválené | `promo_readiness.py` (časť 5) |
@@ -139,6 +163,7 @@ akcie. Chyba merania v deň akcie stojí najviac a denná kontrola (`CONV_DROP`)
 - **Pri chybe merania kampane nebrzdi podľa ROAS v Ads** (Smart Bidding nevidí predaj, no predaj ide). Po oprave
   zváž vylúčenie dát na okno výpadku (`bidding_events.py`, playbook biddingu, „Vylúčenia dát a sezónne úpravy“).
 - **Schválenie:** text alebo promo podklad zamietnutý počas akcie oprav hneď.
+- **Pravidlo zastavenia:** pridaj `--discount <zľava>`, skript ukáže ROAS od začiatku akcie oproti bodu zvratu pri zľave.
 
 **Ťahá akcia?** (časť 2 toho istého behu). Spúšťaj popoludní: GA4 má dnešné dáta s oneskorením 3–4 h (o 19:00
 približne do 15:00), ranný beh ukáže len noc. Útratu v Ads má skript takmer hneď.

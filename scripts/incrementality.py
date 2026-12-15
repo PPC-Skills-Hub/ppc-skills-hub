@@ -137,6 +137,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
+from change_impact import value_divisor                                    # rovnaký priečinok
 from budget_advisor import cell, sk_num                                    # rovnaký priečinok
 from landing_page_priority import ga4_report, is_brand_campaign            # rovnaký priečinok
 from ngram_search_terms import build_client, fold                          # rovnaký priečinok
@@ -1205,7 +1206,7 @@ def render_estimate(res: dict) -> str:
     lead = spec["lead"]
     s0, s1 = res["share_window"]
     h0, h1 = res["history"]
-    margin, vat = acc.get("margin"), acc.get("value_vat") or 1.0
+    margin, vat = acc.get("margin"), value_divisor(acc)
     target_cpa = res["client_cfg"].get("target_cpa")
     breakeven = target_cpa if lead else (vat / margin if margin else None)
     ads_cur, ga4_cur, currency_ok = res["currency"]
@@ -1236,7 +1237,7 @@ def render_estimate(res: dict) -> str:
         out.append("**Potrebný IF** = bod zvratu ÷ ROAS v Ads: aká časť vykázaných tržieb musí byť naozaj vďaka "
                    "kampani, aby pokryla náklady na reklamu. Nepotrebuje žiadny predpoklad; skutočný IF ním nepoznáme." +
                    (f" Bod zvratu ROAS {sk_num(breakeven, 2)} (marža {pct(margin)}"
-                    f"{', hodnoty s DPH' if vat > 1 else ''})." if breakeven else
+                    f"{', hodnoty s DPH' if (acc.get('value_vat') or 1) > 1 else ''}{', po odpočte vratiek' if acc.get('returns') else ''})." if breakeven else
                     " Marža klienta nie je v `daily-check-config.json`, potrebný IF chýba."))
     out += ["", "**Scenár typu** = pásmo IF podľa typu kampane zo zdrojov (konfigurácia, s uvedeným zdrojom). Nie je to "
             "interval pravdepodobnosti ani hodnota nameraná na účte. Príspevok po reklame nie je čistý zisk firmy.", "",
