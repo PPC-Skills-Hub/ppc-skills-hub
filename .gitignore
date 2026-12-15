@@ -63,3 +63,6 @@ app/data/
 # sú v operations/api-zapisy/. Sleduje sa len kostra priečinka.
 operations/cakajuce-zmeny/*.json
 operations/cakajuce-zmeny/*.tmp
+
+# PDF mesačného reportu vyrobí report_page.py znova zo stránky a snímky čísel, ktoré sa verzionujú.
+clients/*/reports/mesacny/*.pdf

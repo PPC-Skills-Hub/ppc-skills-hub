@@ -129,7 +129,7 @@ python3 scripts/report_page.py --client <klient> --month YYYY-MM --comment <kome
   nemenia, kým nedáš `--refresh`; ten použi tesne pred odoslaním, lebo konverzie dobiehajú, a text potom skontroluj znova.
 - **Poistky:** interný úvod a „Interné poznámky“ sa na stránku nedostanú (komentár musí mať v úvode čiaru `---`). Pri FAIL
   kontroly textu alebo pri mieste [overiť] stránka nevznikne; `--draft` ju vytvorí s pásom NÁVRH, klientovi sa neposiela.
-- **Názvy kampaní pre klienta** doplň v `operations/report-page-config.json` (skript vypíše tie, ktoré odvodil sám bez
+- **Názvy kampaní pre klienta** doplň v `operations/report-page/config.json` (skript vypíše tie, ktoré odvodil sám bez
   diakritiky). Lead genu tam patria aj udalosti GA4, ktoré sú kontaktom, a cesta k evidencii dopytov.
 - **Viac pohľadov na tržby (e-shop):** Google Ads, GA4 (návštevy google / cpc) a e-shop po stornách a vratkách. Čísla
   sa nezhodujú a nemajú: Ads ráta ku dňu kliku a pripíše si aj neskorší nákup, GA4 podľa návštevy, pri ktorej nákup
@@ -142,10 +142,17 @@ python3 scripts/report_page.py --client <klient> --month YYYY-MM --comment <kome
   dopyty. Skript z nej berie len počty. Pozri dátum uloženia CSV, ktorý vypíše: starší než koniec mesiaca nie je úplný.
 - **Zmenilo sa meranie medzi mesiacmi** (časť 3 skriptu): percentá zmeny konverzií v tabuľke kampaní vtedy klamú; povedz
   to v komentári jednou vetou.
-- **Farebná podoba** (`--look farebna`, súbor `YYYY-MM-farebna.html`): ten istý obsah a čísla, navyše okná metrík s vývojom za
-  rok, tržby a náklady v jednom grafe, krivka návratnosti a podiel skupín na nákladoch a tržbách. Skupiny určuje tretí údaj
-  pravidla `campaigns` v konfigurácii. Odseky zhrnutia, ktoré začínajú tučným menom skupiny, dostanú jej farbu z grafu.
-- **Odoslanie:** súbor alebo PDF (tlač z prehliadača). Zverejnenie ako odkaz (artefakt na claude.ai) len na výslovný
+- **Jedna šablóna pre všetkých klientov** (`scripts/report_page_template.py`): farby, písma a poradie sekcií sú rovnaké, farby ani
+  logo klienta sa nepoužívajú. Skupiny v „Kam išli peniaze“ určuje tretí údaj pravidla `campaigns` v konfigurácii. Odseky
+  zhrnutia, ktoré začínajú tučným menom skupiny, dostanú jej farbu z grafu. Rovnaký beh vyrobí aj PDF (A4, potrebuje Chrome
+  alebo Edge); PDF sa neverzionuje, dá sa vyrobiť znova.
+- **Artefakt (len na výslovný pokyn pri konkrétnom klientovi):** `publish_files` s `index.html` (= `YYYY-MM.html`) a PDF pod jeho
+  vlastným názvom, potom `declare_capabilities` `{"downloads": {}}`. Ďalší mesiac do toho istého artefaktu (slug a verzia), nové
+  PDF pridať a staré odobrať cez `remove`; slug si zapíš do briefu klienta.
+- **PDF z artefaktu:** tlač v artefakte nefunguje a uloženie súboru dostanú len ľudia z organizácie vlastníka, klient
+  s verejným odkazom tlačidlo nevidí. Pre klienta preto nahraj PDF na Disk, zdieľaj ho odkazom a stránku vyrob s
+  `--pdf-link <odkaz>`; tlačidlo potom funguje každému. Iná možnosť je PDF poslať v e-maile.
+- **Odoslanie:** súbor alebo PDF. Zverejnenie ako odkaz (artefakt na claude.ai) len na výslovný
   pokyn pri konkrétnom klientovi: stránka nesie jeho obchodné čísla a verejný odkaz otvorí každý, kto ho má. Zdieľanie
   zapína človek. Ďalší mesiac sa publikuje do toho istého artefaktu, aby odkaz ostal rovnaký.
 - Len mesiac, nie štvrťrok; len Google Ads.

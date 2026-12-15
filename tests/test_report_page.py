@@ -6,10 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import report_page as rp  # noqa: E402
+import report_page_template as tpl  # noqa: E402
 from client_text_check import client_part  # noqa: E402
 
 START, END = date(2026, 11, 1), date(2026, 11, 30)
-PLAIN = {"color": rp.DEFAULT_COLOR, "logo": None, "font": None}
 
 
 def metrics(cost, value=0.0, conv=0.0, clicks=100):
@@ -35,7 +35,7 @@ class Comment(unittest.TestCase):
           "- **6. 11.** zmena\n\n### Ďalšie kroky v decembri\n\n- krok\n\n---\n\n## Interné poznámky (nevkladať)\n\nTAJNE2\n")
 
     def test_internal_text_never_reaches_page(self):
-        page = rp.build(sample(), client_part(self.MD, None, False), {}, PLAIN)
+        page = rp.build(sample(), client_part(self.MD, None, False), {})
         self.assertNotIn("TAJNE", page)
         self.assertIn("Hlavný text.", page)
 
@@ -82,7 +82,7 @@ class Store(unittest.TestCase):
 
     def test_without_source_is_not_called_ads(self):
         s = rp.store_summary("Dátum,Suma\n2026-11-03,100\n", START, END, None)
-        page = rp.build(sample(), "", {}, PLAIN, store=s)
+        page = rp.build(sample(), "", {}, store=s)
         self.assertIn("E-shop spolu, všetky zdroje", page)
 
 
@@ -97,17 +97,17 @@ class Leads(unittest.TestCase):
 
 class Page(unittest.TestCase):
     def test_brand_is_separate_and_ratio_from_sums(self):
-        text = rp.visible_text(rp.campaigns(sample(), {}, "€"))
+        text = rp.visible_text(tpl.campaigns(sample(), {}, "€"))
         self.assertIn("Spolu bez brandu", text)
         self.assertIn("222 %", text)           # 200 / 90, nie priemer pomerov
 
     def test_vat_column(self):
-        text = rp.visible_text(rp.build(sample(), "", {}, PLAIN, vat=1.23))
+        text = rp.visible_text(rp.build(sample(), "", {}, vat=1.23))
         self.assertIn("200 €", text)           # 246 / 1,23
 
     def test_self_contained(self):
-        page = rp.build(sample(), "text", {}, PLAIN)
-        self.assertNotRegex(page, r"(src|href)=['\"]https?:")
+        page = rp.build(sample(), "text", {})
+        self.assertNotRegex(page, r"(src|href)=['\"]https?:|url\(https?:")
 
     def test_campaign_label_hides_internal_name(self):
         c = {"name": "s_conv_troas360_sk_zahradne-brany", "channel": "SEARCH"}
@@ -121,36 +121,45 @@ class Page(unittest.TestCase):
     def test_axis_fits_forints(self):
         self.assertEqual([rp.axis_num(7.5e6), rp.axis_num(750000), rp.axis_num(1e6)], ["7,5 mil.", "750 000", "1 mil."])
 
-    def test_low_contrast_color(self):
-        self.assertLess(rp.contrast_on_white("#ffe000"), 3)
-        self.assertGreater(rp.contrast_on_white("#0073ba"), 3)
 
-
-class RichLook(unittest.TestCase):
+class Template(unittest.TestCase):
     CFG = {"campaigns": [["okna", "Okná – vyhľadávanie"], ["brand", "Brand (X)"]]}
 
     def page(self, text="", **kw):
-        return rp.build(kw.pop("data", sample()), text, self.CFG, PLAIN, look="farebna", **kw)
+        return rp.build(kw.pop("data", sample()), text, self.CFG, **kw)
 
-    def test_same_key_numbers_as_basic_look(self):
-        basic, rich = (rp.visible_text(rp.build(sample(), "", self.CFG, PLAIN, vat=1.23, look=x)) for x in ("zakladna", "farebna"))
-        for number in ("500 €", "246 €", "200 €", "222 %"):
-            self.assertIn(number, basic)
-            self.assertIn(number, rich)
+    def test_one_look_for_all_clients(self):
+        css = lambda p: p[p.index("<style>"):p.index("</style>")].split("@page")[0]
+        a, b = rp.build(sample(), "", {"title": "A"}), rp.build(sample(has_value=False), "", {"title": "B"})
+        self.assertEqual(css(a), css(b))
+
+    def test_pdf_button(self):
+        self.assertIn("data-file='x.pdf' hidden", self.page(pdf_name="x.pdf"))
+        linked = self.page(pdf_link="https://example.com/a?b=1&c=2")
+        self.assertIn("href='https://example.com/a?b=1&amp;c=2'", linked)
+        self.assertNotIn("data-file=", linked)
+
+    def test_small_groups_are_merged_and_brand_kept(self):
+        data = sample()
+        base = data["campaigns"][0]
+        data["campaigns"] = [{**base, "name": f"s_conv_sk_tema{i}", "cost": 10.0 + i} for i in range(9)] + [data["campaigns"][1]]
+        rows = tpl.groups(data, {})
+        self.assertEqual(len(rows), tpl.MAX_GROUPS)
+        self.assertEqual([g["name"] for g in rows[-2:]], ["Ostatné", "Brand"])
+        self.assertAlmostEqual(sum(g["cost"] for g in rows), sum(c["cost"] for c in data["campaigns"]))
+        self.assertEqual(len(set(tpl.group_colors(rows).values())), len(rows))
 
     def test_groups_put_brand_last_and_keep_totals(self):
-        import report_page_rich as rich
-        rows = rich.groups(sample(), self.CFG)
+        rows = tpl.groups(sample(), self.CFG)
         self.assertEqual([g["name"] for g in rows], ["Okná", "Brand"])
         self.assertEqual(sum(g["value"] for g in rows), 500)
 
     def test_text_color_matches_chart_group(self):
         text = "Úvod.\n\n**Okná** rástli.\n\n**Okná na mieru** klesli.\n\n**Niečo iné** stálo."
-        self.assertEqual(self.page(text).count(f"<div style='--k:{rp.DEFAULT_COLOR}'><p>"), 2)
+        self.assertEqual(self.page(text).count(f"<div style='--k:{tpl.PALETTE[0]}'><p>"), 2)
 
     def test_steps_drop_trailing_rule_and_escape(self):
-        import report_page_rich as rich
-        out = rich.steps("Ďalšie kroky", "- **Prvý.** text <b>\n- **Druhý.** iný\n\n---", "next")
+        out = tpl.steps("green", "Čo ďalej", "Ďalšie kroky", "- **Prvý.** text <b>\n- **Druhý.** iný\n\n---", "next")
         self.assertNotIn("---", out)
         self.assertIn("&lt;b&gt;", out)
         self.assertEqual(out.count("<li>"), 2)

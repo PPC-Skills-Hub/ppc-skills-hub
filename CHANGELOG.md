@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.38 (15. 12. 2026)
+
+- **Stránka mesačného reportu: jedna šablóna pre všetkých klientov.** Nahrádza základnú aj farebnú podobu, prepínač `--look`
+  už nie je; farby ani logo klienta sa nepoužívajú. Okná metrík, graf tržieb a nákladov, návratnosť, rozdelenie rozpočtu, porovnanie
+  zdrojov, kampane, vykonaná práca a ďalšie kroky, pre e-shop aj lead gen.
+- **PDF k stránke:** `report_page.py` vyrobí aj PDF vo formáte A4 s číslami strán (potrebuje Chrome alebo Edge). `--pdf-link` dá
+  na stránku tlačidlo s odkazom na PDF, ktoré funguje každému, kto ju otvorí.
+- **Nastavenie presunuté** z `operations/report-page-config.json` do `operations/report-page/config.json`; vlastný súbor presuň.
+
 ## 1.0.37 (15. 12. 2026)
 
 - **Stránka mesačného reportu: farebná podoba (`report_page.py --look farebna`).** Rovnaký obsah a čísla, navyše okná metrík

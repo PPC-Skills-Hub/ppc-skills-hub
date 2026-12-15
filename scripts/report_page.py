@@ -23,18 +23,27 @@ Stránka mesačného reportu pre klienta (jeden HTML súbor)
 POUŽITIE
     python3 scripts/report_page.py --client svetloshop --month 2026-11 --comment <komentár.md> [--draft]
         [--monthly-budget N] [--numbers <ďalší zdroj čísel>] [--allow <číslo>]
-        [--look farebna] [--store <objednávky.csv>] [--leads <evidencia.csv>] [--refresh] [--out <súbor.html>]
+        [--pdf-link <url>] [--store <objednávky.csv>] [--leads <evidencia.csv>] [--refresh] [--out <súbor.html>]
 
     --comment   súbor komentára v tvare z playbooku `mesacny-komentar-skill.md`
     --refresh   načítať čísla znova; bez neho sa použije uložená snímka mesiaca, aby sa po úprave textu nemenili
     --store     CSV objednávok: Dátum, Suma (alebo „Suma bez DPH“), voliteľne Vrátené, Stav, Zdroj
     --leads     CSV evidencie: Dátum, voliteľne Zdroj, Typ, Relevantnosť alebo Kvalita
 
-    Výstup: clients/<klient>/reports/mesacny/YYYY-MM.html a vedľa neho snímka čísel YYYY-MM.json.
+    --pdf-link  https odkaz na PDF (napr. na Disku); tlačidlo „Stiahnuť PDF“ potom funguje každému, kto stránku otvorí
+
+    Výstup: clients/<klient>/reports/mesacny/YYYY-MM.html, PDF <klient>-google-ads-YYYY-MM.pdf a snímka čísel YYYY-MM.json.
+
+VZHĽAD
+    Jedna šablóna pre všetkých klientov (`report_page_template.py`), farby ani logo klienta sa nepoužívajú.
+
+ARTEFAKT
+    Stránka sa dá publikovať na claude.ai tak, ako je. Tlačidlo PDF v artefakte uloží súbor priložený vedľa stránky, ale len
+    ľuďom z organizácie vlastníka (a s funkciou downloads); klient s odkazom ho nevidí, preto mu patrí --pdf-link.
 
 NASTAVENIE
-    operations/report-page-config.json (názvy kampaní pre klienta, udalosti GA4, cesty k CSV), ga4_property
-    a value_vat z operations/daily-check-config.json, farby a logo z clients/<klient>/brand/brand.json.
+    operations/report-page/config.json (názvy kampaní pre klienta, udalosti GA4, cesty k CSV, podpis), ga4_property
+    a value_vat z operations/daily-check-config.json. PDF potrebuje Chrome alebo Edge.
 
 OBMEDZENIA
     Len Google Ads, len mesiac (nie štvrťrok). Google Ads ráta konverziu ku dňu kliku a posledné týždne ešte dobiehajú,
@@ -45,12 +54,13 @@ from __future__ import annotations
 import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_guard.py)
 
 import argparse
-import base64
 import csv
 import html
 import io
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -64,11 +74,10 @@ from search_structure import load_accounts
 from text_checks import Sources, fold, source_values
 
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG = ROOT / "operations" / "report-page-config.json"
+CONFIG = ROOT / "operations" / "report-page" / "config.json"
 MONTHS = ["január", "február", "marec", "apríl", "máj", "jún", "júl", "august", "september", "október", "november",
           "december"]
 SYMBOLS = {"EUR": "€", "CZK": "Kč", "HUF": "Ft"}
-DEFAULT_COLOR = "#257de0"
 CHANNELS = {"Paid Shopping": "Nákupy Google (platené)", "Paid Search": "Platené vyhľadávanie",
             "Organic Search": "Neplatené vyhľadávanie", "Cross-network": "Viac sietí Googlu (napr. Performance Max)",
             "Paid Social": "Platené sociálne siete", "Direct": "Priame návštevy", "Referral": "Odkazy z iných webov",
@@ -361,44 +370,6 @@ def axis_num(v: float) -> str:
     return f"{sk_num(v / 1e6, 2).rstrip('0').rstrip(',')} mil." if v >= 1e6 else sk_num(v)
 
 
-def column_chart(title: str, points: list[tuple[str, float]], unit: str) -> str:
-    """Stĺpce po mesiacoch, posledný (hodnotený) zvýraznený. Hodnoty aj v bublinke a v tabuľke pod grafmi."""
-    w, h, left, top, bottom = 520, 210, 60, 22, 26
-    peak = nice_max(max(v for _, v in points))
-    band = (w - left) / len(points)
-    bar = min(24.0, band * 0.66)
-    y = lambda v: top + (h - top - bottom) * (1 - v / peak)
-    out = [f"<figure><figcaption>{html.escape(title)}</figcaption><svg viewBox='0 0 {w} {h}' role='img' "
-           f"aria-label='{html.escape(title, quote=True)}'>"]
-    for t in (0, peak / 2, peak):
-        out.append(f"<line class='{'axis' if not t else 'grid'}' x1='{left}' x2='{w}' y1='{y(t):.1f}' y2='{y(t):.1f}'/>"
-                   f"<text x='{left - 8}' y='{y(t) + 4:.1f}' text-anchor='end'>{axis_num(t)}</text>")
-    for i, (label, v) in enumerate(points):
-        x, last = left + band * i + (band - bar) / 2, i == len(points) - 1
-        yy, base = y(v), y(0)
-        r = min(4, base - yy)
-        shape = (f"M{x:.1f},{base:.1f}V{yy + r:.1f}q0,-{r:.1f} {r:.1f},-{r:.1f}h{bar - 2 * r:.1f}q{r:.1f},0 {r:.1f},{r:.1f}"
-                 f"V{base:.1f}Z")
-        tip = f"{sk_num(v)}{' ' + unit if unit else ''}"
-        out.append(f"<g class='bar{' now' if last else ''}' tabindex='0' data-v='{html.escape(tip, quote=True)}' "
-                   f"data-l='{label}' aria-label='{label}: {html.escape(tip, quote=True)}'>"
-                   f"<rect class='hit' x='{left + band * i:.1f}' y='{top}' width='{band:.1f}' height='{h - top - bottom}'/>"
-                   + (f"<path d='{shape}'/>" if v > 0 else "")
-                   + (f"<text class='val' x='{x + bar / 2:.1f}' y='{yy - 6:.1f}' text-anchor='{'end' if last and len(points) > 8 else 'middle'}'"
-                      f"{f' dx={bar / 2:.0f}' if last and len(points) > 8 else ''}>{sk_num(v)}</text>" if last else "") + "</g>")
-        if len(points) <= 7 or (len(points) - 1 - i) % 3 == 0:
-            out.append(f"<text x='{x + bar / 2:.1f}' y='{h - 8}' text-anchor='middle'>{label}</text>")
-    return "".join(out) + "</svg></figure>"
-
-
-def bar_list(rows: list[tuple[str, float]], unit: str) -> str:
-    peak = max(v for _, v in rows) or 1
-    return "<div class='bars'>" + "".join(
-        f"<div class='row'><span class='name'>{html.escape(n)}</span><span class='track'>"
-        f"<i style='width:{max(v / peak * 100, 0.6 if v else 0):.1f}%'></i><b>{sk_num(v)}{' ' + unit if unit else ''}</b></span></div>"
-        for n, v in rows) + "</div>"
-
-
 def campaign_label(c: dict, cfg: dict) -> str:
     for part, label, *_ in cfg.get("campaigns", []):       # tretí údaj = skupina v grafe farebnej podoby
         if part in c["name"]:
@@ -408,275 +379,96 @@ def campaign_label(c: dict, cfg: dict) -> str:
     return f"{theme[:1].upper()}{theme[1:]} – {KINDS.get(c['channel'], 'kampaň')}"
 
 
-def contrast_on_white(color: str) -> float:
-    v = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-    r, g, b = (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v)
-    return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
-
-
-def branding(client: str) -> dict:
-    """Farba, logo a nadpisové písmo z brand manuálu; farba s malým kontrastom sa nahradí predvolenou."""
-    folder = ROOT / "clients" / client / "brand"
-    out = {"color": DEFAULT_COLOR, "logo": None, "font": None}
-    if not (folder / "brand.json").exists():
-        return out
-    b = json.loads((folder / "brand.json").read_text(encoding="utf-8"))
-    color = (b.get("farby") or {}).get("primarna", "")
-    if re.fullmatch(r"#[0-9a-fA-F]{6}", color) and contrast_on_white(color) >= 3:
-        out["color"] = color
-    accent = (b.get("farby") or {}).get("akcent", "")
-    if re.fullmatch(r"#[0-9a-fA-F]{6}", accent) and contrast_on_white(accent) >= 3:
-        out["accent"] = accent
-    logo = (b.get("loga") or {}).get("farebne")
-    if logo and (folder / logo).exists() and logo.lower().endswith((".png", ".jpg", ".svg")):
-        kind = {"png": "png", "jpg": "jpeg", "svg": "svg+xml"}[logo.lower().rsplit(".", 1)[1]]
-        out["logo"] = f"data:image/{kind};base64," + base64.b64encode((folder / logo).read_bytes()).decode()
-    head = (b.get("pisma") or {}).get("nadpis") or {}
-    font = folder / "fonts" / head.get("subor", "-")
-    if font.exists() and font.stat().st_size < 400_000:
-        out["font"] = (head["rodina"], base64.b64encode(font.read_bytes()).decode())
-    return out
-
-
 # ---------- sekcie ----------
 
-def purchases(data: dict) -> float:
-    return sum(a["months"]["main"] for a in data["mix"].values() if a["category"] == "PURCHASE")
+def purchases(data: dict, period: str = "main") -> float:
+    return sum(a["months"][period] for a in data["mix"].values() if a["category"] == "PURCHASE")
 
 
-def tiles(data: dict, budget: float | None, cur: str) -> str:
-    m, p, y = (data["sums"][k] for k in ("M", "P", "Y"))
-    def tile(label, value, a=None, b=None, yb=None, note=""):
-        bits = [f"{delta(a, b)} oproti minulému mesiacu" if a is not None and b else "",
-                f"{delta(a, yb)} medziročne" if a is not None and yb else "", note]
-        return (f"<div class='tile'><span>{label}</span><strong>{value}</strong>"
-                + "".join(f"<small>{b_}</small>" for b_ in bits if b_) + "</div>")
-    spent = f"{sk_num(m['cost'] / budget * 100)} % mesačného rozpočtu {sk_num(budget)} {cur}" if budget else ""
-    out = [tile("Náklady na reklamu", f"{sk_num(m['cost'])} {cur}", m["cost"], p["cost"], y["cost"], spent)]
-    cpc = lambda s: s["cost"] / s["clicks"] if s["clicks"] else 0
-    roas = lambda s: s["value"] / s["cost"] if s["cost"] else 0
-    if data["has_value"]:
-        out += [tile("Tržby z reklám", f"{sk_num(m['value'])} {cur}", m["value"], p["value"], y["value"]),
-                tile("Návratnosť (ROAS)", ratio(m["value"], m["cost"]), roas(m), roas(p), roas(y),
-                     f"z 1 {cur} reklamy {sk_num(roas(m), 2)} {cur} tržieb"),
-                tile("Nákupy", sk_num(purchases(data)),
-                     purchases(data), sum(a["months"]["prev"] for a in data["mix"].values() if a["category"] == "PURCHASE"))]
-    else:
-        out += [tile("Kliknutia na web", sk_num(m["clicks"]), m["clicks"], p["clicks"], y["clicks"]),
-                tile("Cena za kliknutie", f"{sk_num(cpc(m), 2)} {cur}", cpc(m), cpc(p), cpc(y))]
-        cost = f"{sk_num(m['cost'] / m['conv'], 2)} {cur} za konverziu" if m["conv"] >= MIN_CONV_COST else ""
-        out.append(tile("Konverzie", sk_num(m["conv"], 1 if m["conv"] % 1 else 0), m["conv"], p["conv"], y["conv"], cost))
-    return f"<section class='tiles'>{''.join(out)}</section>"
-
-
-def trend(data: dict, cur: str) -> str:
-    end = data["periods"]["M"][1]
-    months = [(k, v) for k, v in sorted(data["months"].items()) if v["cost"] > 0 and k <= end]
-    if len(months) < 2:
-        return ""
-    lab = lambda k: f"{int(k[5:7])}/{k[2:4]}"
-    second, unit, key = ("Tržby z reklám", cur, "value") if data["has_value"] else ("Kliknutia na web", "", "clicks")
-    charts = column_chart(f"{second}{f' ({unit})' if unit else ''}", [(lab(k), v[key]) for k, v in months], unit) \
-        + column_chart(f"Náklady na reklamu ({cur})", [(lab(k), v["cost"]) for k, v in months], cur)
-    last = "ROAS" if data["has_value"] else "Cena za kliknutie"
-    rows = [[lab(k), f"{sk_num(v['cost'])} {cur}", f"{sk_num(v[key])}{' ' + unit if unit else ''}",
-             ratio(v["value"], v["cost"]) if data["has_value"] else
-             (f"{sk_num(v['cost'] / v['clicks'], 2)} {cur}" if v["clicks"] else "—")] for k, v in reversed(months)]
-    return (f"<section><h2>Vývoj po mesiacoch</h2><div class='charts'>{charts}</div><details><summary>Čísla v tabuľke</summary>"
-            + table(["Mesiac", "Náklady", second, last], rows) + "</details></section>")
-
-
-def views_shop(data: dict, store: dict | None, vat: float | None, cur: str) -> str:
-    cost, ads, ga4 = data["sums"]["M"]["cost"], data["sums"]["M"]["value"], data.get("ga4")
-    rows, notes = [], []
-    def add(name, v, orders):
-        rows.append([name, f"{sk_num(v)} {cur}", *([f"{sk_num(v / vat)} {cur}"] if vat else []), sk_num(orders), ratio(v, cost)])
-    add("Google Ads", ads, purchases(data))
-    notes.append("<strong>Google Ads</strong> pripíše nákup reklame, na ktorú zákazník klikol, aj keď nakúpil až o niekoľko "
-                 "dní pri ďalšej návšteve. Podľa tohto čísla sa riadia kampane.")
-    if ga4 and ga4.get("ads"):
-        add("Google Analytics, návštevy z Google Ads", ga4["ads"]["revenue"], ga4["ads"]["orders"])
-        notes.append("<strong>Google Analytics</strong> priradí nákup zdroju tej návštevy, pri ktorej vznikol. Zákazníka, "
-                     "ktorý klikol na reklamu a nakúpil neskôr priamo na webe, reklame nepripíše. Nevidí ani návštevy bez "
-                     "súhlasu s meraním, preto býva nižšie.")
-    if store:
-        add("E-shop, objednávky z Google Ads po stornách a vratkách" if store["has_source"]
-            else "E-shop spolu, všetky zdroje po stornách a vratkách", store["net"], store["orders"])
-        notes.append("<strong>E-shop</strong> ukazuje, čo naozaj zostalo po stornách a vratkách"
-                     + ("." if store["has_source"] else ", za všetky zdroje návštev spolu. Posledný stĺpec je preto podiel "
-                        "celých tržieb a nákladov na Google Ads, nie návratnosť reklamy."))
-    if len(rows) < 2:
-        return ""
-    tax = f" Tržby sú s DPH{', stĺpec „bez DPH“ je prepočet' if vat else ''}; náklady na reklamu sú bez DPH." if vat else ""
-    return ("<section><h2>Jeden mesiac, " + ("tri pohľady" if len(rows) == 3 else "dva pohľady") + " na tržby</h2>"
-            + table(["Zdroj", "Tržby", *(["Bez DPH"] if vat else []), "Nákupy", "Tržby ÷ náklady"], rows)
-            + "<ul>" + "".join(f"<li>{n}</li>" for n in notes) + f"</ul><p class='note'>Čísla sa nesčítavajú, sú to pohľady na "
-            f"tie isté nákupy.{tax}</p></section>")
-
-
-def views_leads(data: dict, leads: dict | None, cfg: dict) -> str:
+def views_shop(data: dict, store: dict | None, vat: float | None, cur: str) -> dict | None:
+    """Tržby toho istého mesiaca podľa Google Ads, GA4 a e-shopu. None, keď je len jeden zdroj."""
+    cost, ga4 = data["sums"]["M"]["cost"], (data.get("ga4") or {}).get("ads")
     rows = []
+    def add(name, v, orders, why):
+        rows.append({"name": name, "value": v, "show": f"{sk_num(v)} {cur}", "why": why, "details": [
+            *([("bez DPH", f"{sk_num(v / vat)} {cur}")] if vat else []), ("nákupy", sk_num(orders)), ("tržby ÷ náklady", ratio(v, cost))]})
+    add("Google Ads", data["sums"]["M"]["value"], purchases(data),
+        "Pripíše nákup reklame, na ktorú zákazník klikol, aj keď nakúpil až o niekoľko dní pri ďalšej návšteve. Podľa tohto "
+        "čísla sa riadia kampane.")
+    if ga4:
+        add("Google Analytics, návštevy z reklám", ga4["revenue"], ga4["orders"],
+            "Priradí nákup zdroju tej návštevy, pri ktorej vznikol. Neskorší priamy nákup reklame nepripíše a návštevy bez "
+            "súhlasu s meraním nevidí, preto býva nižšie.")
+    if store:
+        add("E-shop, objednávky z reklám" if store["has_source"] else "E-shop spolu, všetky zdroje", store["net"], store["orders"],
+            "Čo naozaj zostalo po stornách a vratkách." if store["has_source"] else
+            "Čo naozaj zostalo po stornách a vratkách za všetky zdroje návštev. Pomer k nákladom preto nie je návratnosť reklamy.")
+    if len(rows) < 2:
+        return None
+    return {"what": "tržby", "bars": True, "rows": rows, "note": "Čísla sa nesčítavajú, sú to pohľady na tie isté nákupy."
+            + (" Tržby sú s DPH, údaj bez DPH je prepočet; náklady na reklamu sú bez DPH." if vat else "")}
+
+
+def views_leads(data: dict, leads: dict | None) -> dict | None:
+    """Kontakty a dopyty toho istého mesiaca podľa Google Ads, GA4 a evidencie klienta."""
     num = lambda v: sk_num(v, 1 if v % 1 else 0)
-    c = data.get("contacts") or []
-    rows.append(["Google Ads, zaznamenané kontakty", num(sum(x["count"] for x in c)),
-                 html.escape(", ".join(f"{x['name']}: {num(x['count'])}" for x in c)) or "—"])
-    ev = (data.get("ga4") or {}).get("events")
+    contacts, ev = data.get("contacts") or [], (data.get("ga4") or {}).get("events")
+    total = sum(x["count"] for x in contacts)
+    rows = [{"name": "Google Ads", "value": total, "show": num(total), "details": [(html.escape(x["name"]), num(x["count"])) for x in contacts],
+             "why": "Úkony na webe po kliknutí na reklamu, napríklad klik na telefón alebo odoslaný formulár."}]
     if ev is not None:
         names = {"contact_form_send": "odoslaný formulár", "email_click": "klik na e-mail", "phone_link_click": "klik na telefón",
                  "generate_lead": "odoslaný dopyt", "form_submit": "odoslaný formulár"}
-        rows.append(["Google Analytics, návštevy z Google Ads", sk_num(sum(ev.values())),
-                     html.escape(", ".join(f"{names.get(k, k)}: {v}" for k, v in sorted(ev.items(), key=lambda x: -x[1]))) or "—"])
+        rows.append({"name": "Google Analytics, návštevy z reklám", "value": sum(ev.values()), "show": sk_num(sum(ev.values())),
+                     "details": [(html.escape(names.get(k, k)), sk_num(v)) for k, v in sorted(ev.items(), key=lambda x: -x[1])],
+                     "why": "Tie isté úkony podľa merania webu. Návštevy bez súhlasu s meraním nevidí."})
     if leads:
-        bits = []
-        if leads["good"] is not None:
-            bits.append(f"relevantné: {leads['good']}")
-        if leads["firms"] is not None:
-            bits.append(f"od firiem: {leads['firms']}" + (f" (relevantné {leads['good_firms']})" if leads["good_firms"] is not None else ""))
-        if leads["ads"] is not None:
-            bits.append(f"so zdrojom Google reklama: {leads['ads']}")
-        if leads["no_source"]:
-            bits.append(f"bez uvedeného zdroja: {leads['no_source']}")
-        rows.append(["Vaša evidencia, dopyty zo všetkých zdrojov", str(leads["total"]), ", ".join(bits) or "—"])
+        labels = (("good", "relevantné"), ("firms", "od firiem"), ("good_firms", "relevantné od firiem"), ("ads", "zdroj Google reklama"),
+                  ("no_source", "bez uvedeného zdroja"))
+        rows.append({"name": "Vaša evidencia, všetky zdroje", "value": leads["total"], "show": sk_num(leads["total"]),
+                     "details": [(t, sk_num(leads[k])) for k, t in labels if leads[k] is not None],
+                     "why": "Skutočné dopyty a ich kvalita. Podľa nich sa má hodnotiť prínos reklamy, preto potrebujú vyplnený zdroj."})
     if len(rows) < 2:
-        return ""
-    notes = ["<strong>Google Ads a Google Analytics</strong> rátajú úkon na webe (klik na telefón alebo e-mail, odoslaný "
-             "formulár), nie to, či z neho vznikol dopyt."]
-    if leads:
-        notes.append("<strong>Vaša evidencia</strong> ukazuje skutočné dopyty a ich kvalitu. Je to číslo, podľa ktorého sa "
-                     "má hodnotiť prínos reklamy; potrebuje pri každom dopyte vyplnený zdroj.")
-    return ("<section><h2>Jeden mesiac, " + ("tri pohľady" if len(rows) == 3 else "dva pohľady") + " na dopyty</h2>"
-            + table(["Zdroj", "Počet", "Z toho"], rows) + "<ul>" + "".join(f"<li>{n}</li>" for n in notes) + "</ul></section>")
+        return None
+    return {"what": "dopyty", "bars": False, "rows": rows,
+            "note": "Reklama a web rátajú úkony na webe, evidencia skutočné dopyty. Čísla sa preto nesčítavajú."}
 
 
-def channels(data: dict, cur: str) -> str:
-    ch = (data.get("ga4") or {}).get("channels")
-    if not ch:
-        return ""
-    key = "revenue" if data["has_value"] else "sessions"
-    rows = sorted(((CHANNELS.get(k, k), v[key]) for k, v in ch.items() if v[key] > 0), key=lambda r: -r[1])
-    if len(rows) < 2:
-        return ""
-    if len(rows) > CHANNEL_TOP:
-        rows = rows[:CHANNEL_TOP - 1] + [("Ostatné spolu", sum(v for _, v in rows[CHANNEL_TOP - 1:]))]
-    title = "Odkiaľ prišli tržby celého e-shopu" if data["has_value"] else "Odkiaľ prišli návštevy webu"
-    return (f"<section><h2>{title}</h2>{bar_list(rows, cur if data['has_value'] else '')}<p class='note'>Podľa Google "
-            f"Analytics, všetky zdroje návštev{', tržby podľa návštevy, pri ktorej nákup vznikol' if data['has_value'] else ''}. Návštevy "
-            f"bez súhlasu s meraním tu chýbajú, preto ich je menej než kliknutí na reklamy.</p></section>")
-
-
-def campaigns(data: dict, cfg: dict, cur: str) -> str:
-    value = data["has_value"]
-    def row(name, c):
-        p = c["prev"]
-        d = lambda k: f"<small>{delta(c[k], p[k]) or '—'}</small>"
-        base = [name, f"{sk_num(c['cost'])} {cur}{d('cost')}", f"{sk_num(c['clicks'])}{d('clicks')}"]
-        if value:
-            return base + [f"{sk_num(c['conv'], 1)}{d('conv')}", f"{sk_num(c['value'])} {cur}{d('value')}",
-                           f"{ratio(c['value'], c['cost'])}<small>{ratio(p['value'], p['cost'])} minulý mesiac</small>"]
-        return base + [f"{sk_num(c['cost'] / c['clicks'], 2)} {cur}" if c["clicks"] else "—",
-                       f"{sk_num(c['clicks'] / c['impressions'] * 100, 1)} %" if c["impressions"] else "—",
-                       sk_num(c["conv"], 1 if c["conv"] % 1 else 0)]
-    def add(cs):
-        keys = ("cost", "clicks", "impressions", "conv", "value")
-        return {**{k: sum(c[k] for c in cs) for k in keys}, "prev": {k: sum(c["prev"][k] for c in cs) for k in keys}}
-    plain, brand = ([c for c in data["campaigns"] if bool(c["brand"]) == b] for b in (False, True))
-    rows = [row(html.escape(campaign_label(c, cfg)), c) for c in plain]
-    strong = set()
-    if plain and brand:
-        strong.add(len(rows))
-        rows.append(row("Spolu bez brandu", add(plain)))
-        rows += [row(html.escape(campaign_label(c, cfg)), c) for c in brand]
-    strong.add(len(rows))
-    rows.append(row("Účet spolu", {**data["sums"]["M"], "prev": data["sums"]["P"]}))
-    head = ["Kampaň", "Náklady", "Kliknutia", *(["Konverzie", "Tržby", "ROAS"] if value else
-                                                 ["Cena za kliknutie", "Miera prekliku", "Konverzie"])]
-    note = "Percentá pod číslami sú zmena oproti predošlému mesiacu."
-    if brand:
-        note += " Brand (vyhľadávania vášho mena) uvádzame zvlášť: prichádza ním hlavne ten, kto vás už pozná, preto má iné " \
-                "výsledky než ostatné kampane."
-    return f"<section><h2>Kampane</h2>{table(head, rows, strong=strong)}<p class='note'>{note}</p></section>"
-
-
-def reach_section(data: dict) -> str:
-    r = (data.get("reach") or {}).get("M")
-    total = data["sums"]["M"]["cost"]
-    share = sum(c["cost"] for c in data["campaigns"] if c["channel"] in REACH_CHANNELS) / total if total else 0
-    if not r or not r["users"] or share < REACH_SHARE:
-        return ""
-    return ("<section><h2>Koľko ľudí reklama oslovila</h2>" + table(
-        ["", "Ľudia", "Podiel"], [["Oslovení spolu (približne)", sk_num(r["users"]), "100 %"],
-                                  ["Videli reklamu aspoň 2×", sk_num(r["two"]), f"{sk_num(r['two'] / r['users'] * 100)} %"],
-                                  ["Videli reklamu aspoň 5×", sk_num(r["five"]), f"{sk_num(r['five'] / r['users'] * 100)} %"]])
-            + f"<p class='note'>Priemerný počet zobrazení na človeka: {sk_num(r['impressions'] / r['users'], 1)}. Ľudia sú bez "
-              "duplicít medzi kampaňami; ide o odhad Googlu.</p></section>")
-
-
-CSS = """
-*{box-sizing:border-box}:root{color-scheme:light;--c:%(color)s;--ink:#191919;--mut:#5f5f5f;--line:#e4e4e4}
-body{margin:0;background:#f7f7f7;color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1040px;margin:0 auto;padding:32px 20px 48px}header{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:24px}
-h1,h2,h3{font-family:%(font)s;line-height:1.25;text-wrap:balance}h1{font-size:30px;margin:0}h2{font-size:21px;margin:0 0 14px}h3{font-size:17px;margin:20px 0 6px}
-header p{margin:4px 0 0;color:var(--mut)}header img{height:44px;max-width:220px;object-fit:contain}
-section{background:#fff;border:1px solid var(--line);border-radius:12px;padding:24px;margin:0 0 18px}
-section p,section li{max-width:74ch}ul,ol{padding-left:20px}li{margin:6px 0}.note,small{color:var(--mut);font-size:13.5px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:24px}.tile{min-width:0}.tile span{display:block;color:var(--mut);font-size:14px}
-.tile strong{display:block;font-size:30px;line-height:1.25;margin:2px 0 6px}.tile small{display:block;line-height:1.45}
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%%,380px),1fr));gap:28px}figure{margin:0}figcaption{font-size:14px;color:var(--mut)}
-svg{width:100%%;height:auto;display:block}svg text{font-size:12px;fill:var(--mut)}svg .val{fill:var(--ink);font-weight:600;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
-.grid{stroke:#e7e7e7}.axis{stroke:#c2c2c2}.hit{fill:transparent}.bar path{fill:var(--c);opacity:.38}.bar.now path,.bar:hover path,.bar:focus path{opacity:1}.bar:focus{outline:none}
-.bars .row{display:grid;grid-template-columns:minmax(120px,240px) 1fr;gap:14px;align-items:center;margin:9px 0;font-size:15px}.track{display:flex;align-items:center;gap:8px;padding-right:96px}
-.track i{height:18px;background:var(--c);border-radius:0 4px 4px 0;flex:none}.track b{font-weight:600;white-space:nowrap}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%%;font-size:15px}th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top;font-variant-numeric:tabular-nums}
-th:first-child,td:first-child{text-align:left;padding-left:0}tbody th{font-weight:500;min-width:170px}thead th{color:var(--mut);font-weight:500;font-size:13.5px}td{white-space:nowrap}td small{display:block}
-tr.sum th,tr.sum td{font-weight:650;background:#fafafa}tr.sum small{font-weight:400}table.text td:last-child,table.text th:last-child{text-align:left;white-space:normal;min-width:220px}
-details{margin-top:14px}summary{cursor:pointer;color:var(--mut);font-size:14px}mark{background:#ffe08a;padding:0 3px}
-.draft{background:#ffe08a;border-radius:8px;padding:10px 16px;margin-bottom:20px;font-weight:600}footer{color:var(--mut);font-size:13.5px}
-#tip{position:fixed;pointer-events:none;background:#191919;color:#fff;border-radius:6px;padding:6px 10px;font-size:13px;display:none}#tip b{display:block}
-@media(max-width:560px){main{padding:20px 12px}section{padding:18px 16px}.bars .row{grid-template-columns:1fr;gap:2px}}
-@media print{body{background:#fff;font-size:13px}main{max-width:none;padding:0}section{padding:14px 0;margin:0;border:0;border-top:1px solid var(--line);border-radius:0}details{display:none}.tiles{grid-template-columns:repeat(4,1fr);gap:14px}.tile strong{font-size:23px}.charts{grid-template-columns:1fr 1fr}figure,tr,li,p,.bars{break-inside:avoid}h2,h3{break-after:avoid}table{font-size:12.5px}th,td{padding:6px 8px}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
-"""
-JS = """
-const t=document.getElementById('tip');document.querySelectorAll('.bar').forEach(b=>{const show=()=>{t.textContent='';
-const v=document.createElement('b');v.textContent=b.dataset.v;t.append(v,b.dataset.l);t.style.display='block';const r=b.getBoundingClientRect();
-t.style.left=Math.max(4,Math.min(innerWidth-t.offsetWidth-8,r.left+r.width/2-t.offsetWidth/2))+'px';t.style.top=Math.max(4,r.top-t.offsetHeight+8)+'px'};
-const hide=()=>t.style.display='none';b.addEventListener('pointerenter',show);b.addEventListener('focus',show);b.addEventListener('pointerleave',hide);b.addEventListener('blur',hide)});
-"""
-
-
-def build(data: dict, text: str, cfg: dict, brand: dict, *, agency: str = "", budget: float | None = None,
-          vat: float | None = None, store: dict | None = None, leads: dict | None = None, draft: bool = False,
-          look: str = "zakladna") -> str:
+def build(data: dict, text: str, cfg: dict, *, agency: str = "", budget: float | None = None, vat: float | None = None,
+          store: dict | None = None, leads: dict | None = None, draft: bool = False, pdf_name: str = "report.pdf",
+          pdf_link: str | None = None) -> str:
+    """Celá stránka v jednotnej šablóne (`report_page_template.py`)."""
+    import report_page_template as template             # až tu: šablóna používa funkcie tohto modulu
     cur = SYMBOLS.get(data["currency"], data["currency"])
-    start = date.fromisoformat(data["periods"]["M"][0])
-    title, when = cfg.get("title") or data["name"], f"{MONTHS[start.month - 1]} {start.year}"
-    main, done, nxt = split_comment(text)
-    block = lambda h, t: f"<section><h2>{h}</h2>{md_html(t)}</section>" if t else ""
-    views = views_shop(data, store, vat, cur) if data["has_value"] else views_leads(data, leads, cfg)
-    if not data["has_value"]:
-        views = views.replace("<table>", "<table class='text'>", 1)
-    run = date.fromisoformat(data["run"])
-    if look == "farebna":
-        import report_page_rich as rich                    # až tu: modul sám používa funkcie tejto stránky
-    else:
-        rich = None
-    font = f"'{brand['font'][0]}',system-ui,sans-serif" if brand["font"] else 'system-ui,-apple-system,"Segoe UI",sans-serif'
-    face = (f"@font-face{{font-family:'{brand['font'][0]}';font-weight:400 800;src:url(data:font/ttf;base64,{brand['font'][1]})}}"
-            if brand["font"] else "")
-    body = (("<div class='draft'>NÁVRH – pred odoslaním klientovi treba skontrolovať a doplniť.</div>" if draft else "")
-            + (rich.sections(data, text, cfg, brand, budget=budget, vat=vat, store=store, leads=leads, title=title, when=when,
-                             cur=cur) if rich else
-            f"<header><div><h1>Google Ads – {when}</h1><p>{html.escape(title)} · mesačný report</p></div>"
-            + (f"<img alt='{html.escape(title, quote=True)}' src='{brand['logo']}'>" if brand["logo"] else "") + "</header>"
-            + tiles(data, budget, cur) + block("Zhrnutie mesiaca", main) + trend(data, cur) + views + channels(data, cur)
-            + reach_section(data) + campaigns(data, cfg, cur) + block("Čo sme urobili", done) + block("Ďalšie kroky", nxt))
-            + f"<footer>Zdroj údajov: reklamný účet Google Ads{' a Google Analytics' if data.get('ga4') else ''}"
-              f"{', vaša evidencia dopytov' if leads else ''}{', export objednávok e-shopu' if store else ''}. Stav k "
-              f"{run.day}. {run.month}. {run.year}; konverzie z posledných týždňov môžu ešte mierne pribudnúť."
-              f"{' Pripravila ' + html.escape(agency) + '.' if agency else ''}</footer>")
-    return (f"<!DOCTYPE html><html lang='sk'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,"
-            f"initial-scale=1'><meta name='robots' content='noindex,nofollow'><title>{html.escape(title)} – Google Ads, {when}"
-            f"</title><style>{face}{CSS % {'color': brand['color'], 'font': font}}{rich.CSS % {'font': font} if rich else ''}</style></head><body><main>{body}</main>"
-            f"<div id='tip' role='status'></div><script>{JS}</script></body></html>")
+    model = views_shop(data, store, vat, cur) if data["has_value"] else views_leads(data, leads)
+    sources = ("reklamný účet Google Ads" + (" a Google Analytics" if data.get("ga4") else "")
+               + (", vaša evidencia dopytov" if leads else "") + (", export objednávok e-shopu" if store else ""))
+    return template.page(data, text, cfg, agency=agency, budget=budget, model=model, sources=sources, draft=draft,
+                         pdf_name=pdf_name, pdf_link=pdf_link)
+
+
+def find_chrome() -> str | None:
+    """Chrome, Edge alebo Chromium na tomto počítači (mac, Windows, Linux)."""
+    roots = [os.environ.get(k, "") for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
+    places = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+              *(f"{r}/{p}" for r in roots if r for p in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe"))]
+    return next((p for p in places if Path(p).exists()), None) or next(
+        (w for w in map(shutil.which, ("google-chrome", "chromium", "chromium-browser", "microsoft-edge")) if w), None)
+
+
+def make_pdf(page: Path, pdf: Path) -> str | None:
+    """PDF zo stránky cez prehliadač bez okna. Vráti dôvod, keď nevznikne; starý súbor vtedy odstráni, aby nezavádzal."""
+    pdf.unlink(missing_ok=True)
+    chrome = find_chrome()
+    if not chrome:
+        return "nenašiel som Chrome ani Edge"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+        try:
+            subprocess.run([chrome, "--headless=new", "--disable-gpu", f"--user-data-dir={profile}", "--no-pdf-header-footer",
+                            f"--print-to-pdf={pdf.resolve()}", page.resolve().as_uri()], capture_output=True, timeout=90)
+        except subprocess.TimeoutExpired:
+            return "prehliadač do 90 sekúnd neodpovedal"
+    return None if pdf.exists() and pdf.read_bytes()[:5] == b"%PDF-" else "prehliadač PDF nevytvoril"
 
 
 def visible_text(page: str) -> str:
@@ -696,14 +488,15 @@ def main() -> int:
     ap.add_argument("--store", type=Path)
     ap.add_argument("--leads", type=Path)
     ap.add_argument("--draft", action="store_true", help="vytvoriť návrh aj s nálezmi kontroly alebo miestami [overiť]")
-    ap.add_argument("--look", choices=["zakladna", "farebna"], default="zakladna",
-                    help="farebna: okná metrík, viac grafov a farieb (report_page_rich.py), súbor YYYY-MM-farebna.html")
+    ap.add_argument("--pdf-link", help="https odkaz na PDF pre tlačidlo na stránke")
     ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
 
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", a.month):
         raise SystemExit("--month musí byť v tvare YYYY-MM")
+    if a.pdf_link and not a.pdf_link.startswith("https://"):
+        raise SystemExit("--pdf-link musí začínať https://")
     account = next((x for x in load_accounts() if x["client"] == a.client), None)
     if not account:
         raise SystemExit(f"Klient '{a.client}' nie je v konfigurácii.")
@@ -718,7 +511,7 @@ def main() -> int:
         raise SystemExit("Komentár nemá v úvode čiaru `---`, ktorá oddeľuje interný úvod od textu pre klienta; doplň ju.")
     text = client_part(comment, None, False)
 
-    out = a.out or ROOT / "clients" / a.client / "reports" / "mesacny" / f"{a.month}{'-farebna' if a.look == 'farebna' else ''}.html"
+    out = a.out or ROOT / "clients" / a.client / "reports" / "mesacny" / f"{a.month}.html"
     snap = ROOT / "clients" / a.client / "reports" / "mesacny" / f"{a.month}.json"
     if snap.exists() and not a.refresh:
         data = json.loads(snap.read_text(encoding="utf-8"))
@@ -754,13 +547,13 @@ def main() -> int:
 
     derived = [c["name"] for c in data["campaigns"] if not any(p in c["name"] for p, *_ in cfg.get("campaigns", []))]
     if derived:
-        print("POZOR názvy odvodené bez diakritiky, doplň `campaigns` v operations/report-page-config.json: " + ", ".join(derived))
-    page = build(data, text, cfg, branding(cfg.get("brand_from", a.client)), agency=conf.get("agency", ""), budget=a.monthly_budget, vat=vat,
-                 store=store, leads=leads, draft=a.draft, look=a.look)
+        print("POZOR názvy odvodené bez diakritiky, doplň `campaigns` v operations/report-page/config.json: " + ", ".join(derived))
+    pdf = out.with_name(f"{a.client.replace('_', '-')}-google-ads-{a.month}.pdf")
+    page = build(data, text, cfg, agency=conf.get("agency", ""), budget=a.monthly_budget, vat=vat, store=store, leads=leads,
+                 draft=a.draft, pdf_name=pdf.name, pdf_link=a.pdf_link)
 
     # Čísla v texte: výstup monthly_report.py, čísla, ktoré stránka sama ukazuje, a zadané zdroje.
-    empty = build(data, "", cfg, {"color": DEFAULT_COLOR, "logo": None, "font": None}, budget=a.monthly_budget, vat=vat,
-                  store=store, leads=leads, look=a.look)
+    empty = build(data, "", cfg, budget=a.monthly_budget, vat=vat, store=store, leads=leads)
     sources = Sources()
     for t in [data["text"], visible_text(empty), *(read_source(p.expanduser()) for p in a.numbers)]:
         sources.merge(source_values(t))
@@ -778,6 +571,9 @@ def main() -> int:
     out.write_text(page, encoding="utf-8")
     print(f"\n{'NÁVRH' if a.draft else 'Stránka'}: {out} ({len(page) // 1024} kB). {fails} FAIL, {open_marks} miest [overiť]. "
           "Nič sa nezverejnilo.")
+    why = make_pdf(out, pdf)
+    print(f"PDF: {pdf.name} ({pdf.stat().st_size // 1024} kB)." if not why else
+          f"POZOR PDF nevzniklo: {why}. Otvor stránku v prehliadači a ulož ju cez tlač.")
     return 0
 
 

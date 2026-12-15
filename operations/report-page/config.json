@@ -1,0 +1,34 @@
+{
+  "_comment": "Stránka mesačného reportu pre klienta (scripts/report_page.py). Kľúč = klient z daily-check-config.json, všetky polia sú voliteľné. title: meno klienta na stránke; campaigns: názov kampane pre klienta podľa časti názvu v účte (nepovinný tretí údaj = skupina v grafe rozdelenia rozpočtu), platí prvé pravidlo, ktoré sedí (bez neho sa názov odvodí z našej konvencie); ga4_events: udalosti GA4, ktoré sú kontaktom (len lead gen); leads: evidencia dopytov v CSV, cesta od koreňa repozitára; store: export objednávok e-shopu v CSV. agency: podpis v pätičke. Klienti nižšie sú vymyslený príklad, nahraď ich svojimi.",
+  "agency": "",
+  "clients": {
+    "svetloshop": {
+      "title": "Svetloshop",
+      "campaigns": [
+        [
+          "_ziarovky",
+          "Žiarovky – Nákupy Google"
+        ],
+        [
+          "_brand",
+          "Brand (Svetloshop)"
+        ]
+      ]
+    },
+    "klimaservis": {
+      "title": "Klimaservis",
+      "ga4_events": [
+        "contact_form_send",
+        "email_click",
+        "phone_link_click"
+      ],
+      "leads": "clients/klimaservis/inputs/dopyty.csv",
+      "campaigns": [
+        [
+          "_brand",
+          "Brand (Klimaservis)"
+        ]
+      ]
+    }
+  }
+}
