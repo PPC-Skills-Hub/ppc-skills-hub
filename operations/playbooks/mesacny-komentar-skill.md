@@ -114,6 +114,39 @@ vypočítané číslo (podiel, súčet) radšej nahraď tým zo skriptu. Pri sú
 S presnými číslami prejdú všetky čísla z účtu, odhad z návrhu kampane až s návrhom v `--numbers`. Bez presných
 čísel (len zaokrúhlené tabuľky) dostane FAIL aj veľa správnych čísel, preto výstup skriptu vždy celý.
 
+## Stránka reportu pre klienta (`scripts/report_page.py`)
+
+Z komentára a čísel vznikne jedna stránka HTML: hlavné čísla, zhrnutie, vývoj po mesiacoch, viac pohľadov na ten istý
+mesiac, kampane s brandom zvlášť, čo sme urobili a ďalšie kroky. Report v Data Studiu zatiaľ nenahrádza (klient si v ňom
+mení obdobie a sú v ňom aj iné kanály), beží popri ňom.
+
+```
+python3 scripts/report_page.py --client <klient> --month YYYY-MM --comment <komentár.md> \
+    --numbers clients/<klient>/brief.md [--monthly-budget N] [--store <objednávky.csv>] [--leads <evidencia.csv>] [--draft]
+```
+
+- **Výstup:** `clients/<klient>/reports/mesacny/YYYY-MM.html` a snímka čísel `YYYY-MM.json`. Po úprave textu sa čísla
+  nemenia, kým nedáš `--refresh`; ten použi tesne pred odoslaním, lebo konverzie dobiehajú, a text potom skontroluj znova.
+- **Poistky:** interný úvod a „Interné poznámky“ sa na stránku nedostanú (komentár musí mať v úvode čiaru `---`). Pri FAIL
+  kontroly textu alebo pri mieste [overiť] stránka nevznikne; `--draft` ju vytvorí s pásom NÁVRH, klientovi sa neposiela.
+- **Názvy kampaní pre klienta** doplň v `operations/report-page-config.json` (skript vypíše tie, ktoré odvodil sám bez
+  diakritiky). Lead genu tam patria aj udalosti GA4, ktoré sú kontaktom, a cesta k evidencii dopytov.
+- **Viac pohľadov na tržby (e-shop):** Google Ads, GA4 (návštevy google / cpc) a e-shop po stornách a vratkách. Čísla
+  sa nezhodujú a nemajú: Ads ráta ku dňu kliku a pripíše si aj neskorší nákup, GA4 podľa návštevy, pri ktorej nákup
+  vznikol, a len so súhlasom. Nesčítavaj ich. Tretí pohľad potrebuje export objednávok (Dátum, Suma, Vrátené, Stav,
+  ideálne Zdroj); vypýtaj si ho od klienta. Bez stĺpca Zdroj ide o tržby celého e-shopu, nie reklamy.
+- **Kontrola pre nás, nie pre klienta:** porovnaj tržby podľa Ads s tržbami celého e-shopu podľa GA4. Keď si Ads pripisuje
+  takmer všetko, napíš to do interných poznámok a vyžiadaj export objednávok. O príčine (chýbajúci súhlas v GA4,
+  alebo Ads pripisujúci si cudzie nákupy) rozhodne až ten.
+- **Viac pohľadov na dopyty (lead gen):** zaznamenané kontakty v Ads a GA4 sú úkony na webe, evidencia klienta skutočné
+  dopyty. Skript z nej berie len počty. Pozri dátum uloženia CSV, ktorý vypíše: starší než koniec mesiaca nie je úplný.
+- **Zmenilo sa meranie medzi mesiacmi** (časť 3 skriptu): percentá zmeny konverzií v tabuľke kampaní vtedy klamú; povedz
+  to v komentári jednou vetou.
+- **Odoslanie:** súbor alebo PDF (tlač z prehliadača). Zverejnenie ako odkaz (artefakt na claude.ai) len na výslovný
+  pokyn pri konkrétnom klientovi: stránka nesie jeho obchodné čísla a verejný odkaz otvorí každý, kto ho má. Zdieľanie
+  zapína človek. Ďalší mesiac sa publikuje do toho istého artefaktu, aby odkaz ostal rovnaký.
+- Len mesiac, nie štvrťrok; len Google Ads.
+
 ## Štvrťročné hodnotenie (`--quarter`)
 
 Osnova prezentácie, ku každému slajdu obsah a poznámky pre rečníka:

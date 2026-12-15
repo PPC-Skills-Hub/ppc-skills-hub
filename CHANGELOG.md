@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.36 (15. 12. 2026)
+
+- **Stránka mesačného reportu pre klienta (`scripts/report_page.py`).** Z komentára `/mesacny-komentar` a čísel účtu
+  vznikne jeden súbor HTML (otvoríš v prehliadači alebo uložíš ako PDF): hlavné čísla, zhrnutie, vývoj po mesiacoch,
+  kampane s brandom zvlášť, čo sme urobili a ďalšie kroky. Časť „Jeden mesiac, viac pohľadov“ stavia vedľa seba tržby
+  podľa Google Ads, GA4 a (s exportom objednávok) e-shopu po stornách a vratkách; pri lead gene kontakty v reklamách,
+  v GA4 a dopyty v evidencii klienta. Interné poznámky sa na stránku nedostanú a pri nálezoch kontroly textu alebo
+  mieste [overiť] vznikne len označený návrh (`--draft`). Skript nič nezverejňuje. Názvy kampaní pre klienta, udalosti
+  GA4, cesty k CSV a podpis nastav v `operations/report-page-config.json`.
+- **`monthly_report.py --json`** nesie aj klienta, menu, deň behu a účet po mesiacoch.
+
 ## 1.0.35 (15. 12. 2026)
 
 - **História zmien (`scripts/change_history.py`) overená na skutočnom slovenskom exporte.** Bunka „Zmeny“ má hlavičku

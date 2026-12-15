@@ -20,6 +20,10 @@ Komentár k mesačnému reportu za Google Ads pre klienta $ARGUMENTS (voliteľne
 6. **Log:** jedným riadkom navrch `clients/<klient>/log.md`, že komentár za mesiac je pripravený a čo v ňom
    ostalo na overenie.
 
+7. **Stránka pre klienta** (keď o ňu používateľ požiada alebo ju klient už dostáva): `python3 scripts/report_page.py
+   --client <klient> --month YYYY-MM --comment <súbor komentára> --numbers clients/<klient>/brief.md`, postup v playbooku,
+   „Stránka reportu pre klienta“. Je to lokálny súbor; nič nezverejňuj bez výslovného pokynu.
+
 Pred odovzdaním skontroluj text podľa pravidiel klientskych reportov (bez nástrojov, bez mien, pozitívny tón bez
 zamlčania) a skriptom `scripts/client_text_check.py` (playbook, „Kontrola pred odovzdaním“): čísla oproti výstupu
 `monthly_report.py` a reportu, slová podľa pravidiel. Opravuj do 0 FAIL. Len čítanie: v účte nič nemeň.

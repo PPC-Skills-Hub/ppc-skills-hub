@@ -969,7 +969,9 @@ def main() -> int:
               "(playbook `mesacny-komentar-skill.md`).")
 
     if args.json:
-        Path(args.json).write_text(json.dumps({"periods": {k: [s.isoformat(), e.isoformat()] for k, (s, e) in per.items()},
+        Path(args.json).write_text(json.dumps({"client": account.get("client"), "name": name, "currency": cust.currency_code,
+                                               "run": today.isoformat(), "months": months,
+                                               "periods": {k: [s.isoformat(), e.isoformat()] for k, (s, e) in per.items()},
                                                "sums": sums, "campaigns": rows_c, "mix": mix, "flags": flags,
                                                "changes": changes, "has_value": has_value, "reach": reach,
                                                "pmax": pmax},
