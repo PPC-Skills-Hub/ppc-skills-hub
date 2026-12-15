@@ -504,6 +504,15 @@ Podklad je časť 4 výstupu `budget_advisor.py --growth-to Y` (s cieľom účtu
   ďalšie euro je podľa krivky pod cieľom (napr. priemer okolo 400 %, ďalšie euro okolo 200 %, R² 0,30),
   zvýš len o spodný krok (+10 %) a výsledok over cez `change_impact.py` (zisk po reklame). Týždne sa líšia aj
   sezónou, akciami a zmenami v Smart Biddingu, preto krivka nie je dôkaz.
+- **Oplatili sa peniaze navyše za celý účet? (časť 4c,** samostatne `budget_advisor.py --client <klient>
+  --months-only`): hraničný ROAS / CPA po mesiacoch, teda zmena hodnoty ÷ zmena nákladov oproti predošlému mesiacu
+  a oproti rovnakému mesiacu vlani (ten odstráni sezónu), pri e-shope s maržou aj zisk po reklame. Odpovedá na
+  „kedy nám ďalšie peniaze prestali niesť“ pri účte, ktorý rástol: priemerný ROAS môže ostať dobrý, aj keď mesiac
+  s útratou vyššou o 100 tisíc priniesol len 130 tisíc tržieb navyše. Pomer sa ráta len pri pohybe útraty od 15 %
+  a dostane pásmo z mesiacov s takmer rovnakou útratou; pri menších objemoch je to pásmo široké a „aj nula“ je bežný,
+  plnohodnotný výsledok. „Príčina mimo rozpočtu“ = prínos sa pohol viac, než by vysvetlila útrata (sezóna, akcia,
+  meranie, veľká objednávka): taký mesiac o škálovaní nič nehovorí. Euro navyše pod bodom zvratu = zastaviť
+  pridávanie (bod nižšie), aj keď priemerný ROAS je nad ním.
 - **Sezóna:** simulácia je jeden týždeň. Pred plánom na mesiace pozri sezónnosť tém v keyword monitore; rast
   v sezóne kúpi viac než mimo nej a pokles po sezóne nie je zlyhanie plánu.
 - **Strop kapacity klienta:** koľko objednávok alebo dopytov navyše zvládne. Účet to nevie, opýtaj sa.

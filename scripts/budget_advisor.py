@@ -38,6 +38,12 @@ Rozpočet, cieľ, alebo nič (Google Ads)
          S `--growth-to N` plán po fázach: každá kampaň s priestorom +20 % rozpočtu na fázu, najviac po strop,
          ďalšia fáza po čakacej dobe; prvá najskôr po konci čakania kampaní. Keď simulácie N neunesú, povie, koľko
          chýba a že to musí prísť z rozšírenia, nie z rozpočtu.
+         4c. ÚČET PO MESIACOCH (od 15. 12. 2026, samostatne `--months-only`): hraničný ROAS / CPA za posledných 12
+         celých mesiacov, zmena prínosu ÷ zmena nákladov z denných priemerov, oproti predošlému mesiacu a oproti
+         rovnakému mesiacu vlani (bez sezóny). Pri pohybe útraty pod 15 % sa pomer neráta (šum). Pásmo = 80. percentil
+         pohybu prínosu na euro v mesiacoch s takmer rovnakou útratou (od 4 takých dvojíc); pomer dostane interval
+         a „príčinu mimo rozpočtu“, keď euro navyše nesie viac než priemer o viac ako pásmo (klesajúce výnosy to nie
+         sú). Nedobehnutý mesiac sa dorovná krivkou oneskorenia. S maržou zisk po reklame denne a jeho zmena.
 
     Skript LEN ČÍTA a v účte nič nemení. Verdikt je podklad: navrhuje Claude, schvaľuje používateľ.
 
@@ -123,10 +129,12 @@ POUŽITIE
     python3 scripts/budget_advisor.py --client novostav --goal-cpa 12 --monthly-budget 600
     python3 scripts/budget_advisor.py --client svetloshop --goal-roas 350 --json /cesta/vystup.json
     python3 scripts/budget_advisor.py --client novostav --goal-cpa 15 --growth-to 900
+    python3 scripts/budget_advisor.py --client notebookbazar --months-only                 # len časť 4c
 
     --client          klient z operations/daily-check-config.json (povinné)
     --monthly-budget  mesačný rozpočet účtu v mene účtu (z briefu klienta, sekcia Budget)
     --growth-to       cieľové mesačné náklady účtu: plán rastu po fázach v časti 4
+    --months-only     len časť 4c (účet po mesiacoch), rýchle, bez verdiktov kampaní
     --goal-roas       cieľ účtu v % pre kampane bez vlastného tROAS (z briefu)
     --goal-cpa        cieľová cena za konverziu pre kampane bez vlastného tCPA (z briefu)
     --metric          auto | value | conv (ako v change_impact.py; auto = `metric` účtu v konfigurácii,
@@ -243,6 +251,10 @@ CURVE_MIN_SPREAD = 1.5          # najvyššia ÷ najnižšia týždenná útrata
 CURVE_MIN_R2 = 0.25
 CURVE_WEAK_R2 = 0.5             # pod tým sa výsledok označí ako slabá zhoda
 CURVE_EXTRAPOLATE = 1.5         # strop najviac 1,5 × najvyššia týždenná útrata v histórii
+# Účet po mesiacoch (časť 4c): hraničný ROAS / CPA medzi mesiacmi a oproti rovnakému mesiacu vlani.
+MONTHS_BACK = 12                # koľko posledných celých mesiacov ukázať (dotaz ťahá o 13 viac kvôli porovnaniu s vlaňajškom)
+MONTH_MIN_SHIFT = 0.15          # pracovný prah: pri menšom pohybe dennej útraty je pomer rozdielov prevažne šum
+MONTH_NOISE_MIN = 4             # pásmo kolísania až zo 4 dvojíc mesiacov s takmer rovnakou útratou
 COARSE_GAP = 2.0                # najbližší bod simulácie nad 2× rozpočtu: na malý krok je simulácia priveľmi hrubá
 # Verdikty (bez čakania) s miestom v pláne. ZVÝŠIŤ CIEĽ tam ostáva ako predtým NIČ: plán rastu je cesta „viac tržieb“,
 # o tom, či ísť po tržbách, alebo po zisku, rozhoduje používateľ s klientom.
@@ -1809,6 +1821,269 @@ def history_curve(points: list[tuple[float, float]], kind: str, target: float, n
     return out
 
 
+def month_start(d: date) -> date:
+    return d.replace(day=1)
+
+
+def add_months(d: date, n: int) -> date:
+    """Prvý deň mesiaca o n mesiacov posunutého (n môže byť záporné)."""
+    y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
+    return date(y, m + 1, 1)
+
+
+def fetch_monthly(ga, customer_id: str, start: date, end: date, prefix: str | None) -> dict[str, dict]:
+    """Účet po mesiacoch bez mäkkých konverzií (SOFT_CATEGORIES): mesiac 'YYYY-MM' → {cost, conv, value}.
+
+    Dva dotazy: segment kategórie konverznej akcie sa nedá spojiť s nákladmi. Pri zdieľanom účte (prefix) len
+    kampane s prefixom. Experimentálne ramená (experiment_type != BASE) sa nerátajú."""
+    out: dict[str, dict] = defaultdict(lambda: {"cost": 0.0, "conv": 0.0, "value": 0.0})
+    span = f"segments.date BETWEEN '{start.isoformat()}' AND '{end.isoformat()}'"
+    for r in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, segments.month, metrics.cost_micros FROM campaign
+            WHERE {span} AND campaign.experiment_type = 'BASE' AND metrics.cost_micros > 0"""):
+        if prefix and not r.campaign.name.startswith(prefix):
+            continue
+        out[r.segments.month[:7]]["cost"] += r.metrics.cost_micros / 1e6
+    for r in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, segments.month, segments.conversion_action_category,
+                   metrics.conversions, metrics.conversions_value FROM campaign
+            WHERE {span} AND campaign.experiment_type = 'BASE' AND metrics.conversions > 0"""):
+        if (prefix and not r.campaign.name.startswith(prefix)) \
+                or r.segments.conversion_action_category.name in SOFT_CATEGORIES:
+            continue
+        out[r.segments.month[:7]]["conv"] += r.metrics.conversions
+        out[r.segments.month[:7]]["value"] += r.metrics.conversions_value
+    return dict(out)
+
+
+def month_maturity(curve: list[tuple[int, float]], first: date, today: date) -> float:
+    """Koľko konverzií mesiaca už dobehlo (krivka oneskorenia účtu, dni mesiaca rovnako vážené)."""
+    last = add_months(first, 1) - timedelta(days=1)
+    days = {first + timedelta(days=i): {"cost": 1.0} for i in range((last - first).days + 1)}
+    return maturity(curve, days, first, last, today)
+
+
+def marginal_step(prev: dict, cur: dict, has_value: bool, minfo: dict | None, band: float | None = None) -> dict:
+    """Čo prinieslo euro navyše medzi dvoma obdobiami. prev/cur: {cost_day, gain_day[, profit_day]} (denné priemery,
+    rôzna dĺžka mesiacov sa tak vyruší). Pomery zo súčtov rozdielov, nie z priemeru pomerov.
+
+    band = bežné kolísanie prínosu pri nezmenenej útrate (podiel, `month_noise_band`). Prínos sa môže pohnúť
+    o band × prínos predošlého obdobia aj bez zmeny útraty; z toho interval hraničného pomeru (low, high).
+
+    Vracia {d_cost (podiel), kind, marginal, low, high, d_profit_day, breakeven_margin}. kind:
+      noise     – útrata sa pohla menej než MONTH_MIN_SHIFT, pomer by bol šum,
+      flat      – útrata sa pohla, prínos sa nepohol nad bežné kolísanie (smer sa nedá povedať),
+      up        – útrata vyššia; marginal = výnos ďalšieho eura (ROAS) alebo cena ďalšej konverzie,
+      up_loss   – útrata vyššia a prínos nižší nad kolísanie: peniaze navyše nepriniesli nič,
+      down      – útrata nižšia; marginal = čo stálo ušetrené euro (ROAS) alebo ušetrené na stratenej konverzii,
+      down_gain – útrata nižšia a prínos vyšší nad kolísanie,
+      other_up / other_down – prínos na euro navyše (resp. stratený na ušetrenom eure) je nad priemerom predošlého
+                  obdobia viac než o kolísanie: pohyb nevysvetlí útrata, ale iná príčina (len s pásmom)."""
+    d_cost = cur["cost_day"] - prev["cost_day"]
+    d_gain = cur["gain_day"] - prev["gain_day"]
+    noise = (band or 0.0) * prev["gain_day"]
+    out = {"d_cost": d_cost / prev["cost_day"] if prev["cost_day"] else None, "marginal": None, "low": None,
+           "high": None, "band": band, "d_profit_day": None, "breakeven_margin": None}
+    if "profit_day" in cur and "profit_day" in prev:
+        out["d_profit_day"] = cur["profit_day"] - prev["profit_day"]
+    if out["d_cost"] is None or abs(out["d_cost"]) < MONTH_MIN_SHIFT:
+        return out | {"kind": "noise"}
+    if d_cost > 0 and d_gain <= 0:
+        return out | {"kind": "up_loss" if -d_gain > noise else "flat"}
+    if d_cost < 0 and d_gain >= 0:
+        return out | {"kind": "down_gain" if d_gain > noise else "flat"}
+    out["kind"] = "up" if d_cost > 0 else "down"
+    out["marginal"] = d_gain / d_cost if has_value else d_cost / d_gain
+    if band is not None:
+        # Interval: prínos ± kolísanie. Pri CPA sa neurčí, keď kolísanie pripúšťa aj nulu konverzií navyše.
+        g_lo, g_hi = d_gain - noise, d_gain + noise
+        if has_value:
+            out["low"], out["high"] = sorted((g_lo / d_cost, g_hi / d_cost))
+        elif g_lo * g_hi > 0:
+            out["low"], out["high"] = sorted((d_cost / g_lo, d_cost / g_hi))
+        # Klesajúce výnosy: euro navyše nesie menej než priemer, ušetrené euro stálo menej než priemer. Opačný smer
+        # nad kolísanie = prínos sa pohol inak, než by vysvetlila útrata (sezóna, akcia, meranie, veľká objednávka).
+        avg = prev["gain_day"] / prev["cost_day"]                      # prínos na euro v predošlom období
+        per_euro = d_gain / d_cost
+        if per_euro > avg * (1 + band):
+            out["kind"] = "other_up" if d_cost > 0 else "other_down"
+    if has_value and minfo and not minfo.get("margin"):
+        # Pri akej marži je zisk z peňazí navyše nulový: hodnota bez DPH × m = náklady navyše.
+        out["breakeven_margin"] = minfo.get("vat", 1.0) * d_cost / d_gain
+    return out
+
+
+def month_noise_band(points: list[tuple[dict, dict]]) -> float | None:
+    """Bežné kolísanie prínosu medzi susednými mesiacmi pri útrate pohnutej menej než MONTH_MIN_SHIFT: 80. percentil
+    |zmena prínosu na euro| (relatívna zmena ROAS či konverzií na euro). Rovnaká konvencia ako pásmo v change_impact
+    (10.–90. percentil). None pod MONTH_NOISE_MIN takými dvojicami: interval sa potom neuvádza."""
+    moves = []
+    for prev, cur in points:
+        if prev["cost_day"] and prev["gain_day"] and abs(cur["cost_day"] / prev["cost_day"] - 1) < MONTH_MIN_SHIFT:
+            moves.append(abs((cur["gain_day"] / cur["cost_day"]) / (prev["gain_day"] / prev["cost_day"]) - 1))
+    if len(moves) < MONTH_NOISE_MIN:
+        return None
+    moves.sort()
+    return moves[min(len(moves) - 1, int(round(0.8 * (len(moves) - 1))))]
+
+
+def monthly_marginal(months: dict[str, dict], first: date, last: date, has_value: bool, minfo: dict | None,
+                     maturities: dict[str, float] | None = None) -> tuple[list[dict], float | None]:
+    """Riadky časti 4c od `first` po `last` (prvé dni mesiacov). Ku každému mesiacu krok oproti predošlému mesiacu
+    a oproti rovnakému mesiacu vlani (odstráni sezónu, ak sú dáta). Nedobehnutý mesiac sa dorovná zrelosťou.
+    Vracia (riadky, pásmo bežného kolísania z celej histórie v `months`)."""
+    def point(d: date) -> dict | None:
+        key = d.strftime("%Y-%m")
+        m = months.get(key)
+        if not m or m["cost"] <= 0:
+            return None
+        days = (add_months(d, 1) - d).days
+        mature = (maturities or {}).get(key, 1.0) or 1.0
+        gain = (m["value"] if has_value else m["conv"]) / mature
+        p = {"cost_day": m["cost"] / days, "gain_day": gain / days, "mature": mature, "cost": m["cost"], "gain": gain}
+        if has_value and minfo and minfo.get("margin"):
+            p["profit_day"] = change_impact.profit_after_ads(gain, m["cost"], minfo["margin"], minfo.get("vat", 1.0)) / days
+        return p
+
+    keys = sorted(months)
+    pairs = []
+    if keys:
+        d = date.fromisoformat(keys[0] + "-01")
+        while d < last:
+            a, b = point(d), point(add_months(d, 1))
+            if a and b:
+                pairs.append((a, b))
+            d = add_months(d, 1)
+    band = month_noise_band(pairs)
+
+    rows = []
+    d = first
+    while d <= last:
+        cur = point(d)
+        if cur:
+            prev, year = point(add_months(d, -1)), point(add_months(d, -12))
+            rows.append({"month": d.strftime("%Y-%m"), **cur,
+                         "ratio": (cur["gain"] / cur["cost"] if has_value else cur["cost"] / cur["gain"])
+                         if cur["gain"] else None,
+                         "vs_prev": marginal_step(prev, cur, has_value, minfo, band) if prev else None,
+                         "vs_year": marginal_step(year, cur, has_value, minfo, band) if year else None})
+        d = add_months(d, 1)
+    return rows, band
+
+
+def step_text(step: dict | None, has_value: bool) -> str:
+    """Bunka tabuľky 4c."""
+    if not step:
+        return "—"
+    shift = f"útrata {sk_pct(step['d_cost'])}"
+    word = "hodnota" if has_value else "konverzie"
+    if step["kind"] == "noise":
+        return f"{shift}, pomer by bol šum"
+    if step["kind"] == "flat":
+        return f"{shift}, {word} v pásme bežného kolísania"
+    if step["kind"] == "up_loss":
+        return f"{shift}, {word} klesla" if has_value else f"{shift}, konverzií menej"
+    if step["kind"] == "other_up":
+        return (f"{shift}, {word} {'rástla' if has_value else 'rástli'} oveľa viac, než vysvetlí útrata: príčina mimo "
+                f"rozpočtu (sezóna, akcia, meranie, veľká objednávka)")
+    if step["kind"] == "other_down":
+        return (f"{shift}, {word} {'klesla' if has_value else 'klesli'} oveľa viac, než vysvetlí útrata: príčina mimo "
+                f"rozpočtu (sezóna, meranie, výpadok)")
+    if step["kind"] == "down_gain":
+        return f"{shift}, {word} napriek tomu vyššia" if has_value else f"{shift}, konverzií napriek tomu viac"
+    m, lo, hi = step["marginal"], step.get("low"), step.get("high")
+    if has_value:
+        core = (f"euro navyše prinieslo {m * 100:.0f} %" if step["kind"] == "up"
+                else f"ušetrené euro stálo {m * 100:.0f} % hodnoty")
+        if lo is not None:
+            core += (f" (pásmo {max(lo, 0) * 100:.0f}–{hi * 100:.0f} %, aj nula)" if lo <= 0
+                     else f" (pásmo {lo * 100:.0f}–{hi * 100:.0f} %)")
+    else:
+        core = (f"konverzia navyše za {sk_num(m, 2)}" if step["kind"] == "up"
+                else f"ušetrené {sk_num(m, 2)} na každej stratenej konverzii")
+        core += (f" (pásmo {sk_num(lo, 2)}–{sk_num(hi, 2)})" if lo is not None
+                 else " (pásmo neurčené, aj nula konverzií navyše)" if step.get("band") else "")
+    if step.get("breakeven_margin") and step["kind"] == "up":
+        core += (", stratové pri akejkoľvek marži" if step["breakeven_margin"] >= 1
+                 else f", na nule pri marži {step['breakeven_margin'] * 100:.0f} %")
+    return f"{shift}, {core}"
+
+
+def signed_num(x: float | None) -> str:
+    if x is None:
+        return "—"
+    return ("+" if x > 0 else "−" if x < 0 else "") + sk_num(abs(x))
+
+
+def print_monthly_marginal(rows: list[dict], band: float | None, has_value: bool, minfo: dict | None, currency: str,
+                           n_months: int, title: str = "### 4c. Účet po mesiacoch") -> None:
+    """Tabuľka časti 4c a pomôcka na čítanie. title = nadpis (change_history.py ho má ako vlastnú časť)."""
+    has_profit = any("profit_day" in r for r in rows)
+    print(f"\n{title}: čo prinieslo euro navyše (posledných {n_months} celých mesiacov, {currency})\n")
+    print(f"Hraničný {'ROAS' if has_value else 'CPA'} = zmena {'hodnoty' if has_value else 'nákladov'} ÷ zmena "
+          f"{'nákladov' if has_value else 'konverzií'} medzi mesiacmi, z denných priemerov (dĺžka mesiaca sa vyruší). "
+          f"Priemerný {'ROAS' if has_value else 'CPA'} skryje, že peniaze navyše už nenesú. Pri útrate, ktorá sa pohla "
+          f"menej ako o {MONTH_MIN_SHIFT * 100:.0f} %, sa pomer neráta. Stĺpec „oproti vlani“ porovnáva s rovnakým "
+          f"mesiacom minulého roka a odstraňuje sezónu; medzi susednými mesiacmi sa sezóna prejaví ako efekt rozpočtu. "
+          f"Bez mäkkých konverzií, vrátane brandu.")
+    if band is not None:
+        print(f"Pásmo: {'hodnota na euro sa' if has_value else 'počet konverzií na euro sa'} v mesiacoch s takmer "
+              f"rovnakou útratou {'pohla' if has_value else 'pohol'} až o {band * 100:.0f} % (80. percentil za {MONTHS_BACK + 12} mesiacov). O toľko sa môže pohnúť aj bez "
+              f"zmeny rozpočtu; pomer, ktorého pásmo siaha k nule, sa od náhody odlíšiť nedá.\n")
+    else:
+        print(f"Pásmo kolísania sa nedá určiť (menej než {MONTH_NOISE_MIN} dvojice mesiacov s takmer rovnakou "
+              f"útratou), pomery ber ako veľmi hrubé.\n")
+    profit_head = " | Zisk po reklame/deň (zmena)" if has_profit else ""
+    print(f"| Mesiac | Náklady/deň | {'ROAS' if has_value else 'CPA'} | Oproti predošlému mesiacu "
+          f"| Oproti rovnakému mesiacu vlani{profit_head} |")
+    print("|---|---:|---:|---|---|" + ("---|" if has_profit else ""))
+    for r in rows:
+        ratio = (f"{r['ratio'] * 100:.0f} %" if has_value else sk_num(r["ratio"], 2)) if r["ratio"] else "—"
+        month = r["month"] + (f" (dobieha, {r['mature'] * 100:.0f} %)" if r["mature"] < 0.95 else "")
+        profit = ""
+        if has_profit:
+            dp = (r["vs_prev"] or {}).get("d_profit_day")
+            profit = f" | {sk_num(r.get('profit_day'))} ({signed_num(dp)})"
+        print(f"| {month} | {sk_num(r['cost_day'], 1)} | {ratio} | {cell(step_text(r['vs_prev'], has_value))} "
+              f"| {cell(step_text(r['vs_year'], has_value))}{profit} |")
+    if has_value and minfo and minfo.get("margin"):
+        be = change_impact.breakeven_roas(minfo["margin"], minfo.get("vat", 1.0))
+        print(f"\nBod zvratu pri marži {minfo['margin'] * 100:.0f} %: ROAS {be * 100:.0f} %. Euro navyše pod ním zisk "
+              f"znížilo, aj keď priemerný ROAS ostal nad ním.")
+    elif has_value:
+        print("\nBez marže (pole `margin` účtu alebo `--margin`) sa zisk nedá spočítať; „na nule pri marži“ hovorí, "
+              "pri akej marži peniaze navyše vyšli nastojato.")
+    print("Smer, nie dôkaz: medzi mesiacmi sa mení aj sezóna, akcie, ceny a meranie (pozri log klienta). Pre jednotlivú "
+          "zmenu rozpočtu či cieľa platí `change_impact.py`.")
+
+
+def run_monthly(ga, customer_id: str, prefix: str | None, today: date, has_value: bool | None, minfo: dict | None,
+                currency: str, curve: list[tuple[int, float]] | None, account: dict | None = None,
+                metric: str = "auto", title: str = "### 4c. Účet po mesiacoch") -> list[dict]:
+    """Časť 4c celá: dotaz, výpočet a výpis. has_value=None = rozhodnúť podľa `account` a dát (change_impact.value_metric).
+    Vracia riadky (do JSON)."""
+    last = add_months(month_start(today), -1)                 # posledný celý mesiac
+    first = add_months(last, -(MONTHS_BACK - 1))
+    months = fetch_monthly(ga, customer_id, add_months(first, -12), add_months(last, 1) - timedelta(days=1), prefix)
+    if has_value is None:
+        cost = sum(m["cost"] for m in months.values())
+        value = sum(m["value"] for m in months.values())
+        has_value, _ = change_impact.value_metric(account or {}, value, cost, metric)
+    if curve is None:
+        curve, _ = fetch_lag_curve(ga, customer_id, today, prefix, has_value)
+    maturities = {}
+    d = first
+    while d <= last:
+        maturities[d.strftime("%Y-%m")] = month_maturity(curve, d, today)
+        d = add_months(d, 1)
+    rows, band = monthly_marginal(months, first, last, has_value, minfo, maturities)
+    if rows:
+        print_monthly_marginal(rows, band, has_value, minfo, currency, MONTHS_BACK, title)
+    else:
+        print(f"\n{title}\n\nZa posledných {MONTHS_BACK} mesiacov účet nič neminul.")
+    return rows
+
+
 def plan_phases(funded: list[dict], base_spend: float, target_spend: float | None, first_day: date,
                 wait_days: int) -> list[dict]:
     """Fázy rastu: v každej dostane každá kampaň s priestorom +20 % rozpočtu, najviac po svoj strop.
@@ -1901,6 +2176,8 @@ def main() -> int:
     parser.add_argument("--lag-days", type=int, default=3)
     parser.add_argument("--margin", type=float, help="marža v %% (prednosť pred `margin` účtu v konfigurácii)")
     parser.add_argument("--value-vat", type=float, help="1 + DPH v hodnote konverzií, napr. 1.23")
+    parser.add_argument("--months-only", action="store_true",
+                        help="len časť 4c: hraničný ROAS / CPA účtu po mesiacoch (rýchle, bez verdiktov)")
     parser.add_argument("--json")
     args = parser.parse_args()
 
@@ -1921,6 +2198,13 @@ def main() -> int:
         customer_id=customer_id, query="SELECT customer.currency_code FROM customer"))).customer.currency_code
 
     today = date.today()
+    if args.months_only:
+        print(f"# Účet po mesiacoch: {args.client} ({customer_id}), {currency}, beh {today.isoformat()}")
+        rows = run_monthly(ga, customer_id, prefix, today, None, minfo, currency, None, account, args.metric)
+        if args.json:
+            Path(args.json).write_text(json.dumps({"client": args.client, "run": today.isoformat(), "months": rows},
+                                                  ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+        return 0
     end = today - timedelta(days=args.lag_days + 1)          # posledné dni vynechávame kvôli dobiehaniu konverzií
     start = end - timedelta(days=WINDOW_DAYS - 1)
     recent_start = end - timedelta(days=RECENT_DAYS - 1)
@@ -2475,6 +2759,8 @@ def main() -> int:
                 room = f"{sk_num(k['ceiling_daily'], 1)}"
             print(f"| {cell(c['name'])} | {target_text(c)} | {spend} | {marginal} | {room} | {basis} |")
 
+    monthly_rows = run_monthly(ga, customer_id, prefix, today, has_value, minfo, currency, curve)
+
     if args.growth_to:
         target_spend = args.growth_to
         print(f"\n### Plán rastu na {sk_num(target_spend)} {currency} mesačne\n")
@@ -2536,7 +2822,8 @@ def main() -> int:
              "own_changes": own["observations"], "allocation": allocation,
              "headroom": [{k: v for k, v in h.items() if k not in ("c", "sim")} | {"id": h["c"]["id"]}
                           for h in headroom],
-             "history_curves": [{k: v for k, v in x.items() if k != "c"} | {"id": x["c"]["id"]} for x in curves]},
+             "history_curves": [{k: v for k, v in x.items() if k != "c"} | {"id": x["c"]["id"]} for x in curves],
+             "months": monthly_rows},
             ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     return 0
 

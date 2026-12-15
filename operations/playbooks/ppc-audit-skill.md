@@ -18,6 +18,16 @@ Platí pri prvom audite účtu, ktorý sme doteraz nespravovali (prevzatie od in
 klienta je prázdny alebo nový). Nové kampane, ktoré pri nástupe pribudnú, majú vlastný plán rozbehu
 (`operations/playbooks/rozbeh-kampane-skill.md`).
 
+- **Čo robil predchodca (história zmien za 2 roky).** API ukáže zmeny len 30 dní dozadu a archív zmien začína dňom
+  nástupu. Vypýtaj si export histórie zmien z rozhrania (Nástroje → História zmien → obdobie 12–24 mesiacov →
+  Stiahnuť, CSV) do `clients/<klient>/inputs/YYYY-MM-DD_change-history.csv` a spusti
+  `python3 scripts/change_history.py --file <súbor> --inspect` (bez API: over, že typy zmien a hodnoty sedia), potom
+  `--client <klient>` alebo `--customer-id <ID>` (účet ešte nie je v konfigurácii). Výstup odpovie, či zmeny cieľa
+  zhoršili výkon (koľko, o koľko, vrátené do 14 dní, skôr než stratégia dobehla učenie; cieľ oproti skutočnosti po
+  mesiacoch), či rozpočet brzdil kampaň, ktorá plnila cieľ (útrata kopíruje každé zvýšenie, strata zobrazení pre
+  rozpočet po mesiacoch), kedy sa menili konverzné akcie a čo prinieslo euro navyše po mesiacoch. Nálezy patria do
+  tabuľky „Zachovať / Opraviť“ a do východiskového stavu v logu; pri audite pre nového klienta sú to najsilnejšie
+  argumenty, lebo stoja na jeho vlastnom účte.
 - **Audit je východiskový stav.** V logu ho označ „východiskový stav pri nástupe“ s oknom dát. Ak účet nie je
   v `operations/daily-check-config.json`, navrhni ho pridať aj s poľom `metric`: od toho dňa beží denná kontrola
   a archív zmien.

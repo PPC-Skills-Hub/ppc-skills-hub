@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.34 (15. 12. 2026)
+
+- **Nový skript `scripts/change_history.py`: história zmien prevzatého účtu.** API ukáže zmeny len 30 dní dozadu;
+  rozhranie Google Ads drží 2 roky a dá sa stiahnuť (Nástroje → História zmien → Stiahnuť). Skript export postaví
+  vedľa výkonu z API: zmeny cieľa tROAS/tCPA (koľko, o koľko, vrátené do 14 dní, skôr než stratégia dobehla učenie;
+  kampaň 14 dní pred a po oproti zvyšku účtu; cieľ oproti skutočnému ROAS/CPA po mesiacoch), rozpočet oproti útrate
+  (čerpanie pred zmenou, odozva útraty, „útrata kopíruje rozpočet“, strata zobrazení pre rozpočet po mesiacoch),
+  zmeny konverzných akcií a účet po mesiacoch. Funguje aj pre účet mimo konfigurácie (`--customer-id`). Google formát
+  exportu nezverejňuje: parser zvláda angličtinu, slovenčinu aj češtinu, UTF-8 aj UTF-16 a rôzne tvary dátumu
+  a hodnôt; pred prvým použitím spusti `--inspect` (bez API), ktorý ukáže, čo v súbore rozpoznal. Postup v
+  `ppc-audit-skill.md`, krok 0b.
+- **Rozpočet a cieľ (`scripts/budget_advisor.py`), časť 4c a `--months-only`: hraničný ROAS / CPA po mesiacoch.**
+  Koľko prinieslo euro navyše oproti predošlému mesiacu a oproti rovnakému mesiacu vlani (bez sezóny), z denných
+  priemerov, pri marži aj zisk po reklame. Pri pohybe útraty pod 15 % sa pomer neráta; každý pomer má pásmo bežného
+  kolísania z mesiacov s takmer rovnakou útratou a mesiac, keď sa prínos pohol viac, než vysvetlí útrata, je
+  označený ako príčina mimo rozpočtu. Výklad v playbooku biddingu, „Plán rastu“.
+
 ## 1.0.33 (14. 12. 2026)
 
 - **Denná kontrola (`scripts/daily_check.py`): `CONV_DROP` pri malom objeme.** Nález je KRITICKÝ s e-mailom len

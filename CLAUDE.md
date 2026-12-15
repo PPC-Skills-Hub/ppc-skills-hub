@@ -296,7 +296,7 @@ Každý klient (resp. účet/trh) má **vlastný priečinok** `clients/<nazov_kl
 - `ads/` — schválené RSA texty z `rsa-copywriting` skillu.
 - `creatives/` — obrázkové/video assety dodané klientom (fotky, bannery, video súbory) pre kanály, ktoré ich vyžadujú (image extensions, GDN, Demand Gen, PMax, Video). Delené do podpriečinkov podľa kanála: `search-image/`, `gdn/`, `demand-gen/`, `pmax/`, `video/`. Súbory ukladá používateľ (nie skill); Claude ich odtiaľ nahráva do účtu cez `AssetService`/`AssetGroupAssetService` v Google Ads API.
 - `brand/` — brand manuál pre bannery z fotiek klienta: `brand.json` (farby, písma, tvar, logá, pravidlá „vždy / nikdy“), súbory loga a písem, `brand-karta.html` na odsúhlasenie klientom a `sady/` (zadania sád bannerov). Verzuje sa. Zakladá ho command `/bannery` (`scripts/brand_manual.py`); značka s hotovým manuálom v inom nástroji ho len prevezme a platí zdroj. Klient s viacerými trhmi má jeden manuál v priečinku hlavného trhu.
-- `inputs/` — **vstupné podklady**: exporty z účtu (CSV), exporty kľúčových slov, podklady k feedu, reporty od predchádzajúcej agentúry, zmluvy, rozpočty, mediaplány, zápisy z callov, screenshoty. Súbory ukladá používateľ; Claude ich len číta, nič tam negeneruje (výstupy idú do `reports/`). Pomenovanie: `YYYY-MM[-DD]_zdroj-tema.ext` (napr. `2026-08_meta-export.csv`). Export Štatistík aukcií: `YYYY-MM-DD_auction-insights-<rozsah>.csv` (`shopping`, `search`…); do verzovanej histórie ho načíta `scripts/auction_insights.py`. Pri súhrnných reportoch, auditoch a pri nástupe na účet prejdi `inputs/` ako kontext.
+- `inputs/` — **vstupné podklady**: exporty z účtu (CSV), exporty kľúčových slov, podklady k feedu, reporty od predchádzajúcej agentúry, zmluvy, rozpočty, mediaplány, zápisy z callov, screenshoty. Súbory ukladá používateľ; Claude ich len číta, nič tam negeneruje (výstupy idú do `reports/`). Pomenovanie: `YYYY-MM[-DD]_zdroj-tema.ext` (napr. `2026-08_meta-export.csv`). Export Štatistík aukcií: `YYYY-MM-DD_auction-insights-<rozsah>.csv` (`shopping`, `search`…); do verzovanej histórie ho načíta `scripts/auction_insights.py`. Export histórie zmien z rozhrania: `YYYY-MM-DD_change-history.csv` (číta `scripts/change_history.py`). Pri súhrnných reportoch, auditoch a pri nástupe na účet prejdi `inputs/` ako kontext.
 - `reports/` — audity, weekly checky a analýzy z operatívnych commandov (`YYYY-MM-DD_klient_typ.md`).
 
 Pomenovanie priečinkov: lowercase bez diakritiky, pomlčka vo viacslovných názvoch. Klient s viacerými trhmi/účtami = viac priečinkov s príponou trhu (`svetloshop/`, `svetloshop_hu/`, `svetloshop_cz/`).
@@ -434,7 +434,10 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
   príkaz nespustil. Napríklad: rozpočet alebo cieľ → `bidding-strategy-selector-skill.md`,
   `references/bidding-tactics.md` a `scripts/budget_advisor.py`; rast účtu z X na Y mesačne → ten istý playbook,
   sekcia „Plán rastu“, a `budget_advisor.py --growth-to`; čerpanie mesiaca → `weekly-check-skill.md`, krok 3,
-  a `scripts/budget_pacing.py`; ako išiel týždeň po kampaniach a ktorá konverzná akcia prestala alebo začala
+  a `scripts/budget_pacing.py`; oplatili sa peniaze navyše, kedy prestali niesť (hraničný ROAS po mesiacoch) → ten
+  istý playbook, „Plán rastu“, a `budget_advisor.py --months-only`; čo s účtom robil predchodca, zhoršili zmeny cieľa
+  výkon, brzdil rozpočet (prevzatý účet, audit pred nástupom) → `ppc-audit-skill.md`, krok 0b, a
+  `scripts/change_history.py` nad exportom histórie zmien z rozhrania (bez exportu si ho vypýtaj); ako išiel týždeň po kampaniach a ktorá konverzná akcia prestala alebo začala
   počítať → `weekly-check-skill.md`, krok 1, a `scripts/weekly_compare.py`; prečo klesol ROAS alebo stúpla cena za konverziu (CPC, miera konverzie, alebo
   hodnota objednávky?) → `weekly-check-skill.md`, krok 1, a `scripts/performance_drivers.py` (e-shopu s históriou
   cien povie aj, či sa pohla naša cena, alebo trh; detail `scripts/price_history.py report`); prečo klesli alebo
@@ -709,6 +712,10 @@ našich zásahov cez API. Aj automatické migrácie kampaní Googlom na AI Max a
   v `_sheety.json` ešte nie je, Sheet založ podľa postupu vyššie a odkaz zapíš do jeho `brief.md`. Pýtať sa na to
   netreba, používateľovi to oznám v zhrnutí (bez konektora Google Drive v session o založenie požiadaj používateľa). Prvý beh doplní celú históriu z CSV. Výnimka: ak nevieš, kam Sheet patrí,
   alebo by ho videl aj niekto mimo vašej organizácie, Sheet nezakladaj a opýtaj sa.
+- **Zmeny spred archívu** (prevzatý účet, audit pred nástupom): `python3 scripts/change_history.py --file <export>
+  --client <klient> | --customer-id <ID>` nad exportom histórie zmien z rozhrania (2 roky; formát Google nezverejňuje,
+  pred prvým použitím `--inspect`). Zmeny cieľa a rozpočtu oproti výkonu, konverzné akcie a hraničný ROAS po mesiacoch.
+  Do verzovaného archívu sa export neprepisuje.
 - **Čo nasledovalo po zmene:** `python3 scripts/change_impact.py --client <klient>` porovná rovnako dlhé okná pred
   a po zmene rozpočtu alebo cieľa a postaví ich vedľa bežného kolísania tej istej kampane, kampaní bez zásahu
   a účtu spolu (s `--levers ai_max` aj zapnutie AI Max a migrácie Googlom: dlhšie okná, učenie vynechané; s `--levers
@@ -736,7 +743,9 @@ našich zásahov cez API. Aj automatické migrácie kampaní Googlom na AI Max a
   Pri UVOĽNIŤ CIEĽ (tROAS) spočíta zníženie vopred: o koľko musí útrata narásť na rovnaký zisk, cieľ pod bodom
   zvratu odmietne; bez marže povie, pri akej marži je nový cieľ na nule. ZVÝŠIŤ CIEĽ dostane
   kampaň, ktorá tROAS prekonáva o 30 %+ a nebrzdí ju rozpočet ani hodnotenie (cesta „viac zisku“). Časť 4 ukáže, po aký rozpočet ďalšie euro podľa simulácií ešte plní cieľ (kampaniam bez simulácie orientačne časť 4b z krivky vlastnej histórie), a s `--growth-to N` plán rastu po
-  fázach na N mesačne (otázka „ako sa dostať z X na Y“; výklad v playbooku, sekcia „Plán rastu“).
+  fázach na N mesačne (otázka „ako sa dostať z X na Y“; výklad v playbooku, sekcia „Plán rastu“). Časť 4c
+  (samostatne `--months-only`): hraničný ROAS / CPA účtu po mesiacoch oproti predošlému mesiacu a vlaňajšku,
+  s pásmom bežného kolísania a pri marži so ziskom po reklame.
 - **Čerpanie mesiaca:** `python3 scripts/budget_pacing.py --client <klient> --monthly N` povie, kde mesiac skončí
   oproti plánu (odhad súčtom kampaní pri dnešných rozpočtoch, pásmo podľa dňa v mesiaci), koľko treba denne do konca,
   ktoré kampane stoja, ktoré brzdí rozpočet a ktoré ho neminú. Plán ber zo sekcie `Budget` v briefe. Mimo pásma
@@ -750,7 +759,7 @@ našich zásahov cez API. Aj automatické migrácie kampaní Googlom na AI Max a
   change_event (30 dní, aj kľúčové slová, reklamy, negatíva a odporúčania použité Googlom), naše zápisy cez API,
   nálezy dennej kontroly (meranie, feed, robots.txt), log klienta, história cien a s `--gtm` verzie kontajnera GTM
   z voliteľného registra (`operations/clients.yaml`, kľúč `gtm_api`; vyžaduje gcloud s prístupom k Tag Manageru). Podozrivá zmena nie je dôkaz príčiny; zlom bez nej má vo výstupe, čo overiť mimo účtu a čo zdroje nepokrývajú.
-- Všetkých päť skriptov účty **len číta**.
+- Všetkých šesť skriptov účty **len číta**.
 
 ## História cien produktov
 
