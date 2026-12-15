@@ -69,6 +69,7 @@ import json
 import os
 import re
 import sys
+import time
 import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -78,6 +79,7 @@ QUEUE_DIR = ROOT / "operations" / "cakajuce-zmeny"
 CONFIG_PATH = ROOT / "operations" / "daily-check-config.json"
 PREVIEW_MINUTES = 15
 ENABLE_URL_LIMIT = 10               # koľko cieľových adries najviac otvoriť pri kontrole zapnutia
+LOCK_WAIT_S = 20                    # ako dlho čakať, kým frontu uvoľní iný beh (nahratie ju drží celé)
 KEEP_DONE = 200                     # koľko vybavených zmien ostáva vo fronte ako história
 OPEN, UPLOADED, REJECTED = "čaká", "nahraté", "zamietnuté"
 KINDS = ("rozpocet", "ciel", "stav", "negativum")
@@ -187,6 +189,17 @@ def token_problem(stored: dict | None, ids: list[str], token: str, now: datetime
     return ""
 
 
+def values_before(infos: list[dict], current: dict) -> dict:
+    """Dnešné hodnoty všetkých menených polí po položkách. Dve zmeny tej istej položky (cieľ a stav kampane)
+    sa zlučujú po poliach, inak by druhá zakryla pôvodnú hodnotu prvej."""
+    out: dict[str, dict] = {}
+    for i in infos:
+        if i["kind"] == "update":
+            rn = i["resource_name"]
+            out.setdefault(rn, {}).update({p: (current.get(rn) or {}).get(p) for p in i["fields"]})
+    return out
+
+
 def changed_since(before: dict, now_values: dict) -> list[str]:
     """Polia, ktorých hodnota v účte je iná než pri náhľade."""
     out = []
@@ -206,6 +219,50 @@ def queue_path(client: str) -> Path:
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", client or ""):
         raise Invalid("Neplatný kľúč klienta.")
     return QUEUE_DIR / f"{client}.json"
+
+
+def _try_lock(fh) -> None:
+    """Neblokujúci výlučný zámok súboru; obsadený = OSError. Pri páde procesu ho uvoľní systém."""
+    if os.name == "nt":
+        import msvcrt
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _unlock(fh) -> None:
+    if os.name == "nt":
+        import msvcrt
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def queue_lock(client: str, wait: float | None = None):
+    """Výlučný prístup k fronte klienta medzi procesmi (aplikácia, chat, príkazový riadok). Každá zmena súboru je
+    načítanie, úprava a uloženie pod jedným zámkom; volania API okrem nahratia patria pred zámok."""
+    path = queue_path(client).with_suffix(".lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + (LOCK_WAIT_S if wait is None else wait)
+    with open(path, "a+", encoding="utf-8") as fh:
+        while True:
+            try:
+                _try_lock(fh)
+                break
+            except OSError as exc:
+                if time.monotonic() >= deadline:
+                    raise Invalid("S frontou klienta práve pracuje iný beh (napríklad nahratie). Nič sa nezmenilo, "
+                                  "skús to o chvíľu znova.") from exc
+                time.sleep(0.1)
+        try:
+            yield
+        finally:
+            _unlock(fh)
 
 
 def load(client: str) -> dict:
@@ -546,8 +603,7 @@ def preview(client: str, ids: list[str] | None, now: datetime | None = None) -> 
     items = _selected(data, ids)
     run, ops, infos, current = _run(client, account, items, apply=False)
     _, text, error = _execute(run, ops)
-    before = {i["resource_name"]: {p: (current.get(i["resource_name"]) or {}).get(p) for p in i["fields"]}
-              for i in infos if i["kind"] == "update"}
+    before = values_before(infos, current)
     enabling = [level_of(z["operacia"]["resource_name"]) for z in items
                 if z["operacia"]["kind"] == "update" and z["operacia"]["fields"].get("status") == "ENABLED"]
     warnings = enable_check(_ga(account), str(account["customer_id"]), [t for t in enabling if t]) if enabling else []
@@ -555,18 +611,28 @@ def preview(client: str, ids: list[str] | None, now: datetime | None = None) -> 
         text = "UPOZORNENIE pred zapnutím (zmenu nezastavuje, rozhodni pred nahratím):\n" \
                + "\n".join(f"- {w}" for w in warnings) + "\n\n" + text
     token = "" if error else preview_token([z["id"] for z in items], before, now)
-    data["nahlad"] = None if error else {"token": token, "ids": [z["id"] for z in items], "pred": before,
-                                         "cas": now.isoformat(timespec="seconds")}
-    save(client, data)
+    with queue_lock(client):                   # účet sa čítal dlho: fronta sa medzitým mohla zmeniť, preto čerstvé načítanie
+        data = load(client)
+        waiting = {z["id"]: z["operacia"] for z in data["zmeny"] if z.get("stav") == OPEN}
+        if any(waiting.get(z["id"]) != z["operacia"] for z in items):
+            raise Invalid("Niektorá z vybraných zmien sa počas náhľadu vybavila alebo zmenila; načítaj frontu a sprav náhľad znova.")
+        data["nahlad"] = None if error else {"token": token, "ids": [z["id"] for z in items], "pred": before,
+                                             "cas": now.isoformat(timespec="seconds")}
+        save(client, data)
     return {"ok": not error, "token": token, "ids": [z["id"] for z in items], "vystup": text, "chyba": error,
             "upozornenia": warnings, "plati_do": (now + timedelta(minutes=PREVIEW_MINUTES)).isoformat(timespec="minutes") if token else ""}
 
 
 def upload(client: str, ids: list[str], token: str, now: datetime | None = None) -> dict:
-    now = now or datetime.now()
-    data, account = load(client), account_of(client)
+    """Zapíše vybrané zmeny. Zámok drží celý čas: dva behy nenahrajú to isté a nikto medzitým zmenu nezamietne."""
     if not ids:
         raise Invalid("Zadaj zmeny na nahratie (--ids).")
+    with queue_lock(client):
+        return _upload_locked(client, ids, token, now or datetime.now())
+
+
+def _upload_locked(client: str, ids: list[str], token: str, now: datetime) -> dict:
+    data, account = load(client), account_of(client)
     items = _selected(data, ids)
     problem = token_problem(data.get("nahlad"), [z["id"] for z in items], token, now)
     if problem:
@@ -591,13 +657,14 @@ def reject(client: str, item_id: str, reason: str, now: datetime | None = None) 
     reason = " ".join(str(reason or "").split())
     if len(reason) < 5:
         raise Invalid("Dôvod zamietnutia: aspoň 5 znakov (aby sa návrh neopakoval).")
-    data = load(client)
-    item = next((z for z in data["zmeny"] if z["id"] == item_id and z.get("stav") == OPEN), None)
-    if not item:
-        raise Invalid("Zmena vo fronte nečaká.")
-    item.update(stav=REJECTED, vybavene=(now or datetime.now()).isoformat(timespec="seconds"), dovod_zamietnutia=reason[:400])
-    data["nahlad"] = None
-    save(client, data)
+    with queue_lock(client):
+        data = load(client)
+        item = next((z for z in data["zmeny"] if z["id"] == item_id and z.get("stav") == OPEN), None)
+        if not item:
+            raise Invalid("Zmena vo fronte nečaká.")
+        item.update(stav=REJECTED, vybavene=(now or datetime.now()).isoformat(timespec="seconds"), dovod_zamietnutia=reason[:400])
+        data["nahlad"] = None
+        save(client, data)
     return {"ok": True, "id": item_id}
 
 
@@ -621,6 +688,12 @@ def add(client: str, kind: str, args: dict) -> list[dict]:
                                  args.get("shared_set_id")) for t in texts]
     else:
         raise Invalid(f"Druh zmeny: {', '.join(KINDS)}.")
+    with queue_lock(client):
+        return _append(client, kind, args, built)
+
+
+def _append(client: str, kind: str, args: dict, built: list[tuple]) -> list[dict]:
+    """Pripíše hotové návrhy do fronty; volá sa pod zámkom."""
     data = load(client)
     open_ops = [z["operacia"] for z in data["zmeny"] if z.get("stav") == OPEN]
     waiting = {json.dumps(o, sort_keys=True) for o in open_ops}

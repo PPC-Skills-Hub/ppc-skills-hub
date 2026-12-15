@@ -3,9 +3,11 @@ import json
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -108,6 +110,88 @@ class KlucNahladu(unittest.TestCase):
         self.assertIn("3000000", moved[0])
         self.assertTrue(pc.changed_since({"x": {"status": "ENABLED"}}, {"x": {"status": "PAUSED"}}))
         self.assertTrue(pc.changed_since(self.BEFORE, {}))                          # položka z účtu zmizla
+
+
+class DveZmenyKampane(unittest.TestCase):
+    def test_nahlad_drzi_povodne_hodnoty_oboch_zmien(self):
+        # Cieľ aj stav tej istej kampane: druhá zmena nesmie zakryť pôvodný cieľ z prvej.
+        rn, troas = "customers/1/campaigns/2", "maximize_conversion_value.target_roas"
+        infos = [{"kind": "update", "resource_name": rn, "fields": {troas: 4.8}},
+                 {"kind": "update", "resource_name": rn, "fields": {"status": "PAUSED"}},
+                 {"kind": "create", "resource_name": "", "fields": {"negative": True}}]
+        before = pc.values_before(infos, {rn: {troas: 4.4, "status": "ENABLED", "name": "x"}})
+        self.assertEqual(before, {rn: {troas: 4.4, "status": "ENABLED"}})
+        self.assertEqual(len(pc.changed_since(before, {rn: {troas: 4.7, "status": "ENABLED"}})), 1)
+        self.assertEqual(pc.changed_since(before, {rn: {troas: 4.4, "status": "ENABLED"}}), [])
+
+
+class SubeznaPraca(unittest.TestCase):
+    """Náhľad a nahratie čakajú na API; čo sa vo fronte zmení medzitým, nesmie zmiznúť ani ožiť."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.a, self.b = item(BUDGET), item({**BUDGET, "resource_name": "customers/1/campaignBudgets/8"})
+        for p in (mock.patch.object(pc, "QUEUE_DIR", self.tmp),
+                  mock.patch.object(pc, "account_of", lambda client: {"customer_id": "1"}),
+                  mock.patch.object(pc, "_execute", lambda run, ops: (["rn"] if run == "apply" else [], "Mutate prijatý" if run == "apply" else "", ""))):
+            p.start()
+            self.addCleanup(p.stop)
+        pc.save("obchod", {"zmeny": [self.a], "nahlad": None})
+
+    def run_with(self, during):
+        def fake(client, account, items, apply):
+            during()
+            infos = [pc_info(z) for z in items]
+            return "apply" if apply else "preview", [], infos, {i["resource_name"]: {"amount_micros": 2200000} for i in infos}
+        return mock.patch.object(pc, "_run", fake)
+
+    def propose_b(self):
+        with mock.patch.object(pc, "_ga", lambda account: None), \
+             mock.patch.object(pc, "build_budget", lambda *a: ("popis", self.b["operacia"], {}, "")):
+            pc.add("obchod", "rozpocet", {"campaign_id": "1", "amount": 2, "why": "dôvod s číslom 20 % strát"})
+
+    def test_navrh_pocas_nahladu_ostane(self):
+        with self.run_with(self.propose_b):
+            out = pc.preview("obchod", [self.a["id"]], now=NOW)
+        data = pc.load("obchod")
+        self.assertEqual(len(data["zmeny"]), 2)
+        self.assertEqual(data["nahlad"]["token"], out["token"])
+
+    def test_zamietnutie_pocas_nahladu_plati(self):
+        with self.run_with(lambda: pc.reject("obchod", self.a["id"], "klient nechce", now=NOW)):
+            with self.assertRaises(pc.Invalid):
+                pc.preview("obchod", [self.a["id"]], now=NOW)
+        data = pc.load("obchod")
+        self.assertEqual((data["zmeny"][0]["stav"], data["nahlad"]), (pc.REJECTED, None))
+
+    def test_nahratie_drzi_frontu_a_druhe_neprejde(self):
+        with self.run_with(lambda: None):
+            token = pc.preview("obchod", [self.a["id"]], now=NOW)["token"]
+        errors = []
+
+        def other():
+            with mock.patch.object(pc, "LOCK_WAIT_S", 0):
+                try:
+                    pc.reject("obchod", self.a["id"], "klient nechce")
+                except pc.Invalid as exc:
+                    errors.append(str(exc))
+
+        def during():
+            t = threading.Thread(target=other)
+            t.start()
+            t.join()
+        with self.run_with(during):
+            self.assertTrue(pc.upload("obchod", [self.a["id"]], token, now=NOW)["ok"])
+            self.assertIn("iný beh", errors[0])
+            with self.assertRaises(pc.Invalid):                       # tá istá zmena sa druhýkrát nenahrá
+                pc.upload("obchod", [self.a["id"]], token, now=NOW)
+        self.assertEqual(pc.load("obchod")["zmeny"][0]["stav"], pc.UPLOADED)
+
+
+def pc_info(z):
+    op = z["operacia"]
+    return {"kind": op["kind"], "resource": op["resource"], "resource_name": op["resource_name"], "fields": op["fields"]}
 
 
 class SuborFronty(unittest.TestCase):

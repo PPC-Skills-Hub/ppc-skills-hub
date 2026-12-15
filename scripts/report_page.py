@@ -157,7 +157,10 @@ def in_month(rows: list[dict], start: date, end: date) -> tuple[list[dict], int]
 
 
 def store_summary(text: str, start: date, end: date, vat: float | None) -> dict:
-    """Objednávky e-shopu za mesiac po stornách a vratkách. Sumy prevedie na úroveň s DPH, ak pozná sadzbu."""
+    """Objednávky e-shopu za mesiac po stornách a vratkách. Sumy prevedie na úroveň s DPH, ak pozná sadzbu.
+
+    Keď má aspoň jedna objednávka mesiaca vyplnený zdroj, ráta len tie z Google Ads a `no_source` / `no_source_net`
+    povie, koľko platných objednávok zdroj nemá. Prázdny stĺpec Zdroj je to isté ako žiadny: celý e-shop."""
     rows, heads = read_rows(text, {"date": ("datum",), "value": ("suma", "hodnota", "celkom", "cena"),
                                    "refund": ("vraten", "refund", "dobropis"), "status": ("stav",), "source": ("zdroj",)})
     if not {"date", "value"} <= set(heads):
@@ -166,16 +169,25 @@ def store_summary(text: str, start: date, end: date, vat: float | None) -> dict:
     if net and not vat:
         raise ValueError("sumy sú bez DPH, ale účet nemá `value_vat`; s Google Ads sa nedajú porovnať")
     rows, bad = in_month(rows, start, end)
-    has_source = "source" in heads
+    has_source = any(r.get("source") for r in rows)
+    k = vat if net else 1.0
+
+    def is_cancelled(r: dict) -> bool:
+        return bool(re.search(r"storn|zrusen", fold(r.get("status", ""))))
+
+    def sums(items: list[dict]) -> tuple[float, float]:
+        return (sum(parse_money(r["value"]) for r in items) * k,
+                sum(abs(parse_money(r.get("refund", ""))) for r in items) * k)
+
+    blank = [r for r in rows if has_source and not r["source"] and not is_cancelled(r)]
     if has_source:
         rows = [r for r in rows if is_google_ads(r["source"])]
-    cancelled = [r for r in rows if re.search(r"storn|zrusen", fold(r.get("status", "")))]
-    live = [r for r in rows if r not in cancelled]
-    k = vat if net else 1.0
-    gross = sum(parse_money(r["value"]) for r in live) * k
-    refunds = sum(abs(parse_money(r.get("refund", ""))) for r in live) * k
-    return {"orders": len(live), "cancelled": len(cancelled), "gross": gross, "refunds": refunds,
-            "net": gross - refunds, "has_source": has_source, "bad_dates": bad}
+    live = [r for r in rows if not is_cancelled(r)]
+    gross, refunds = sums(live)
+    blank_gross, blank_refunds = sums(blank)
+    return {"orders": len(live), "cancelled": len(rows) - len(live), "gross": gross, "refunds": refunds,
+            "net": gross - refunds, "has_source": has_source, "no_source": len(blank),
+            "no_source_net": blank_gross - blank_refunds, "bad_dates": bad}
 
 
 def leads_summary(text: str, start: date, end: date) -> dict:
@@ -418,9 +430,9 @@ def views_shop(data: dict, store: dict | None, vat: float | None, cur: str) -> d
     """Tržby toho istého mesiaca podľa Google Ads, GA4 a e-shopu. None, keď je len jeden zdroj."""
     cost, ga4 = data["sums"]["M"]["cost"], (data.get("ga4") or {}).get("ads")
     rows = []
-    def add(name, v, orders, why):
+    def add(name, v, orders, why, extra=()):
         rows.append({"name": name, "value": v, "show": f"{sk_num(v)} {cur}", "why": why, "details": [
-            *([("bez DPH", f"{sk_num(v / vat)} {cur}")] if vat else []), ("nákupy", sk_num(orders)), ("tržby ÷ náklady", ratio(v, cost))]})
+            *([("bez DPH", f"{sk_num(v / vat)} {cur}")] if vat else []), ("nákupy", sk_num(orders)), ("tržby ÷ náklady", ratio(v, cost)), *extra]})
     add("Google Ads", data["sums"]["M"]["value"], purchases(data),
         "Pripíše nákup reklame, na ktorú zákazník klikol, aj keď nakúpil až o niekoľko dní pri ďalšej návšteve. Podľa tohto "
         "čísla sa riadia kampane.")
@@ -429,9 +441,12 @@ def views_shop(data: dict, store: dict | None, vat: float | None, cur: str) -> d
             "Priradí nákup zdroju tej návštevy, pri ktorej vznikol. Neskorší priamy nákup reklame nepripíše a návštevy bez "
             "súhlasu s meraním nevidí, preto býva nižšie.")
     if store:
+        blank = store.get("no_source") or 0
         add("E-shop, objednávky z reklám" if store["has_source"] else "E-shop spolu, všetky zdroje", store["net"], store["orders"],
-            "Čo naozaj zostalo po stornách a vratkách." if store["has_source"] else
-            "Čo naozaj zostalo po stornách a vratkách za všetky zdroje návštev. Pomer k nákladom preto nie je návratnosť reklamy.")
+            "Čo naozaj zostalo po stornách a vratkách." + (" Objednávky bez uvedeného zdroja v súčte nie sú, časť z nich "
+            "mohla prísť z reklamy." if blank else "") if store["has_source"] else
+            "Čo naozaj zostalo po stornách a vratkách za všetky zdroje návštev. Pomer k nákladom preto nie je návratnosť reklamy.",
+            [("bez uvedeného zdroja", f"{sk_num(blank)} obj., {sk_num(store['no_source_net'])} {cur}")] if blank else ())
     if len(rows) < 2:
         return None
     return {"what": "tržby", "bars": True, "rows": rows, "note": "Čísla sa nesčítavajú, sú to pohľady na tie isté nákupy."

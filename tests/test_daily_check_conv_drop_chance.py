@@ -1,4 +1,5 @@
 """Regresný test: stupeň nálezu CONV_DROP podľa Poissonovho testu (bez API)."""
+import math
 import sys
 import unittest
 from datetime import date, timedelta
@@ -21,6 +22,19 @@ class PoissonTest(unittest.TestCase):
         self.assertAlmostEqual(stat_models.poisson_cdf(1, 4), 0.0916, places=4)   # e^-4 × (1 + 4)
         self.assertAlmostEqual(stat_models.poisson_cdf(0, 3), 0.0498, places=4)
         self.assertEqual(stat_models.poisson_cdf(5, 0), 1.0)
+
+    def test_large_expectation_does_not_underflow(self):
+        # exp(−900) je v počítači nula: výpočet od nej by dal 0 % a bežný výkyv by bol KRITICKÝ.
+        self.assertAlmostEqual(stat_models.poisson_cdf(870, 900), 0.1628, places=3)
+        self.assertAlmostEqual(stat_models.poisson_cdf(5000, 5000), 0.5038, places=3)
+        self.assertAlmostEqual(stat_models.poisson_cdf(2000, 900), 1.0, places=9)
+        self.assertLess(stat_models.poisson_cdf(600, 900), 1e-9)
+
+    def test_matches_direct_sum(self):
+        for lam in (0.3, 4, 37.5, 400):
+            for k in (0, 1, int(lam), int(lam) + 3, int(2 * lam) + 5):
+                direct = sum(math.exp(i * math.log(lam) - lam - math.lgamma(i + 1)) for i in range(k + 1))
+                self.assertAlmostEqual(stat_models.poisson_cdf(k, lam), min(direct, 1.0), places=9)
 
     def test_zlomkove_konverzie_lezia_medzi_celymi(self):
         lo, hi = stat_models.poisson_cdf(1, 4), stat_models.poisson_cdf(2, 4)

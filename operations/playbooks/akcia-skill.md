@@ -163,7 +163,8 @@ akcie. Chyba merania v deň akcie stojí najviac a denná kontrola (`CONV_DROP`)
 - **Pri chybe merania kampane nebrzdi podľa ROAS v Ads** (Smart Bidding nevidí predaj, no predaj ide). Po oprave
   zváž vylúčenie dát na okno výpadku (`bidding_events.py`, playbook biddingu, „Vylúčenia dát a sezónne úpravy“).
 - **Schválenie:** text alebo promo podklad zamietnutý počas akcie oprav hneď.
-- **Pravidlo zastavenia:** pridaj `--discount <zľava>`, skript ukáže ROAS od začiatku akcie oproti bodu zvratu pri zľave.
+- **Pravidlo zastavenia:** pridaj `--discount <zľava>`, skript ukáže ROAS od začiatku akcie oproti bodu zvratu pri zľave,
+  po kampaniach aj spolu, a vedľa ROAS bez posledných 3 dní, podľa ktorého sa pravidlo posudzuje.
 
 **Ťahá akcia?** (časť 2 toho istého behu). Spúšťaj popoludní: GA4 má dnešné dáta s oneskorením 3–4 h (o 19:00
 približne do 15:00), ranný beh ukáže len noc. Útratu v Ads má skript takmer hneď.

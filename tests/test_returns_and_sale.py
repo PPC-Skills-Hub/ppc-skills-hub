@@ -1,7 +1,11 @@
 """Vratky v bode zvratu a zľava pri akcii (15. 12. 2026). Bez API."""
+import contextlib
+import io
 import sys
 import unittest
+from datetime import date
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -29,6 +33,16 @@ class Returns(unittest.TestCase):
         for bad in (-0.1, 99):
             with self.assertRaises(ValueError):
                 ci.returns_share(bad)
+
+    def test_switch_is_always_percent(self):
+        half = ci.margin_setup({"margin": 0.4}, returns=0.5)              # --returns 0.5 = pol percenta, nie polovica
+        self.assertAlmostEqual(half["returns"], 0.005)
+        self.assertAlmostEqual(ci.breakeven_roas(half["margin"], half["vat"]), 2.5126, places=3)
+        self.assertEqual(ci.returns_text(half), ", vratky a storná 0,5 %")
+        self.assertEqual(ci.margin_setup({"margin": 0.4, "returns": 0.1}, returns=0)["returns"], 0)
+        for bad in (-1, 95, 150):
+            with self.assertRaises(ValueError):
+                ci.margin_setup({"margin": 0.4}, returns=bad)
 
     def test_profit_counts_only_kept_orders(self):
         m = ci.margin_setup({"margin": 0.5, "returns": 0.2})
@@ -78,6 +92,35 @@ class Sale(unittest.TestCase):
         self.assertIn("cieľ nechať", pr.sale_verdict(6.08, 4.0, s))         # odhad 456 %
         self.assertIn("najviac na 400 %", pr.sale_verdict(6.0, 5.0, s))     # odhad 450 % pod cieľom 500 %
         self.assertIn("bez cieľa", pr.sale_verdict(6.0, None, s))
+
+    def day(self, yday, rows, camps=None):
+        """Výpis fázy den; rows: koniec okna → {kampaň: (náklady, hodnota)}."""
+        asked, out = [], io.StringIO()
+
+        def fetch(ga, cid, start, end):
+            asked.append(end)
+            return rows
+        minfo = ci.margin_setup({"margin": 0.4})
+        with mock.patch.object(pr, "fetch_roas", fetch), contextlib.redirect_stdout(out):
+            pr.print_sale_day(None, "1", camps or {"1": "nasa"}, minfo, pr.sale_math(0.4, 0.25), 1.0,
+                              date(2026, 11, 27), date(2026, 11, 30), yday)
+        return asked, out.getvalue()
+
+    def test_day_keeps_client_campaigns_and_sale_window(self):
+        asked, text = self.day(date(2026, 12, 5), {"1": (100.0, 600.0), "9": (500.0, 100.0)})
+        self.assertEqual(asked, [date(2026, 11, 30), date(2026, 11, 30)])       # dni po akcii sa nerátajú
+        self.assertIn("nasa", text)
+        self.assertNotIn("| 9 |", text)
+        self.assertNotIn("Spolu**", text)
+
+    def test_day_without_fresh_days_and_total(self):
+        asked, text = self.day(date(2026, 11, 30), {"1": (100.0, 600.0), "2": (100.0, 200.0)}, {"1": "a", "2": "b"})
+        self.assertEqual(asked, [date(2026, 11, 30), date(2026, 11, 27)])
+        self.assertIn("| **Spolu** |", text)
+        self.assertIn("400,0 %", text)
+        asked, text = self.day(date(2026, 11, 28), {"1": (100.0, 600.0)})
+        self.assertEqual(asked, [date(2026, 11, 28)])                           # 3 dni ešte neubehli
+        self.assertIn("zatiaľ niet", text)
 
     def test_summary_text(self):
         text = pr.sale_summary(ci.margin_setup({"margin": 0.4}), pr.sale_math(0.4, 0.25), 1.0)

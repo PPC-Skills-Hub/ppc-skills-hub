@@ -60,7 +60,6 @@ import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_gu
 
 import argparse
 import json
-import math
 import os
 import re
 import sys
@@ -70,6 +69,7 @@ from datetime import date, timedelta
 from budget_advisor import build_client, cell, sk_num               # rovnaký priečinok
 from display_video_review import campaign_goal                      # rovnaký priečinok
 from search_structure import load_accounts                          # rovnaký priečinok
+from stat_models import poisson_cdf                                 # rovnaký priečinok
 import target_age                                                   # rovnaký priečinok
 
 AUDIENCE_TYPES = ("USER_LIST", "USER_INTEREST", "CUSTOM_AUDIENCE", "COMBINED_AUDIENCE")
@@ -114,20 +114,6 @@ VERDICT_NAMES = {"costly": "drahý", "strong": "silný", "exclude": "na vylúče
 
 def worst(*results: str) -> str:
     return max(results, key=lambda r: RANK[r]) if results else "na"
-
-
-def poisson_cdf(k: int, lam: float) -> float:
-    """P(X ≤ k) pre Poisson(lam); iteratívne, bez pretečenia pri veľkých k."""
-    if k < 0:
-        return 0.0
-    if lam <= 0:
-        return 1.0
-    term = math.exp(-lam)
-    total = term
-    for i in range(1, k + 1):
-        term *= lam / i
-        total += term
-    return min(total, 1.0)
 
 
 def segment_test(cost: float, conv: float, camp_cost: float, camp_conv: float) -> dict:

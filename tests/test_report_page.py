@@ -86,6 +86,20 @@ class Store(unittest.TestCase):
         self.assertIn("E-shop spolu, všetky zdroje", page)
 
 
+    def test_empty_source_column_means_whole_shop(self):
+        s = rp.store_summary("Dátum,Suma,Zdroj\n2026-11-03,100,\n", START, END, None)
+        self.assertEqual((s["orders"], s["net"], s["has_source"], s["no_source"]), (1, 100.0, False, 0))
+        self.assertIn("E-shop spolu, všetky zdroje", rp.build(sample(), "", {}, store=s))
+
+    def test_partly_filled_source_names_the_rest(self):
+        s = rp.store_summary("Dátum,Suma,Vrátené,Stav,Zdroj\n2026-11-03,100,,,google / cpc\n2026-11-04,50,10,,\n"
+                             "2026-11-05,70,,stornovaná,\n2026-11-06,30,,,facebook\n", START, END, None)
+        self.assertEqual((s["orders"], s["net"], s["no_source"], s["no_source_net"]), (1, 100.0, 1, 40.0))
+        page = rp.build(sample(), "", {}, store=s)
+        self.assertIn("bez uvedeného zdroja", page)
+        self.assertIn("1 obj., 40", page.replace("\u00a0", " "))
+
+
 class Leads(unittest.TestCase):
     def test_counts(self):
         text = ("Dátum,Označenie,Zdroj,Typ,Relevantnosť\n4.11.2026,Jana Tajná,vyhľadávanie Google,domácnosť,nerelevantný\n"

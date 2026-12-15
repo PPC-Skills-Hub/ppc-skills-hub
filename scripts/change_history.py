@@ -190,8 +190,15 @@ def map_columns(header: list[str]) -> dict[str, int]:
 
 
 def parse_date(text: str, order: str = "mdy") -> date | None:
-    """Dátum zo začiatku bunky (čas sa zahodí). Podporované tvary pozri docstring modulu."""
-    t = plain(text)
+    """Dátum zo začiatku bunky (čas sa zahodí). Podporované tvary pozri docstring modulu. Dátum, ktorý v kalendári
+    nie je (31. 11.), vráti None ako nečitateľný: riadok skončí v `bad_rows` a ostatné sa spracujú."""
+    try:
+        return _read_date(plain(text), order)
+    except ValueError:
+        return None
+
+
+def _read_date(t: str, order: str) -> date | None:
     m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)
     if m:
         return date(int(m[1]), int(m[2]), int(m[3]))

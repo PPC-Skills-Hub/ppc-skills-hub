@@ -784,7 +784,8 @@ def margin_setup(account: dict, margin: float | None = None, value_vat: float | 
     v daily-check-config.json. Maržu berie ako podiel (0,6) aj v percentách (60). `value_vat` je 1 + sadzba DPH,
     ak sú hodnoty konverzií s DPH (1,23); bez neho sa predpokladá hodnota bez DPH a výstup to povie.
 
-    `returns` je podiel hodnoty objednávok, ktoré sa stornujú alebo vrátia (pole `returns`, 0,1 alebo 10). Reklama
+    Vratky sú podiel hodnoty objednávok, ktoré sa stornujú alebo vrátia: pole `returns` účtu 0,1 alebo 10, argument
+    `returns` (prepínač `--returns`) vždy v percentách, takže 0,5 je pol percenta, nie polovica. Reklama
     je zaplatená aj za ne, marža z nich nie je. Vo vzorcoch je preto `vat` deliteľ DPH ÷ (1 − vratky); sadzba
     DPH na výpis je `vat_rate`."""
     def share(x: float | None) -> float | None:
@@ -799,7 +800,9 @@ def margin_setup(account: dict, margin: float | None = None, value_vat: float | 
     vat = value_vat if value_vat is not None else account.get("value_vat")
     if vat is not None and not 1 <= vat < 2:
         raise ValueError(f"value_vat je 1 + sadzba DPH (napr. 1,23), zadané {vat}")
-    back = returns_share(returns if returns is not None else account.get("returns"))
+    if returns is not None and not 0 <= returns < 95:
+        raise ValueError(f"--returns je podiel vratiek v percentách, 0 až 95, zadané {returns}")
+    back = returns / 100 if returns is not None else returns_share(account.get("returns"))
     return {"margin": m, "returns": back, "vat_rate": vat or 1.0,
             "margin_source": None if m is None else ("prepínač --margin" if margin is not None else "konfigurácia účtu"),
             "vat": (vat or 1.0) / (1 - back), "vat_known": vat is not None,
@@ -822,7 +825,10 @@ def value_divisor(account: dict) -> float:
 
 def returns_text(minfo: dict) -> str:
     """„, vratky a storná 10 %“ do viet o bode zvratu; prázdne, keď nie sú zadané."""
-    return f", vratky a storná {minfo['returns'] * 100:.0f} %" if minfo.get("returns") else ""
+    if not minfo.get("returns"):
+        return ""
+    share = f"{minfo['returns'] * 100:.1f}".removesuffix(".0").replace(".", ",")
+    return f", vratky a storná {share} %"
 
 
 def breakeven_roas(margin: float, vat: float = 1.0) -> float:

@@ -134,7 +134,8 @@ python3 scripts/report_page.py --client <klient> --month YYYY-MM --comment <kome
 - **Viac pohľadov na tržby (e-shop):** Google Ads, GA4 (návštevy google / cpc) a e-shop po stornách a vratkách. Čísla
   sa nezhodujú a nemajú: Ads ráta ku dňu kliku a pripíše si aj neskorší nákup, GA4 podľa návštevy, pri ktorej nákup
   vznikol, a len so súhlasom. Nesčítavaj ich. Tretí pohľad potrebuje export objednávok (Dátum, Suma, Vrátené, Stav,
-  ideálne Zdroj); vypýtaj si ho od klienta. Bez stĺpca Zdroj ide o tržby celého e-shopu, nie reklamy.
+  ideálne Zdroj); vypýtaj si ho od klienta. Bez stĺpca Zdroj (alebo keď je celý prázdny) ide o tržby celého
+  e-shopu, nie reklamy; pri čiastočne vyplnenom stránka uvedie počet a sumu objednávok bez zdroja.
 - **Kontrola pre nás, nie pre klienta:** porovnaj tržby podľa Ads s tržbami celého e-shopu podľa GA4. Keď si Ads pripisuje
   takmer všetko, napíš to do interných poznámok a vyžiadaj export objednávok. O príčine (chýbajúci súhlas v GA4,
   alebo Ads pripisujúci si cudzie nákupy) rozhodne až ten.

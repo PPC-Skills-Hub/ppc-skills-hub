@@ -246,14 +246,25 @@ def rate_drop(days: list[tuple[date, float, float]], min_count: float, min_chang
 
 def poisson_cdf(k: float, lam: float) -> float:
     """P(X ≤ k) pre Poissonovo rozdelenie so strednou hodnotou `lam`. Neceločíselné k (zlomkové konverzie
-    z atribúcie) sa interpoluje medzi susednými celými číslami, aby 0,9 konverzie nebolo to isté ako 0."""
-    if lam <= 0:
-        return 1.0
+    z atribúcie) sa interpoluje medzi susednými celými číslami, aby 0,9 konverzie nebolo to isté ako 0.
+
+    Sčítava od najväčšieho člena (počet najbližší k `lam`, jeho hodnota cez logaritmus) oboma smermi. Rekurzia
+    od exp(−lam) by pri veľkom očakávaní začala nulou a nulou aj skončila."""
     if k < 0:
         return 0.0
+    if lam <= 0:
+        return 1.0
     lo = math.floor(k)
-    term = total = math.exp(-lam)
-    for i in range(1, lo + 1):
+    top = min(lo, math.floor(lam))
+    peak = math.exp(top * math.log(lam) - lam - math.lgamma(top + 1))
+    total = term = peak
+    for i in range(top, 0, -1):
+        term *= i / lam
+        if term < total * 1e-17:
+            break
+        total += term
+    term = peak                                 # po slučke je to člen pre počet `lo`
+    for i in range(top + 1, lo + 1):
         term *= lam / i
         total += term
     frac = k - lo

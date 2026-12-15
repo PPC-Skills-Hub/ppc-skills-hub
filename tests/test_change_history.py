@@ -56,6 +56,15 @@ class ParseTest(unittest.TestCase):
         self.assertEqual((t["kategoria"], t["pred"], t["po"]), ("tcpa", 12.0, 14.5))
         self.assertEqual(other["kategoria"], "ine")          # „nastavenie“ nie je stav
 
+    def test_neplatny_datum_nezastavi_import(self):
+        self.assertIsNone(ch.parse_date("31.11.2026"))
+        self.assertIsNone(ch.parse_date("2026-02-30 10:00"))
+        good = ch.read_export(write(EN))
+        broken = EN + "31.11.2026,anna@example.com,Shop | PMax,,Budget changed\n"
+        parsed = ch.read_export(write(broken))
+        self.assertEqual(len(parsed["bad_rows"]), len(good["bad_rows"]) + 1)
+        self.assertEqual(len(parsed["changes"]), len(good["changes"]))
+
     def test_cisla_a_datumy(self):
         self.assertEqual(ch.parse_number("$1,234.56/day"), 1234.56)
         self.assertEqual(ch.parse_number("1,234"), 1234.0)

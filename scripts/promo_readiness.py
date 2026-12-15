@@ -113,6 +113,7 @@ CPC_UP = 0.20               # CPC o 20 % vyššie než v porovnávanom dni…
 CLICKS_FLAT = 0.05          # …pri klikoch nanajvýš +5 % = ďalšie peniaze už len zdražujú
 TOP_ITEMS = 10              # najpredávanejšie produkty dnes
 PAID_SOURCE = "google / cpc"
+SALE_FRESH_DAYS = 3         # deň akcie: koľko posledných dní ešte výrazne dobieha (ROAS aj bez nich)
 SALE_LAG_DAYS = 7           # ROAS na odhad zľavy bez posledných 7 dní, konverzie ešte dobiehajú
 
 
@@ -510,22 +511,44 @@ def sale_summary(minfo: dict, s: dict, share: float) -> str:
             + returns_text(minfo) + f". Na rovnaký hrubý zisk treba o **{s['more'] * 100:.0f} % viac objednávok**.")
 
 
-def print_sale_day(ga, cid: str, camps: dict[str, str], minfo: dict, s: dict, share: float, start: date, yday: date) -> None:
-    """ROAS od začiatku akcie oproti bodu zvratu pri zľave (fáza den)."""
+def print_sale_day(ga, cid: str, camps: dict[str, str], minfo: dict, s: dict, share: float, start: date, end: date,
+                   yday: date) -> None:
+    """ROAS od začiatku akcie (najviac po jej koniec) oproti bodu zvratu pri zľave (fáza den). Len kampane z `camps`:
+    účet môže mať aj kampane iného klienta."""
     print("\n## Zľava: ROAS od začiatku akcie\n")
     print(sale_summary(minfo, s, share))
     if yday < start:
         print("\nAkcia beží prvý deň, porovnanie bude od zajtra.")
         return
-    rows = fetch_roas(ga, cid, start, yday)
-    print(f"\n| Kampaň | Náklady {start.day}. {start.month}. – {yday.day}. {yday.month}. | ROAS | Oproti bodu zvratu |\n|---|---:|---:|---|")
-    for k, (cost, value) in sorted(rows.items(), key=lambda x: -x[1][0]):
-        if cost:
-            be = s["breakeven"]
-            state = "—" if be is None else "nad ním" if value / cost >= be else "**pod ním**"
-            print(f"| {cell(camps.get(k, k))} | {sk_num(cost)} | {pct(value / cost)} | {state} |")
+    last, settled = min(yday, end), min(yday - timedelta(days=SALE_FRESH_DAYS), end)
+    rows = {k: v for k, v in fetch_roas(ga, cid, start, last).items() if k in camps and v[0]}
+    if not rows:
+        print("\nKampane od začiatku akcie nemajú náklady.")
+        return
+    early = {k: v for k, v in fetch_roas(ga, cid, start, settled).items() if k in camps} if settled >= start else {}
+
+    def state(now: tuple[float, float] | None) -> str:
+        if s["breakeven"] is None or not now or not now[0]:
+            return "—"
+        return "nad ním" if now[1] / now[0] >= s["breakeven"] else "**pod ním**"
+
+    def line(name: str, now: tuple[float, float], before: tuple[float, float] | None) -> None:
+        print(f"| {name} | {sk_num(now[0])} | {pct(now[1] / now[0])} | {state(now)} | "
+              f"{pct(before[1] / before[0] if before and before[0] else None)} | {state(before)} |")
+
+    def total(part: dict) -> tuple[float, float]:
+        return sum(v[0] for v in part.values()), sum(v[1] for v in part.values())
+
+    until = f"po {settled.day}. {settled.month}." if early else "zatiaľ niet"
+    print(f"\n| Kampaň | Náklady {start.day}. {start.month}. – {last.day}. {last.month}. | ROAS | Oproti bodu zvratu | "
+          f"ROAS bez posledných {SALE_FRESH_DAYS} dní ({until}) | Oproti bodu zvratu |\n|---|---:|---:|---|---:|---|")
+    for k, now in sorted(rows.items(), key=lambda x: -x[1][0]):
+        line(cell(camps[k]), now, early.get(k))
+    if len(rows) > 1:
+        line("**Spolu**", total(rows), total(early))
     print("\nKonverzie posledných dní ešte dobiehajú, skutočný ROAS bude vyšší. Pri pár objednávkach na kampaň rozhoduj podľa "
-          "účtu spolu. Keď je pod bodom zvratu aj bez posledných 3 dní: vrátiť rozpočet alebo zvýšiť cieľ (návrh na schválenie).")
+          f"riadku Spolu. Keď je pod bodom zvratu aj bez posledných {SALE_FRESH_DAYS} dní: vrátiť rozpočet alebo zvýšiť cieľ (návrh "
+          "na schválenie).")
 
 
 def fetch_roas(ga, customer_id: str, start: date, end: date) -> dict[str, tuple[float, float]]:
@@ -1027,7 +1050,7 @@ def main() -> int:
                          items_re=re.compile(args.items, re.I) if args.items else None)
         if sale:
             print_sale_day(ga, cid, {k: c["name"] for k, c in fetch_campaigns(ga, cid, prefix).items()}, minfo, sale,
-                           args.sale_share / 100, start, yday)
+                           args.sale_share / 100, start, end, yday)
         return code
     currency = next(iter(ga.search(customer_id=cid, query="SELECT customer.currency_code FROM customer"))).customer.currency_code
     camps = fetch_campaigns(ga, cid, prefix)

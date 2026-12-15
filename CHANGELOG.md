@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.41 (15. 12. 2026)
+
+- **Fronta čakajúcich zmien, oprava:** keď sa naraz nahráva cieľ aj stav tej istej kampane, nahratie sa zastaví, ak sa od náhľadu
+  v účte zmenila ktorákoľvek z hodnôt. Dovtedy sa strážila len posledná. Súbežný návrh, náhľad, zamietnutie a nahratie (aplikácia
+  aj Claude Code) sa už neprepíšu; keď frontu drží iný beh, skript to povie a nič nezmení.
+- **Akcia so zľavou (`--phase den --discount`):** len kampane klienta, dni najviac po koniec akcie, riadok Spolu a ROAS bez
+  posledných 3 dní.
+- **Denná kontrola a publiká:** šanca náhodného poklesu je správna aj pri stovkách konverzií za týždeň; dovtedy mohol bežný
+  výkyv prísť ako KRITICKÝ.
+- **Stránka mesačného reportu:** export objednávok s prázdnym stĺpcom Zdroj ukáže tržby celého e-shopu namiesto nuly; pri čiastočne
+  vyplnenom uvedie objednávky bez zdroja.
+- **`--returns` sú vždy percentá** (0.5 = pol percenta). Pole `returns` účtu sa nemení (0.1 = 10 %).
+- **História zmien:** neplatný dátum v exporte nezastaví import.
+
 ## 1.0.40 (15. 12. 2026)
 
 - **Zľava a bod zvratu (`promo_readiness.py --discount 25`):** marža po zľave, bod zvratu ROAS pri nej, o koľko viac objednávok
