@@ -22,8 +22,14 @@ História zmien z exportu rozhrania Google Ads (prevzatý účet, audit pred ná
       5. ÚČET PO MESIACOCH: hraničný ROAS/CPA (časť 4c `budget_advisor.py`).
 
 FORMÁT SÚBORU
-    Google formát exportu histórie zmien nezverejňuje (overené 15. 12. 2026: pomocník popisuje len 2-ročnú históriu
-    a stiahnutie). Skript je preto tolerantný: UTF-8 aj UTF-16, čiarka, bodkočiarka aj tabulátor, úvodné riadky pred
+    Google formát exportu histórie zmien nezverejňuje (pomocník popisuje len 2-ročnú históriu a stiahnutie). Overený
+    tvar slovenského rozhrania: dva úvodné riadky (názov, obdobie), hlavička „Dátum a čas, Používateľ, Kampaň,
+    Reklamná skupina, Zmeny“, dátum „28. 11. 2026, 12:17:26“, riadky od najnovšieho, stĺpec Kampaň s dnešným názvom
+    kampane. V bunke Zmeny je hlavička („Položka Rozpočet bola zmenená“, „Bola zvýšená suma 1 rozpočtu“) a pod ňou
+    odsadené riadky s hodnotami („…: stĺpec Výška rozpočtu sa zmenil z hodnoty 25 000 HUF na hodnotu 30 000 HUF“,
+    „Položka Cieľová návratnosť výdavkov na inzerciu sa zmenila z hodnoty 450% na hodnotu 460%“), medzi číslom a menou
+    pevná medzera. Premenovanie nesie starý názov („HU | SHO | tROAS 460% | …“), preto sa ráta zvlášť. Pre iné jazyky
+    a tvary je skript tolerantný: UTF-8 aj UTF-16, čiarka, bodkočiarka aj tabulátor, úvodné riadky pred
     hlavičkou, hlavička po anglicky, slovensky aj česky, dátum ISO, „15. 12. 2026“, „Dec 15, 2026“ aj „15. dec 2026“,
     hodnoty „from X to Y“, „z X na Y“ aj „X → Y“, viac zmien v jednej bunke (po riadkoch). Čo nespozná, vypíše
     v časti 1. **Pred prvým použitím na novom exporte spusti `--inspect`** (bez API) a over, že typy zmien a hodnoty
@@ -54,8 +60,10 @@ AKO ČÍTAŤ VÝSTUP
       v súbore z dnešného nastavenia (označené).
 
 OBMEDZENIA
-    - Kampane sa párujú podľa názvu. Premenovaná kampaň sa v exporte môže objaviť pod starým názvom: vypíše sa ako
-      kampaň bez zhody.
+    - Kampane sa párujú podľa názvu. Slovenský export uvádza dnešný názov aj pri starších zmenách; kampaň, ktorú
+      v účte nenájde (odstránená, iný tvar exportu), vypíše ako kampaň bez zhody.
+    - Zmena rozpočtu so súbežnou zmenou cieľa, stratégie či stavu v oknách pred a po sa do záveru „útrata kopíruje
+      rozpočet“ neráta (stĺpec „Súbežne v kampani“).
     - Zdieľané rozpočty a ciele portfólií nemajú v riadku kampaň: skript ich vymenuje, k výkonu ich nepriradí.
     - Strata zobrazení pre rozpočet je len pri vyhľadávaní, Shoppingu a PMax (Display, video a Demand Gen nie).
     - Skript LEN ČÍTA súbor aj účet a nerobí odporúčania.
@@ -113,16 +121,20 @@ COLUMN_WORDS = {
     "tool": ("tool", "nastroj", "client", "rozhranie", "rozhrani"),
 }
 
-# Typ zmeny podľa slov v texte zmeny (bez diakritiky). Poradie: prvý typ, ktorého slovo sa v texte nájde.
+# Typ zmeny podľa slov v texte zmeny (bez diakritiky). Poradie: prvý typ, ktorého slovo sa v texte nájde. Slovo sa
+# hľadá od začiatku slova, takže kmeň chytí aj iné pády („rozpoct“ = rozpočtu, rozpočtom). Premenovanie je prvé:
+# starý názov kampane či rozpočtu („HU | SHO | tROAS 460% | …“) by inak vyzeral ako zmena cieľa.
 CATEGORY_WORDS = (
-    ("konverzie", ("conversion", "konverz", "primary action", "primarna akcia", "primarni akce", "conversion goal")),
-    ("strategia", ("bid strategy", "bidding strategy", "bid strategy type", "strategia ponukania",
-                   "strategia ponuk", "strategie nabidek", "nabidkova strategie", "strategia")),
+    ("nazov", ("zmenila nazov", "zmenil nazov", "nazov rozpoctu", "nazov kampane", "name changed", "renamed",
+               "changed name", "zmenila jmeno", "nazev")),
+    ("konverzie", ("conversion", "konverz", "primary action", "primarna akcia", "primarni akce", "conversion goal",
+                   "ciele uctu", "ciele kampane", "account goals", "campaign goals", "cile uctu")),
+    ("strategia", ("bid strategy", "bidding strategy", "bid strategy type", "strategi", "nabidkova strategie")),
     ("troas", ("target roas", "troas", "cielova navratnost", "cielovu navratnost", "cilova navratnost", "ciel roas",
                "cilova hodnota roas", "target return on ad spend")),
     ("tcpa", ("target cpa", "tcpa", "cielova cpa", "cielova cena za akciu", "cilova cpa", "cilova cena za akci",
               "target cost per action")),
-    ("rozpocet", ("budget", "rozpocet")),
+    ("rozpocet", ("budget", "rozpocet", "rozpoct")),
     ("stav", ("status", "stav")),
 )
 NUMERIC = {"troas", "tcpa", "rozpocet"}
@@ -135,7 +147,8 @@ VALUE_PATTERNS = (
 )
 
 STATUS_WORDS = {
-    "ENABLED": ("enabled", "active", "aktivna", "aktivni", "povolena", "povolene", "povoleno", "spustena", "zapnuta"),
+    "ENABLED": ("enabled", "active", "aktivna", "aktivne", "aktivni", "povolena", "povolene", "povoleno", "spustena",
+                "zapnuta"),
     "PAUSED": ("paused", "pozastavena", "pozastavene", "pozastaveno"),
     "REMOVED": ("removed", "odstranena", "odstranene", "odstraneno"),
 }
@@ -200,6 +213,21 @@ def parse_date(text: str, order: str = "mdy") -> date | None:
     return None
 
 
+def parse_time(text: str) -> int:
+    """Čas zmeny v sekundách od polnoci („12:17:26“, „9:00:00 AM“); bez času 0. Treba ho na poradie zmien v jeden deň:
+    export ide od najnovšej, takže 20 000 → 15 000 a 15 000 → 18 000 z toho istého dňa by sa inak prehodili."""
+    m = re.search(r"(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\b", plain(text))
+    if not m:
+        return 0
+    h = int(m[1]) % 12 + (12 if m[4] == "p" else 0) if m[4] else int(m[1])
+    return h * 3600 + int(m[2]) * 60 + int(m[3] or 0)
+
+
+def order(c: dict) -> tuple:
+    """Kľúč chronologického poradia zmeny: deň, čas, poradie v súbore (pozri read_export)."""
+    return c.get("poradie") or (c["den"], 0, 0)
+
+
 def parse_number(text: str) -> float | None:
     """Prvé číslo v texte: „€50.00“, „50,00 €“, „1 234,56“, „1,234.56“, „400%“. Čiarka s presne tromi číslicami na
     konci je oddeľovač tisícov (EN), inak desatinná čiarka (SK/CZ)."""
@@ -228,20 +256,24 @@ def status_value(text: str) -> str | None:
     return None
 
 
-def classify(line: str) -> str:
-    """Typ zmeny. Slovo sa hľadá od začiatku slova („stav“ nesmie chytiť „nastavenie“)."""
+def classify(line: str, context: str = "") -> str:
+    """Typ zmeny. Slovo sa hľadá od začiatku slova („stav“ nesmie chytiť „nastavenie“). context = hlavička bunky,
+    pod ktorou je riadok odsadený („Položka Kampaň bola zmenená“): stav sa ráta len pri kampani, nie pri reklame,
+    slove či podklade."""
     t = plain(line)
     for category, words in CATEGORY_WORDS:
         if any(re.search(r"\b" + re.escape(w), t) for w in words):
+            if category == "stav" and context and not re.search(r"\b(kampan|campaign)", plain(context)):
+                return "ine"
             return category
     return "ine"
 
 
-def parse_change(line: str) -> dict:
-    """Jedna zmena (jeden riadok textu): {kategoria, pred, po, text}. Pri číselných typoch pred/po ako čísla
+def parse_change(line: str, context: str = "") -> dict:
+    """Jedna zmena (jeden riadok textu): {kategoria, pred, po, text, kontext}. Pri číselných typoch pred/po ako čísla
     (tROAS ako podiel: 400 % → 4,0), pri stave ENABLED/PAUSED/REMOVED, inak text. None = hodnotu nevyčítal."""
-    category = classify(line)
-    out = {"kategoria": category, "pred": None, "po": None, "text": line.strip()}
+    category = classify(line, context)
+    out = {"kategoria": category, "pred": None, "po": None, "text": line.strip(), "kontext": context.strip()}
     body = line.split(":", 1)[1] if category in NUMERIC and ":" in line and not re.search(r"\d:\d", line) else line
     for pattern in VALUE_PATTERNS:
         m = pattern.search(body)
@@ -260,6 +292,37 @@ def parse_change(line: str) -> dict:
         else:
             out.update(pred=before.strip(), po=after.strip())
         break
+    return out
+
+
+def cell_lines(cell: str) -> list[tuple[str, str]]:
+    """Riadky bunky so zmenami ako [(riadok, hlavička)]. Rozhranie píše hlavičku bez odsadenia („Položka Rozpočet
+    bola zmenená“, „Bola znížená suma 1 rozpočtu“) a pod ňu odsadené riadky s hodnotami (overené na slovenskom
+    exporte 12/2026). Hlavička s odsadenými riadkami sa ako zmena nepočíta, nesie len kontext; hlavička bez nich
+    (napr. zmena konverznej akcie) je zmena sama. Bunka bez odsadenia = každý riadok je zmena."""
+    out: list[tuple[str, str]] = []
+    header, details = None, []
+
+    def flush() -> None:
+        if header is None:
+            return
+        if details:
+            out.extend((d, header) for d in details)
+        else:
+            out.append((header, ""))
+
+    for raw in re.split(r"\r\n|\r|\n", cell or ""):
+        if not raw.strip():
+            continue
+        if raw[:1] in (" ", "\t", "\u00a0"):
+            if header is None:
+                out.append((raw.strip(), ""))
+            else:
+                details.append(raw.strip())
+        else:
+            flush()
+            header, details = raw.strip(), []
+    flush()
     return out
 
 
@@ -287,7 +350,7 @@ def read_export(path: Path, date_order: str = "mdy") -> dict:
         i = columns.get(col)
         return row[i].strip() if i is not None and i < len(row) else ""
 
-    for row in rows[header_row + 1:]:
+    for index, row in enumerate(rows[header_row + 1:]):
         if not any(c.strip() for c in row):
             continue
         day = parse_date(get(row, "date"), date_order)
@@ -295,13 +358,18 @@ def read_export(path: Path, date_order: str = "mdy") -> dict:
             if get(row, "date") and not plain(get(row, "date")).startswith(("total", "spolu", "celkem")):
                 out["bad_rows"].append(row)
             continue
-        for line in re.split(r"[\r\n]+", get(row, "changes")):
-            if not line.strip():
-                continue
-            ch = parse_change(line)
+        secs = parse_time(get(row, "date"))
+        for line_no, (line, context) in enumerate(cell_lines(get(row, "changes"))):
+            ch = parse_change(line, context)
             ch.update(den=day, kto=get(row, "user"), kampan=get(row, "campaign"), skupina=get(row, "ad_group"),
-                      polozka=get(row, "item"), cez=get(row, "tool"))
+                      polozka=get(row, "item"), cez=get(row, "tool"), poradie=(day, secs, index, line_no))
             out["changes"].append(ch)
+    # Riadky s tým istým časom: v súbore od najnovšieho (overené na slovenskom exporte) je starší ten nižšie.
+    ch_all = out["changes"]
+    if len(ch_all) > 1 and order(ch_all[0]) > order(ch_all[-1]):
+        for c in ch_all:
+            d, secs, index, line_no = c["poradie"]
+            c["poradie"] = (d, secs, -index, line_no)
     return out
 
 
@@ -313,7 +381,7 @@ def read_export(path: Path, date_order: str = "mdy") -> dict:
 def target_stats(changes: list[dict]) -> dict:
     """Zmeny cieľa jednej kampane (zoradené podľa dňa, s pred/po): počet, kroky po pásmach, medián kroku, návraty
     a zmeny pred koncom učenia."""
-    ch = [c for c in sorted(changes, key=lambda c: c["den"])
+    ch = [c for c in sorted(changes, key=order)
           if c["pred"] and c["po"] is not None and abs(c["po"] - c["pred"]) > 1e-9]
     steps = [round(abs(c["po"] / c["pred"] - 1), 6) for c in ch]     # 3,0 → 3,15 je presne 5 %, nie 5,000…1 %
     small, mid = STEP_BUCKETS
@@ -372,7 +440,8 @@ def before_after(series: dict[date, dict], rest: dict[date, dict], day: date, ha
            "cost_before": cb["cost"] / cb["days"], "cost_after": ca["cost"] / ca["days"],
            "ratio_before": ratio(cb, has_value), "ratio_after": ratio(ca, has_value),
            "rest_ratio_before": ratio(rb, has_value), "rest_ratio_after": ratio(ra, has_value),
-           "a_start": a_start, "a_end": a_end, "short": cb["days"] < WINDOW or ca["days"] < WINDOW}
+           "b_start": b_start, "a_start": a_start, "a_end": a_end,
+           "short": cb["days"] < WINDOW or ca["days"] < WINDOW}
     out["d_cost"] = rel(out["cost_after"], out["cost_before"])
     out["d_ratio"] = rel(out["ratio_after"], out["ratio_before"])
     out["d_rest"] = rel(out["rest_ratio_after"], out["rest_ratio_before"])
@@ -384,7 +453,7 @@ def bundle(changes: list[dict]) -> list[dict]:
     BUNDLE_DAYS od seba zlúči do jednej (pred prvej → po poslednej, `den` prvej, `den_do` poslednej). Rovnaké pravidlo
     ako balík rovnakej páky v change_impact.py; inak by sa susedné zmeny navzájom zakryli."""
     out: list[dict] = []
-    for c in sorted(changes, key=lambda c: c["den"]):
+    for c in sorted(changes, key=order):
         if c["pred"] is None or c["po"] is None or abs(c["po"] - c["pred"]) < 1e-9:
             continue
         last = out[-1] if out else None
@@ -394,6 +463,16 @@ def bundle(changes: list[dict]) -> list[dict]:
         else:
             out.append({**c, "den_do": c["den"], "n": 1})
     return out
+
+
+LEVERS = {"troas", "tcpa", "rozpocet", "strategia", "stav"}
+
+
+def concurrent(items: list[dict], lever: str, start: date, end: date) -> str:
+    """Zmeny iných pák tej istej kampane v oknách pred a po (start–end): ich vplyv sa od skúmanej zmeny neoddelí."""
+    hits = sorted({(c["den"], c["kategoria"]) for c in items
+                   if c["kategoria"] in LEVERS and c["kategoria"] != lever and start <= c["den"] <= end})
+    return "; ".join(f"{CATEGORY_NAMES[k]} {d}" for d, k in hits)
 
 
 def day_text(c: dict) -> str:
@@ -481,7 +560,7 @@ def cell(text: str) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ")
 
 
-CATEGORY_NAMES = {"troas": "cieľ tROAS", "tcpa": "cieľ tCPA", "rozpocet": "rozpočet", "strategia": "stratégia",
+CATEGORY_NAMES = {"nazov": "premenovanie kampane či rozpočtu", "troas": "cieľ tROAS", "tcpa": "cieľ tCPA", "rozpocet": "rozpočet", "strategia": "stratégia",
                   "stav": "stav", "konverzie": "konverzné akcie a ciele", "ine": "iné (slová, reklamy, cielenie…)"}
 
 
@@ -691,7 +770,7 @@ def main() -> int:
     target_rows = []
     for cid, items in per_campaign.items():
         for cat in ("troas", "tcpa"):
-            ch = sorted((c for c in items if c["kategoria"] == cat and c["pred"] is not None), key=lambda c: c["den"])
+            ch = sorted((c for c in items if c["kategoria"] == cat and c["pred"] is not None), key=order)
             if ch:
                 target_rows.append((by_id[cid], cat, ch))
     if not target_rows:
@@ -711,10 +790,11 @@ def main() -> int:
             result["targets"].append({"campaign": camp["name"], "lever": cat, **st})
 
         print(f"\n### Pri každej zmene: kampaň 14 dní pred a po oproti zvyšku účtu\n")
-        print(f"| Dátum | Kampaň | Cieľ | Útrata/deň | {word} kampane | {word} zvyšku účtu | Kto |")
-        print("|---|---|---|---|---|---|---|")
+        print(f"| Dátum | Kampaň | Cieľ | Útrata/deň | {word} kampane | {word} zvyšku účtu | Súbežne v kampani | Kto |")
+        print("|---|---|---|---|---|---|---|---|")
         for camp, cat, ch in target_rows:
             series, rest = daily.get(camp["id"], {}), rest_series(camp["id"])
+            items = per_campaign[camp["id"]]
             bundles = bundle(ch)
             for i, c in enumerate(bundles):
                 nxt = bundles[i + 1]["den"] if i + 1 < len(bundles) else None
@@ -722,13 +802,14 @@ def main() -> int:
                 b = before_after(series, rest, c["den"], has_value, last_day, nxt, prv, c["den_do"])
                 if b.get("skipped"):
                     print(f"| {day_text(c)} | {cell(camp['name'])} | {lever_text(cat, c['pred'])} → "
-                          f"{lever_text(cat, c['po'])} | {b['skipped']} | | | {cell(c['kto'])} |")
+                          f"{lever_text(cat, c['po'])} | {b['skipped']} | | | | {cell(c['kto'])} |")
                     continue
                 short = f" (skrátené {b['days_before']}/{b['days_after']} dní)" if b["short"] else ""
+                also = concurrent(items, cat, b["b_start"], b["a_end"]) or "—"
                 print(f"| {day_text(c)} | {cell(camp['name'])} | {lever_text(cat, c['pred'])} → {lever_text(cat, c['po'])} "
                       f"| {sk_num(b['cost_before'], 1)} → {sk_num(b['cost_after'], 1)} ({sk_pct(b['d_cost'])}){short} "
                       f"| {ratio_text(b['ratio_before'], has_value)} → {ratio_text(b['ratio_after'], has_value)} "
-                      f"({sk_pct(b['d_ratio'])}){mature_note(b)} | {sk_pct(b['d_rest'])} | {cell(c['kto'])} |")
+                      f"({sk_pct(b['d_ratio'])}){mature_note(b)} | {sk_pct(b['d_rest'])} | {cell(also)} | {cell(c['kto'])} |")
 
         print(f"\n### Cieľ oproti skutočnému {word} po mesiacoch\n")
         print(f"| Kampaň | Mesiac | Cieľ (vážený dňami) | Skutočný {word} | Plnenie cieľa |")
@@ -755,7 +836,7 @@ def main() -> int:
     print("\n## 3. Rozpočet a útrata\n")
     budget_rows = []
     for cid, items in per_campaign.items():
-        ch = sorted((c for c in items if c["kategoria"] == "rozpocet" and c["pred"] is not None), key=lambda c: c["den"])
+        ch = sorted((c for c in items if c["kategoria"] == "rozpocet" and c["pred"] is not None), key=order)
         if ch:
             budget_rows.append((by_id[cid], ch))
     if not budget_rows:
@@ -764,34 +845,41 @@ def main() -> int:
         series, rest = daily.get(camp["id"], {}), rest_series(camp["id"])
         print(f"### {cell(camp['name'])} ({camp['channel'].lower()})\n")
         print(f"| Dátum | Rozpočet/deň | Útrata/deň 14 dní pred → po | Čerpanie pred | Odozva útraty | "
-              f"{word} pred → po | Kto |")
-        print("|---|---|---|---:|---:|---|---|")
-        tracked = increases = 0
+              f"{word} pred → po | Súbežne v kampani | Kto |")
+        print("|---|---|---|---:|---:|---|---|---|")
+        tracked = increases = mixed = 0
+        items = per_campaign[camp["id"]]
         bundles = bundle(ch)
         for i, c in enumerate(bundles):
             nxt = bundles[i + 1]["den"] if i + 1 < len(bundles) else None
             prv = bundles[i - 1]["den_do"] if i else None
             b = before_after(series, rest, c["den"], has_value, last_day, nxt, prv, c["den_do"])
             if b.get("skipped"):
-                print(f"| {day_text(c)} | {sk_num(c['pred'], 2)} → {sk_num(c['po'], 2)} | {b['skipped']} | | | | "
+                print(f"| {day_text(c)} | {sk_num(c['pred'], 2)} → {sk_num(c['po'], 2)} | {b['skipped']} | | | | | "
                       f"{cell(c['kto'])} |")
                 continue
             r = budget_response(b, c["pred"], c["po"])
-            increases += bool(r["d_budget"] and r["d_budget"] > 0)
-            tracked += r["tracks"]
+            also = concurrent(items, "rozpocet", b["b_start"], b["a_end"])
+            if r["d_budget"] and r["d_budget"] > 0:
+                if also:
+                    mixed += 1          # súbežná zmena cieľa či stratégie: odozvu útraty nemožno pripísať rozpočtu
+                else:
+                    increases += 1
+                    tracked += r["tracks"]
             short = f" (skrátené {b['days_before']}/{b['days_after']} dní)" if b["short"] else ""
             print(f"| {day_text(c)} | {sk_num(c['pred'], 2)} → {sk_num(c['po'], 2)} ({sk_pct(r['d_budget'])}) "
                   f"| {sk_num(b['cost_before'], 1)} → {sk_num(b['cost_after'], 1)} ({sk_pct(b['d_cost'])}){short} "
                   f"| {sk_num(r['use_before'] * 100 if r['use_before'] is not None else None)} % "
                   f"| {sk_num(r['response'], 2)} | {ratio_text(b['ratio_before'], has_value)} → "
-                  f"{ratio_text(b['ratio_after'], has_value)}{mature_note(b)} | {cell(c['kto'])} |")
+                  f"{ratio_text(b['ratio_after'], has_value)}{mature_note(b)} | {cell(also or '—')} | {cell(c['kto'])} |")
             result["budgets"].append({"campaign": camp["name"], "day": c["den"].isoformat(), "before": c["pred"],
                                       "after": c["po"], **{k: v for k, v in r.items()},
                                       "cost_before": b["cost_before"], "cost_after": b["cost_after"]})
-        if increases:
-            print(f"\nZvýšenia rozpočtu: {increases}, z toho {tracked} pri kampani, ktorá pred zvýšením míňala "
-                  f"{FULL_SPEND * 100:.0f} %+ rozpočtu a útrata išla s ním (odozva od {sk_num(TRACKS_BUDGET, 1)}) → "
-                  f"{tracking_verdict(increases, tracked)}.")
+        if increases or mixed:
+            print(f"\nZvýšenia rozpočtu bez súbežnej zmeny inej páky: {increases}, z toho {tracked} pri kampani, ktorá pred "
+                  f"zvýšením míňala {FULL_SPEND * 100:.0f} %+ rozpočtu a útrata išla s ním (odozva od "
+                  f"{sk_num(TRACKS_BUDGET, 1)}) → {tracking_verdict(increases, tracked)}."
+                  + (f" Ďalšie {mixed} so súbežnou zmenou cieľa, stratégie či stavu sa do záveru nerátajú." if mixed else ""))
         # Po mesiacoch: rozpočet zo zmien, útrata, čerpanie, strata pre rozpočet podľa Googlu, výkon
         timeline = [(c["den"], c["pred"], c["po"]) for c in ch]
         print(f"\n| Mesiac | Rozpočet/deň (priemer) | Útrata/deň | Čerpanie | Strata zobrazení pre rozpočet | {word} |")
@@ -823,7 +911,7 @@ def main() -> int:
               + ", ".join(cell(c["name"]) for c in no_budget_change) + " (detail `budget_advisor.py`).")
 
     # --- 4. Konverzné akcie
-    conv = sorted((c for c in changes if c["kategoria"] == "konverzie"), key=lambda c: c["den"])
+    conv = sorted((c for c in changes if c["kategoria"] == "konverzie"), key=order)
     print("\n## 4. Konverzné akcie a ciele\n")
     if not conv:
         print("V súbore nie je zmena konverznej akcie ani cieľa.")

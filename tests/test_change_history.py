@@ -122,5 +122,58 @@ class StatsTest(unittest.TestCase):
         self.assertIsNone(ch.ratio({"cost": 10.0, "conv": 0.0, "value": 0.0}, False))
 
 
+SK_REAL = (
+    "Prehľad histórie zmien\n"
+    "1. decembra 2025 - 30. novembra 2026\n"
+    "Dátum a čas,Používateľ,Kampaň,Reklamná skupina,Zmeny\n"
+    '"26. 1. 2026, 10:05:00",a@example.sk,shop_conv_troas450_sk_kategoria,,"Bola zvýšená suma 1 rozpočtu\n'
+    '  shop_conv_troas450_sk_kategoria: stĺpec Výška rozpočtu sa zmenil z\u00a0hodnoty 15\u00a0000\u00a0HUF na hodnotu 18\u00a0000\u00a0HUF"\n'
+    '"26. 1. 2026, 9:40:00",a@example.sk,shop_conv_troas450_sk_kategoria,,"Položka Kampaň bola zmenená\n'
+    '  Položka Cieľová návratnosť výdavkov na inzerciu sa zmenila z\u00a0hodnoty 430% na hodnotu 400%\n'
+    '  Položka Stav sa zmenila z\u00a0hodnoty Povolené na hodnotu Pozastavené"\n'
+    '"26. 1. 2026, 9:30:00",a@example.sk,shop_conv_troas450_sk_kategoria,,"Bola znížená suma 1 rozpočtu\n'
+    '  shop_conv_troas450_sk_kategoria: stĺpec Výška rozpočtu sa zmenil z\u00a0hodnoty 20\u00a0000\u00a0HUF na hodnotu 15\u00a0000\u00a0HUF"\n'
+    '"18. 1. 2026, 12:36:55",a@example.sk,shop_conv_troas450_sk_kategoria,,"Položka Rozpočet bola zmenená\n'
+    '  Názov rozpočtu bol zmenený z\u00a0názvu SK | SHO | tROAS 460% | Kategória na názov shop_conv_troas450_sk_kategoria\n'
+    'Položka Kampaň bola zmenená\n'
+    '  Kampaň zmenila názov z\u00a0SK | SHO | tROAS 460% | Kategória na shop_conv_troas450_sk_kategoria"\n'
+    '"17. 1. 2026, 20:26:28",a@example.sk,,,"Konverzia Pridanie do košíka: zahrnutie do stĺpca Konverzie sa zmenilo na možnosť Nie\n'
+    '  \n'
+    'Ciele účtu sa zmenili: Engagements (YouTube hosted) odstránené\n'
+    '  "\n'
+    '"16. 1. 2026, 8:00:00",a@example.sk,shop_conv_troas450_sk_kategoria,Skupina,"Boli zmenené kreatívy (1) typu responzívna reklama\n'
+    '  Položka Stav sa zmenila z\u00a0hodnoty povolené na hodnotu pozastavené"\n'
+)
+
+
+class RealSlovakExportTest(unittest.TestCase):
+    """Tvar slovenského exportu z rozhrania (12/2026): hlavička bunky a pod ňou odsadené riadky s hodnotami."""
+
+    def setUp(self):
+        self.changes = ch.read_export(write(SK_REAL))["changes"]
+
+    def test_hlavicka_s_detailmi_sa_nepocita_a_premenovanie_nie_je_ciel(self):
+        cats = [c["kategoria"] for c in self.changes]
+        self.assertEqual(cats.count("rozpocet"), 2)       # „Bola zvýšená suma 1 rozpočtu“ sama zmenou nie je
+        self.assertEqual(cats.count("troas"), 1)          # „tROAS 460%“ v starom názve nie je zmena cieľa
+        self.assertEqual(cats.count("nazov"), 2)
+        self.assertEqual(cats.count("konverzie"), 2)
+        self.assertEqual(cats.count("stav"), 1)           # stav reklamy pod „Boli zmenené kreatívy“ nie je stav kampane
+
+    def test_hodnoty_s_pevnou_medzerou_a_poradie_v_jeden_den(self):
+        budgets = sorted((c for c in self.changes if c["kategoria"] == "rozpocet"), key=ch.order)
+        self.assertEqual([(c["pred"], c["po"]) for c in budgets], [(20000.0, 15000.0), (15000.0, 18000.0)])
+        merged = ch.bundle(budgets)
+        self.assertEqual([(c["pred"], c["po"], c["n"]) for c in merged], [(20000.0, 18000.0, 2)])
+        troas = next(c for c in self.changes if c["kategoria"] == "troas")
+        self.assertAlmostEqual(troas["pred"], 4.3)
+        self.assertEqual(ch.parse_time("9:00:00 PM"), 21 * 3600)
+
+    def test_subezna_zmena_inej_paky(self):
+        d = date(2026, 1, 26)
+        self.assertEqual(ch.concurrent(self.changes, "rozpocet", d - timedelta(days=14), d + timedelta(days=14)),
+                         "stav 2026-01-26; cieľ tROAS 2026-01-26")
+
+
 if __name__ == "__main__":
     unittest.main()

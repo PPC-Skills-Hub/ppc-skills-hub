@@ -50,7 +50,7 @@ class MarginalStepTest(unittest.TestCase):
     def test_hranicna_marza_bez_marze(self):
         s = ba.marginal_step(p(100, 500), p(200, 630), True, {"margin": None, "vat": 1.23}, band=None)
         self.assertAlmostEqual(s["breakeven_margin"], 1.23 * 100 / 130)
-        self.assertIn("na nule pri marži 95 %", ba.step_text(s, True))
+        self.assertIn("peniaze navyše priniesli 130 %, na nule pri marži 95 %", ba.step_text(s, True))
         s = ba.marginal_step(p(100, 500), p(200, 560), True, {"margin": None, "vat": 1.0}, band=None)
         self.assertIn("stratové pri akejkoľvek marži", ba.step_text(s, True))
 

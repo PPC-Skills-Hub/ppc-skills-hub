@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.35 (15. 12. 2026)
+
+- **História zmien (`scripts/change_history.py`) overená na skutočnom slovenskom exporte.** Bunka „Zmeny“ má hlavičku
+  a pod ňou odsadené riadky s hodnotami; skript už nečíta hlavičku ako zmenu bez hodnôt, premenovanie kampane so
+  starým názvom („… | tROAS 460% | …“) nepovažuje za zmenu cieľa, spozná „rozpočtu“ aj ďalšie pády, stav reklamy
+  nepočíta ako stav kampane a zmeny z toho istého dňa radí podľa času. Nový stĺpec „Súbežne v kampani“: zmena
+  rozpočtu so súbežnou zmenou cieľa, stratégie či stavu sa do záveru „útrata kopíruje rozpočet“ neráta.
+- **`budget_advisor.py`, časť 4c:** texty bez slova „euro“ („peniaze navyše priniesli…“), aby sedeli aj pri účtoch
+  v korunách a forintoch.
+
 ## 1.0.34 (15. 12. 2026)
 
 - **Nový skript `scripts/change_history.py`: história zmien prevzatého účtu.** API ukáže zmeny len 30 dní dozadu;

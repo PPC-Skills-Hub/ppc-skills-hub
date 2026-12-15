@@ -1993,8 +1993,9 @@ def step_text(step: dict | None, has_value: bool) -> str:
         return f"{shift}, {word} napriek tomu vyššia" if has_value else f"{shift}, konverzií napriek tomu viac"
     m, lo, hi = step["marginal"], step.get("low"), step.get("high")
     if has_value:
-        core = (f"euro navyše prinieslo {m * 100:.0f} %" if step["kind"] == "up"
-                else f"ušetrené euro stálo {m * 100:.0f} % hodnoty")
+        # Bez slova „euro“: tá istá tabuľka ide aj pre účty v korunách a forintoch.
+        core = (f"peniaze navyše priniesli {m * 100:.0f} %" if step["kind"] == "up"
+                else f"ušetrené peniaze stáli {m * 100:.0f} % hodnoty")
         if lo is not None:
             core += (f" (pásmo {max(lo, 0) * 100:.0f}–{hi * 100:.0f} %, aj nula)" if lo <= 0
                      else f" (pásmo {lo * 100:.0f}–{hi * 100:.0f} %)")
@@ -2019,7 +2020,7 @@ def print_monthly_marginal(rows: list[dict], band: float | None, has_value: bool
                            n_months: int, title: str = "### 4c. Účet po mesiacoch") -> None:
     """Tabuľka časti 4c a pomôcka na čítanie. title = nadpis (change_history.py ho má ako vlastnú časť)."""
     has_profit = any("profit_day" in r for r in rows)
-    print(f"\n{title}: čo prinieslo euro navyše (posledných {n_months} celých mesiacov, {currency})\n")
+    print(f"\n{title}: čo priniesli peniaze navyše (posledných {n_months} celých mesiacov, {currency})\n")
     print(f"Hraničný {'ROAS' if has_value else 'CPA'} = zmena {'hodnoty' if has_value else 'nákladov'} ÷ zmena "
           f"{'nákladov' if has_value else 'konverzií'} medzi mesiacmi, z denných priemerov (dĺžka mesiaca sa vyruší). "
           f"Priemerný {'ROAS' if has_value else 'CPA'} skryje, že peniaze navyše už nenesú. Pri útrate, ktorá sa pohla "
@@ -2027,7 +2028,7 @@ def print_monthly_marginal(rows: list[dict], band: float | None, has_value: bool
           f"mesiacom minulého roka a odstraňuje sezónu; medzi susednými mesiacmi sa sezóna prejaví ako efekt rozpočtu. "
           f"Bez mäkkých konverzií, vrátane brandu.")
     if band is not None:
-        print(f"Pásmo: {'hodnota na euro sa' if has_value else 'počet konverzií na euro sa'} v mesiacoch s takmer "
+        print(f"Pásmo: {'hodnota na jednotku nákladov sa' if has_value else 'počet konverzií na jednotku nákladov sa'} v mesiacoch s takmer "
               f"rovnakou útratou {'pohla' if has_value else 'pohol'} až o {band * 100:.0f} % (80. percentil za {MONTHS_BACK + 12} mesiacov). O toľko sa môže pohnúť aj bez "
               f"zmeny rozpočtu; pomer, ktorého pásmo siaha k nule, sa od náhody odlíšiť nedá.\n")
     else:
