@@ -6,7 +6,8 @@ Skladač bannerov z fotiek klienta pre Performance Max, Demand Gen a nahrávané
 Fotku klienta oreže do rozmerov Google Ads a pridá prekryv podľa brand manuálu (scripts/brand_manual.py):
 farebný pruh s textom a logom, nálepku s logom, len logo, nič, alebo šablónu: blok (logo na svetlej ploche, text
 a tlačidlo na farebnej ploche so šikmou hranou), panel (jednofarebná plocha s logom, veľkým nadpisom, podnadpisom
-a tlačidlom vo farbe akcentu) či produkt (fotka produktu s logom, štítok, názov, parametre, cena a tlačidlo). Šablóny volia rozloženie podľa pomeru strán. Obrázky negeneruje, len skladá; žiadna
+a tlačidlom vo farbe akcentu) produkt (fotka produktu s logom, štítok, názov, parametre, cena a tlačidlo) či karta (fotka cez celý banner, logo
+na plôške a texty v samostatnej karte). Šablóny volia rozloženie podľa pomeru strán. Obrázky negeneruje, len skladá; žiadna
 platená služba. Účty nečíta ani nemení, nahratie do účtu je samostatný krok po schválení.
 
 Použitie:
@@ -20,9 +21,9 @@ Použitie:
         # ukážky prekryvov na neutrálnom podklade do brand/ukazky/ (pre brand kartu)
 
 Sada (JSON): {"kanal": "pmax" | "demand-gen" | "gdn", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
-"contain" | "vyrez" (len blok a produkt; "vyrez_diery": true vyreže aj uzavreté biele miesta), "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt", "nadpis", "podnadpis", "nalepka",
+"contain" | "vyrez" (len blok a produkt; "vyrez_diery": true vyreže aj uzavreté biele miesta), "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt" | "karta", "nadpis", "podnadpis", "nalepka",
 "tlacidlo" (len šablóny), "tlacidlo_na_fotke": true, "plocha_hore": true, "web" (len panel),
-"stitok", "cena", "cena_povodna", "cena_poznamka", "stitok_farba", "podklad": farba z manuálu alebo "#rrggbb" (len produkt),
+"stitok", "cena", "cena_povodna", "cena_poznamka", "stitok_farba", "podklad": farba z manuálu alebo "#rrggbb" (len produkt; ceny aj karta),
 "farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
 "none", "logo_podklad": true, "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
 
@@ -92,8 +93,9 @@ BUTTON_WHITE_MIN = 2.9                  # šablóna panel: od tohto kontrastu m�
 PREPOSITIONS = ("na", "do", "od", "po", "zo", "ze", "so", "se", "vo", "ve", "ku", "ke", "za", "pre", "pro", "pri", "bez", "aj")
 CONTRAST_LARGE, LARGE_TEXT_PX = 3.0, 24  # WCAG AA pre veľký text
 JPEG_QUALITY = 92
-TEMPLATES = ("blok", "panel", "produkt")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
-PRODUCT_FIELDS = ("stitok", "cena", "cena_povodna", "cena_poznamka")      # polia len pre šablónu produkt
+TEMPLATES = ("blok", "panel", "produkt", "karta")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
+PRODUCT_FIELDS = ("stitok", "cena", "cena_povodna", "cena_poznamka")      # polia s cenou: šablóny produkt a karta
+PRICE_TEMPLATES = ("produkt", "karta")
 PRODUCT_WEIGHT = 700                    # váha názvu a ceny, keď je písmo nadpisu variabilné (inak váha z manuálu)
 CUT_TINT = 0.30                         # to isté pri vyrezanom produkte (rezim vyrez)
 CUT_WHITE = 14                          # rozdiel od bielej (0–255), do ktorého je bod pozadie
@@ -309,6 +311,8 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
             out.append(("CHYBA", bid, "rezim musí byť cover, contain alebo vyrez"))
         if b.get("rezim") == "vyrez" and ov not in ("blok", "produkt"):
             out.append(("CHYBA", bid, "rezim vyrez vedia len šablóny blok a produkt"))
+        if ov == "karta" and b.get("rezim", "cover") != "cover":
+            out.append(("CHYBA", bid, "šablóna karta má fotku cez celý banner, potrebuje fotku z prostredia a rezim cover"))
         if b.get("logo", "bottom-left") not in LOGO_POS:
             out.append(("CHYBA", bid, f"logo musí byť jedno z {', '.join(LOGO_POS)}"))
         if b.get("text_farba") and b["text_farba"] not in brand.get("farby", {}):
@@ -331,16 +335,16 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
         if b.get("podklad") and ov not in ("blok", "produkt"):
             out.append(("POZOR", bid, "pole podklad čítajú len šablóny blok a produkt"))
         for key in PRODUCT_FIELDS + ("stitok_farba",):
-            if b.get(key) and ov != "produkt":
-                out.append(("POZOR", bid, f"pole {key} číta len šablóna produkt"))
+            if b.get(key) and not (ov == "produkt" or ov == "karta" and key.startswith("cena")):
+                out.append(("POZOR", bid, f"pole {key} číta len šablóna produkt" + (" (a karta)" if key.startswith("cena") else "")))
         if b.get("podklad") and not (b["podklad"] in brand.get("farby", {}) or norm_hex(b["podklad"])):
             out.append(("CHYBA", bid, f"podklad {b['podklad']!r} nie je farba z brand.json ani #rrggbb"))
-        if ov == "produkt" and (b.get("cena_povodna") or b.get("cena_poznamka")) and not b.get("cena"):
+        if ov in PRICE_TEMPLATES and (b.get("cena_povodna") or b.get("cena_poznamka")) and not b.get("cena"):
             out.append(("CHYBA", bid, "cena_povodna a cena_poznamka potrebujú pole cena"))
-        if ov == "produkt" and b.get("cena"):
+        if ov in PRICE_TEMPLATES and b.get("cena"):
             out.append(("POZOR", bid, f"cena „{b['cena']}“ v obrázku sa sama nezmení: over ju v deň výroby a banner vypni, "
                                       f"keď sa cena zmení alebo sa produkt vypredá"))
-        if ov == "produkt" and b.get("cena_povodna"):
+        if ov in PRICE_TEMPLATES and b.get("cena_povodna"):
             out.append(("POZOR", bid, "prečiarknutá cena musí byť najnižšia cena za 30 dní pred zľavou (pravidlo EÚ "
                                       "o zľavách): over ju v histórii cien"))
         if b.get("tlacidlo") and ov not in TEMPLATES:
@@ -521,6 +525,8 @@ def render(banner, fmt, brand, client, photo):
         return render_panel(banner, fmt, brand, client, photo)
     if overlay == "produkt":
         return render_produkt(banner, fmt, brand, client, photo)
+    if overlay == "karta":
+        return render_karta(banner, fmt, brand, client, photo)
     band, band_zone = band_px(fmt, size)
 
     # 1) fotka
@@ -1483,6 +1489,261 @@ def render_produkt(banner, fmt, brand, client, photo):
     if dropped:
         info["findings"].append(("INFO", f"do formátu {fmt} sa čitateľne nezmestí: "
                                          f"{', '.join(names[d] for d in names if d in dropped)} (vynechané)"))
+
+    out = canvas.convert("RGB").resize((w, h), Image.LANCZOS)
+    scale_box = lambda b: tuple(round(v / k) for v in b)
+    info["boxes"] = [scale_box(b) for b in info["boxes"]]
+    info["content_boxes"] = [scale_box(b) for b in info["content_boxes"]]
+    if info.get("logo_box"):
+        info["logo_box"] = scale_box(info["logo_box"])
+    info["text_px"] = [round(v) for v in info["text_px"]]
+    return out, info
+
+
+def render_karta(banner, fmt, brand, client, photo):
+    """Šablóna karta: fotka cez celý banner, logo na plôške hore a karta s nadpisom, podnadpisom, cenou (poznámka nad
+    ňou) a tlačidlom. Karta je vysoká podľa obsahu a sedí pri spodku (v širokom páse vpravo). Čo sa čitateľne nezmestí,
+    vynechá sa: najprv podnadpis, potom tlačidlo. Vracia (obrázok RGB, info) ako render."""
+    from PIL import Image, ImageDraw
+    w, h = FORMATS[fmt]
+    k = 2 if min(w, h) >= 600 else 4
+    W, H = w * k, h * k
+    short = min(W, H)
+    gdn = fmt in GDN_FORMATS
+    colors = brand["farby"]
+    paper = norm_hex(banner.get("pozadie") or colors.get("pozadie")) or "#ffffff"
+    text_col = norm_hex(colors.get("text")) or "#222222"
+    primary = norm_hex(colors["primarna"])
+    fill = norm_hex(colors[banner.get("farba") or "primarna"])
+    ink = text_on(fill, text_col)[0]
+    accent = norm_hex(colors.get("akcent"))
+    if contrast(fill, paper) < 1.25:                        # svetlá karta: nadpis a tlačidlo v primárnej
+        head_ink, btn_fill = (primary if contrast(primary, fill) >= CONTRAST_LARGE else ink), primary
+    else:
+        head_ink, btn_fill = ink, accent if accent and contrast(accent, fill) >= 1.8 else paper
+    btn_ink = "#ffffff" if contrast("#ffffff", btn_fill) >= BUTTON_WHITE_MIN else text_on(btn_fill, text_col)[0]
+    radius = float(brand.get("rohy", 0))
+    floor = (GDN_MIN_TEXT_PX if gdn else MIN_TEXT_SHARE * min(w, h) + 0.5) * k
+    # nadpis pod touto veľkosťou: radšej vynechaj podnadpis
+    cozy = (max(16, 0.068 * w if h >= 200 and w < 400 else 0) if gdn else 0.055 * min(w, h)) * k
+    sx0, sy0, sx1, sy1 = (v * k for v in safe_px(fmt, (w, h)))
+    info = {"format": fmt, "template": "karta", "boxes": [], "content_boxes": [], "text_px": [], "findings": [],
+            "contrast": contrast(ink, fill)}
+    src = photo.convert("RGB")
+    crop, scale = cover_box(src.size, (W, H), tuple(banner.get("stred", (0.5, 0.5))))
+    canvas = src.crop(crop).resize((W, H), Image.LANCZOS).convert("RGBA")
+    info["scale"], info["photo_box"] = scale / k, (0, 0, w, h)
+    draw = ImageDraw.Draw(canvas)
+    bold_at, text_at = measurer(brand, client, "nadpis", PRODUCT_WEIGHT), measurer(brand, client, "text")
+    layout = "row" if w / h > 6 else "right" if w / h > 2.2 else "left" if w / h > 1.5 else "bottom"
+    tall = h / w > 1.8
+    pad = (0.065 if gdn else 0.05) * short if layout != "row" else 0.14 * H
+    edge = max(0.035 * short, sx0) if gdn else 0            # okraj karty v nahrávanom banneri
+
+    def rounded(box, share, color):
+        draw.rounded_rectangle(box, radius=round(share), fill=hex_rgb(color) + (255,))
+
+    def text(x, y, line, role, px, color, anchor="la", weight=None):
+        draw.text((x, y), line, font=load_font(brand, client, role, px, weight), fill=hex_rgb(color) + (255,), anchor=anchor)
+
+    def price_size(px, bw=None):
+        """Cena s prečiarknutou cenou vedľa a poznámkou nad ňou (do šírky bw aj na dva riadky):
+        (šírka, výška, veľkosť ceny, veľkosť poznámky, riadky poznámky)."""
+        big, small = round(px * 1.05), max(round(px * 0.48), round(floor))
+        note, old = banner.get("cena_poznamka"), banner.get("cena_povodna")
+        width = bold_at(big)(banner["cena"]) + (0.5 * small + text_at(small)(old) if old else 0)
+        notes = [note] if note else []
+        if note and bw and text_at(small)(note) > bw:
+            notes = wrap_lines(note, bw, text_at(small), 2, PREPOSITIONS) or notes
+        return max([width] + [text_at(small)(n) for n in notes]), big * 1.05 + small * 1.3 * len(notes), big, small, notes
+
+    def draw_price(x, y, size):
+        _, _, big, small, notes = size
+        for note in notes:
+            text(x, y, note, "text", small, ink)
+            y += small * 1.3
+            info["text_px"].append(small / k)
+        text(x, y + big * 0.525, banner["cena"], "nadpis", big, head_ink, "lm", PRODUCT_WEIGHT)
+        info["text_px"].append(big / k)
+        if banner.get("cena_povodna"):
+            ox = x + bold_at(big)(banner["cena"]) + 0.5 * small
+            text(ox, y + big * 0.525, banner["cena_povodna"], "text", small, ink, "lm")
+            draw.line((ox, y + big * 0.55, ox + text_at(small)(banner["cena_povodna"]), y + big * 0.55),
+                      fill=hex_rgb(ink) + (255,), width=max(k, round(small * 0.08)))
+            info["text_px"].append(small / k)
+
+    def button_size(px):
+        bpx = max(round(px * 0.52), round(floor))
+        return bold_at(bpx)(banner["tlacidlo"]) + 2.4 * bpx, 2.4 * bpx, bpx
+
+    def draw_button(x, y, width, height, bpx):
+        rounded((x, y, x + width, y + height), min(0.5, radius * 1.4) * height, btn_fill)
+        text(x + width / 2, y + height / 2, banner["tlacidlo"], "nadpis", bpx, btn_ink, "mm", PRODUCT_WEIGHT)
+        info["content_boxes"].append((round(x), round(y), round(x + width), round(y + height)))
+        info["text_px"].append(bpx / k)
+
+    def plan(px, bw, skip):
+        """Výška a prvky obsahu karty pri veľkosti nadpisu px, None keď sa na šírku nezmestia."""
+        head = wrap_lines(banner["nadpis"], bw, bold_at(px), 3 if w < 200 else 2, PREPOSITIONS)
+        if not head:
+            return None
+        spx = max(round(px * 0.56), round(floor))
+        sub = []
+        if banner.get("podnadpis") and "podnadpis" not in skip:
+            sub = wrap_lines(banner["podnadpis"], bw, text_at(spx), 4 if tall else 2, PREPOSITIONS)
+            if sub is None:
+                return None
+        price = price_size(px, bw) if banner.get("cena") else None
+        btn = button_size(px) if banner.get("tlacidlo") and "tlacidlo" not in skip else None
+        if (price and price[0] > bw) or (btn and btn[0] > bw):
+            return None
+        inline = bool(price and btn and not tall and price[0] + px * 0.5 + btn[0] <= bw)
+        height = len(head) * px * 1.1 + (len(sub) * spx * 1.25 + px * 0.3 if sub else 0)
+        if price:
+            height += px * 0.55 + (max(price[1], btn[1]) if inline else price[1])
+        if btn and not inline:
+            height += px * 0.55 + btn[1]
+        return {"px": px, "spx": spx, "head": head, "sub": sub, "price": price, "btn": btn, "inline": inline, "h": height}
+
+    def best_plan(bw, bh, start):
+        order = [set(), {"podnadpis"}, {"podnadpis", "tlacidlo"}]
+        for low in (cozy, floor):
+            for skip in order:
+                for px in range(int(start), int(min(low, start)) - 1, -1):
+                    got = plan(px, bw, skip)
+                    if got and got["h"] <= bh:
+                        return got, {f for f in skip if banner.get(f)}
+        return None, set()
+
+    def card(box_w, max_h, start, x, bottom, middle=False):
+        """Karta šírky box_w: výška podľa obsahu, spodok na bottom (alebo zvislo na stred banneru)."""
+        got, gone = best_plan(box_w - 2 * pad, max_h - 2 * pad, start)
+        if not got:
+            info["findings"].append(("CHYBA", f"text „{banner['nadpis']}“ sa do šablóny karta vo formáte {fmt} nezmestí, skráť ho"))
+            return
+        ch = got["h"] + 2 * pad
+        top = (H - ch) / 2 if middle else bottom - ch
+        rounded((x, top, x + box_w, top + ch), radius * 0.15 * short, fill)
+        info["boxes"].append((round(x), round(top), round(x + box_w), round(top + ch)))
+        px, tx, y, right = got["px"], x + pad, top + pad, x + box_w - pad
+        start_y = y
+        draw_text_block(draw, got["head"], load_font(brand, client, "nadpis", px, PRODUCT_WEIGHT), tx, round(y),
+                        hex_rgb(head_ink) + (255,), line_gap=1.1)
+        info["text_px"].append(px / k)
+        y += len(got["head"]) * px * 1.1
+        if got["sub"]:
+            y += px * 0.3
+            draw_text_block(draw, got["sub"], load_font(brand, client, "text", got["spx"]), tx, round(y),
+                            hex_rgb(ink) + (255,), line_gap=1.25)
+            info["text_px"].append(got["spx"] / k)
+            y += len(got["sub"]) * got["spx"] * 1.25
+        if got["price"]:
+            y += px * 0.55
+            row = max(got["price"][1], got["btn"][1]) if got["inline"] else got["price"][1]
+            draw_price(tx, y + (row - got["price"][1]) / 2, got["price"])
+            if got["inline"]:
+                bw_, bh_, bpx = got["btn"]
+                draw_button(right - bw_, y + row - bh_, bw_, bh_, bpx)
+            y += row
+        info["content_boxes"].append((round(tx), round(start_y), round(right), round(y)))
+        if got["btn"] and not got["inline"]:
+            bw_, bh_, bpx = got["btn"]
+            draw_button(tx, y + px * 0.55, right - tx if tall else bw_, bh_, bpx)      # na výšku cez celú kartu
+        if gone:
+            names = {"podnadpis": "podnadpis", "tlacidlo": "tlačidlo"}
+            info["findings"].append(("INFO", f"do formátu {fmt} sa čitateľne nezmestí: "
+                                             f"{', '.join(names[g] for g in names if g in gone)} (vynechané)"))
+
+    def place_logo(max_w, lh, x, y, right=False):
+        """Logo na plôške vo farbe karty; keď na nej splýva, na plôške vo farbe pozadia."""
+        if banner.get("logo") == "none":
+            return
+        logo = logo_image(brand, client, hex_rgb(fill))
+        if not logo:
+            info["findings"].append(("POZOR", "brand manuál nemá logo, banner je bez neho"))
+            return
+        back = fill
+        if logo_lost(logo, hex_rgb(fill)) >= LOGO_LOST_SHARE:
+            back, logo = paper, logo_image(brand, client, hex_rgb(paper))
+        ratio = logo.width / logo.height
+        compact = ratio < COMPACT_LOGO
+        lh *= COMPACT_LOGO_GROW if compact else 1
+        px_, py_ = (0.22 if compact else 0.55) * lh, (0.22 if compact else 0.42) * lh
+        lh = min(lh, max_w / (ratio + 2 * px_ / lh))
+        px_, py_ = (0.22 if compact else 0.55) * lh, (0.22 if compact else 0.42) * lh
+        lw = lh * ratio
+        x = x - lw - 2 * px_ if right else x
+        rounded((x, y, x + lw + 2 * px_, y + lh + 2 * py_), min(0.5, radius * 1.4) * (lh + 2 * py_), back)
+        canvas.alpha_composite(logo.resize((round(lw), round(lh)), Image.LANCZOS), (round(x + px_), round(y + py_)))
+        info["logo_box"] = (round(x + px_), round(y + py_), round(x + px_ + lw), round(y + py_ + lh))
+
+    to_right = banner.get("logo") == "top-right"
+    if layout == "bottom":
+        x0 = edge if gdn else sx0 - pad
+        full = W - 2 * x0 if gdn else sx1 + pad - x0
+        box_w = full * (0.80 if fmt == "square" else 1)
+        bottom = H - edge if gdn else sy1 + pad
+        max_h = {"square": 0.56, "portrait": 0.54, "vertical": 0.46}.get(fmt, 0.64 if tall else 0.60) * H
+        start = (0.115 if tall else 0.085) * W if gdn else {"vertical": 0.095}.get(fmt, 0.078) * W
+        card(box_w, max_h, start, x0, bottom)
+        ly = edge if gdn else BLOK_LOGO_TOP.get(fmt, BLOK_LOGO_TOP["default"]) * H
+        place_logo(0.62 * full, (0.065 if w < 200 else 0.075 if gdn and not tall else 0.055 if tall else 0.06) * H * (0.8 if tall else 1),
+                   W - x0 if to_right else x0, ly, to_right)
+    elif layout == "left":                                  # 1,91:1: karta vľavo, motív vpravo
+        x0 = sx0 - pad
+        card(0.50 * W, 0.70 * H, 0.105 * H, x0, sy1 + pad)
+        place_logo(0.40 * W, 0.075 * H, W - x0 if to_right else x0, 0.04 * H, to_right)
+    elif layout == "right" and w >= 600:                    # 970×250: karta vpravo na celú výšku
+        card(0.46 * W, H - 2 * edge, 0.19 * H, W - edge - 0.46 * W, 0, middle=True)
+        place_logo(0.26 * W, 0.17 * H, edge, edge)
+    elif layout == "right":                                 # 320×100
+        pad = 0.10 * H
+        card(0.60 * W, H - 2 * edge, 0.24 * H, W - edge - 0.60 * W, 0, middle=True)
+        place_logo(0.32 * W, 0.20 * H, edge, edge)
+    else:                                                   # 728×90: nadpis, cena a tlačidlo v jednom riadku
+        x0, x1, gap = 0.30 * W, W - edge, 0.26 * H
+        rounded((x0, edge, x1, H - edge), radius * 0.3 * H, fill)
+        info["boxes"].append((round(x0), round(edge), round(x1), round(H - edge)))
+        right = x1 - pad
+        if banner.get("tlacidlo"):
+            bw_, bh_, bpx = button_size(0.25 * H)
+            draw_button(right - bw_, (H - bh_) / 2, bw_, bh_, bpx)
+            right -= bw_ + gap
+        if banner.get("cena"):
+            size = price_size(0.27 * H)
+            width, height = size[:2]
+            draw_price(right - width, (H - height) / 2, size)
+            info["content_boxes"].append((round(right - width), round((H - height) / 2), round(right), round((H + height) / 2)))
+            right -= width + gap
+        tx, room = x0 + pad * 1.3, H - 2 * edge - 0.12 * H
+        sub, px = banner.get("podnadpis"), int(0.30 * H)
+        for with_sub in ((True, False) if sub else (False,)):
+            found = None
+            for px in range(int(0.30 * H), int(floor if not with_sub else cozy) - 1, -1):
+                lines = wrap_lines(banner["nadpis"], right - tx, bold_at(px), 1 if with_sub else 2, PREPOSITIONS)
+                spx = max(round(px * 0.56), round(floor))
+                if lines and (not with_sub or text_at(spx)(sub) <= right - tx) \
+                        and len(lines) * px * 1.1 + (spx * 1.35 if with_sub else 0) <= room:
+                    found = lines, spx, with_sub
+                    break
+            if found:
+                break
+        if not found:
+            info["findings"].append(("CHYBA", f"text „{banner['nadpis']}“ sa do šablóny karta vo formáte {fmt} nezmestí, skráť ho"))
+        else:
+            lines, spx, with_sub = found
+            total = len(lines) * px * 1.1 + (spx * 1.35 if with_sub else 0)
+            y = (H - total) / 2
+            draw_text_block(draw, lines, load_font(brand, client, "nadpis", px, PRODUCT_WEIGHT), tx, round(y),
+                            hex_rgb(head_ink) + (255,), line_gap=1.1)
+            info["text_px"].append(px / k)
+            if with_sub:
+                text(tx, y + len(lines) * px * 1.1 + spx * 0.1, sub, "text", spx, ink)
+                info["text_px"].append(spx / k)
+            elif sub:
+                info["findings"].append(("INFO", f"do formátu {fmt} sa čitateľne nezmestí: podnadpis (vynechané)"))
+            info["content_boxes"].append((round(tx), round(y), round(right), round(y + total)))
+        place_logo(0.24 * W, 0.30 * H, edge, edge)
 
     out = canvas.convert("RGB").resize((w, h), Image.LANCZOS)
     scale_box = lambda b: tuple(round(v / k) for v in b)

@@ -268,6 +268,13 @@ class SpecCheck(unittest.TestCase):
         other = {"kanal": "gdn", "bannery": [dict(b, prekryv="panel")]}
         self.assertTrue(any("len šablóna produkt" in t for _, _, t in bm.check_spec(other, BRAND, "319")))
 
+    def test_card_template_spec(self):
+        b = {"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "karta", "nadpis": "Víkend v meste", "cena": "99 €"}
+        spec = lambda **k: {"kanal": "gdn", "bannery": [dict(b, **k)]}
+        self.assertEqual(severities(bm.check_spec(spec(), BRAND, "99")), ["POZOR"])              # cena sa sama nezmení
+        self.assertIn("CHYBA", severities(bm.check_spec(spec(rezim="contain"), BRAND, "99")))    # fotka cez celý banner
+        self.assertTrue(any("stitok" in t for _, _, t in bm.check_spec(spec(stitok="Novinka"), BRAND, "99")))
+
     def test_library_shows_every_template_with_own_number(self):
         import banner_library as bl
         self.assertEqual({e["prekryv"] for e in bl.LIBRARY}, set(bm.OVERLAYS))                  # nová šablóna patrí aj sem

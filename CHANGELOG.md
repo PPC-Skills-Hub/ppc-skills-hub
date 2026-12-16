@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.60 (17. 12. 2026)
+
+- **Bannery, nová šablóna `karta` (číslo 4):** fotka cez celý banner, logo na plôške a nadpis, podnadpis, cena
+  a tlačidlo v karte so zaoblenými rohmi. Karta je taká vysoká, aký je obsah; `farba: pozadie` ju dá svetlú.
+- **Knižnica šablón:** jednoduché prekryvy majú čísla P1 až P4, aby nové šablóny mohli pokračovať v rade.
+
 ## 1.0.59 (17. 12. 2026)
 
 - **Knižnica šablón bannerov (`operations/bannery/sablony.html`):** očíslované náčrty všetkých šablón, variantov

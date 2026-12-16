@@ -12,7 +12,8 @@ Použitie:
                                                        # klienta (potrebuje jeho brand manuál)
 
 Po zmene skladača alebo pridaní šablóny stránku vygeneruj znova. Nová šablóna potrebuje záznam v LIBRARY, stráži to
-tests/test_bannery.py. Čísla sa nemenia: nová šablóna dostane ďalšie voľné.
+tests/test_bannery.py. Čísla sa nemenia: nová šablóna dostane ďalšie voľné číslo,
+jednoduché prekryvy majú P1 až P4.
 """
 import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_guard.py)
 import argparse
@@ -59,15 +60,23 @@ LIBRARY = [
      "tlacidlo": True, "gdn": True, "foto": "produkt", "extra": {"rezim": "vyrez"},
      "variants": [("3a", "fotka z prostredia", {"rezim": "cover"}, "scena", "rezim: cover"),
                   ("3b", "bez ceny", {"cena": "", "cena_povodna": "", "cena_poznamka": ""}, "produkt", "bez poľa cena")]},
-    {"cislo": 4, "prekryv": "pruh", "nazov": "Pruh", "podtitul": "farebný pruh s textom a logom",
+    {"cislo": 4, "prekryv": "karta", "nazov": "Karta", "podtitul": "fotka cez celý banner a texty v karte",
+     "kedy": "Silná fotka z prostredia (miesto, interiér, realizácia), ktorá znesie kartu v spodnej časti. Hlavný motív má "
+             "byť hore alebo vpravo.",
+     "polia": "nadpis, podnadpis, cena, cena_povodna, cena_poznamka, tlacidlo, farba",
+     "banner": dict(TEXT, cena="99 €", cena_poznamka="Poznámka k cene"), "tlacidlo": True, "gdn": True,
+     "extra": {"stred": [0.53, 0.62]},
+     "variants": [("4a", "svetlá karta", {"farba": "pozadie"}, "scena", "farba: pozadie"),
+                  ("4b", "bez ceny", {"cena": "", "cena_poznamka": ""}, "scena", "bez poľa cena")]},
+    {"cislo": "P1", "prekryv": "pruh", "nazov": "Pruh", "podtitul": "farebný pruh s textom a logom",
      "kedy": "Jednoduchá možnosť, keď má fotka ostať takmer celá.",
      "polia": "nadpis, podnadpis, logo", "banner": TEXT},
-    {"cislo": 5, "prekryv": "nalepka", "nazov": "Nálepka", "podtitul": "krátky text v rohu a logo",
+    {"cislo": "P2", "prekryv": "nalepka", "nazov": "Nálepka", "podtitul": "krátky text v rohu a logo",
      "kedy": "Jedna krátka informácia, najviac asi 15 znakov. Nesmie pôsobiť ako tlačidlo.",
      "polia": "nalepka, nalepka_pozicia, logo", "banner": {"nalepka": "Krátka nálepka", "logo_podklad": True}},
-    {"cislo": 6, "prekryv": "logo", "nazov": "Len logo", "podtitul": "fotka a logo v rohu",
+    {"cislo": "P3", "prekryv": "logo", "nazov": "Len logo", "podtitul": "fotka a logo v rohu",
      "kedy": "Silná fotka, ktorá hovorí sama.", "polia": "logo, logo_podklad", "banner": {"logo_podklad": True}},
-    {"cislo": 7, "prekryv": "ziadny", "nazov": "Čistý orez", "podtitul": "fotka bez textu a loga",
+    {"cislo": "P4", "prekryv": "ziadny", "nazov": "Čistý orez", "podtitul": "fotka bez textu a loga",
      "kedy": "Do každej sady pre Performance Max aspoň jeden: Google si texty pridáva sám.",
      "polia": "stred alebo rezim", "banner": {}},
 ]
@@ -135,7 +144,7 @@ def data_uri(image, max_side):
 
 
 def banner_for(entry, fmt, extra=None):
-    b = dict(entry["banner"], id="x", prekryv=entry["prekryv"], stred=[0.53, 0.5], **entry.get("extra", {}))
+    b = {"stred": [0.53, 0.5], **entry["banner"], "id": "x", "prekryv": entry["prekryv"], **entry.get("extra", {})}
     if entry.get("tlacidlo") and fmt in bm.GDN_FORMATS:     # tlačidlo patrí len do nahrávaných bannerov
         b["tlacidlo"] = "Tlačidlo"
     b.update(extra or {})

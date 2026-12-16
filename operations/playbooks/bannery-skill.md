@@ -121,8 +121,15 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
     sa produkt vypredá. Produkt musí byť skladom. Prečiarknutá cena je najnižšia za 30 dní pred zľavou
     (`price_history.py report`). Na dlhšie bežiaci banner daj produkt bez ceny.
 
+- `karta`: fotka cez celý banner, logo na plôške hore a `nadpis`, `podnadpis`, `cena` (s `cena_poznamka` nad ňou
+  a `cena_povodna` vedľa) a `tlacidlo` v karte so zaoblenými rohmi. Karta je taká vysoká, aký je obsah, a sedí pri spodku,
+  v širokom páse vpravo. Má primárnu farbu, `farba: pozadie` ju dá svetlú. Hodí sa na silnú fotku z prostredia: hlavný
+  motív má byť hore (na šírku vpravo), spodok karta zakryje. `stred` s väčším y posunie motív vyššie. Produkt na bielom
+  sem nepatrí. Fotka ide cez celú plochu, pre 9:16 preto treba fotku na výšku, vysokú aspoň asi 1 300 px (inak kontrola
+  hlási rozmazanie).
+
 **Nahrávané bannery Obsahovej siete (`kanal: gdn`):** rozmery 300×600, 160×600, 300×250, 336×280, 970×250, 728×90
-a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok`, `panel` a `produkt`. Tlačidlo v nich je bežné.
+a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok`, `panel`, `produkt` a `karta`. Tlačidlo v nich je bežné.
 V obrázkoch pre PMax a Demand Gen tlačidlo nedávaj (kontrola upozorní): Google ho k reklame pridáva sám a samostatné
 tlačidlá v obrázku zamieta. Do malého pásu sa tlačidlo nemusí zmestiť, skript ho vtedy vynechá a napíše to.
 
