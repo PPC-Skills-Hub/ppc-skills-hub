@@ -268,6 +268,24 @@ class SpecCheck(unittest.TestCase):
         other = {"kanal": "gdn", "bannery": [dict(b, prekryv="panel")]}
         self.assertTrue(any("len šablóna produkt" in t for _, _, t in bm.check_spec(other, BRAND, "319")))
 
+    def test_cut_product_keeps_inner_white_unless_asked(self):
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", (200, 200), (255, 255, 255))
+        d = ImageDraw.Draw(im)
+        d.rectangle((40, 40, 159, 159), fill=(60, 60, 60))
+        d.rectangle((80, 80, 119, 119), fill=(255, 255, 255))                                    # displej
+        cut, share = bm.cut_product(im)
+        self.assertEqual(cut.size, (120, 120))
+        self.assertEqual(cut.getpixel((60, 60))[3], 255)                                        # biele vnútri ostáva
+        self.assertAlmostEqual(share, 1.0, places=2)
+        self.assertEqual(bm.cut_product(im, holes=True)[0].getpixel((60, 60))[3], 0)
+
+    def test_cut_mode_only_in_two_templates(self):
+        b = {"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "panel", "nadpis": "N", "rezim": "vyrez"}
+        self.assertIn("CHYBA", severities(bm.check_spec({"kanal": "gdn", "bannery": [b]}, BRAND, "")))
+        ok = dict(b, prekryv="blok")
+        self.assertEqual(bm.check_spec({"kanal": "gdn", "bannery": [ok]}, BRAND, ""), [])
+
     def test_parameters_wrap_only_between_segments(self):
         m = lambda t: len(t) * 10
         self.assertEqual(bm.wrap_segments("i5 · 16 GB RAM · 256 GB disk", 150, m), ["i5 · 16 GB RAM", "256 GB disk"])

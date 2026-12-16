@@ -109,6 +109,9 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
     alebo parametre, nakoniec tlačidlo) a napíše to; názov a cena s poznámkou ostávajú vždy. Názov drž do asi 25 znakov.
   - **Produkt na bielom:** `rezim: contain` odstrihne biele okraje a dá pod produkt jemný podklad v odtieni primárnej
     farby (`podklad` ho zmení). Biely produkt na ňom sfarbí tiež, tam použi `podklad: "#ffffff"`.
+  - **Vyrezanie** (`rezim: vyrez`, aj v šablóne `blok`): produkt sa vyreže z bieleho pozadia a položí na sýtejší podklad
+    s mäkkým tieňom. `vyrez_diery: true` vyreže aj uzavreté biele miesta (otvor v ráme); nedávaj ho, keď má produkt biely
+    displej alebo nápis. Nejde to pri bielom produkte ani pri fotke z prostredia, kontrola to ohlási. Okraje vždy pozri.
   - **Štítok** je v akcentovej farbe manuálu, bez nej v primárnej; `stitok_farba` (názov farby z manuálu) to prebije.
   - **Logo** je vpravo hore, pri splývaní vľavo hore; pole `logo` to prebije.
   - **Cena** v obrázku sa sama nezmení: over ju v deň výroby vo feede alebo na webe a banner vypni, keď sa zmení alebo

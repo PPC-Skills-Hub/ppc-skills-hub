@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.57 (17. 12. 2026)
+
+- **Bannery, vyrezanie produktu:** `rezim: vyrez` v šablónach `blok` a `produkt` vyreže produkt z bieleho pozadia
+  a položí ho na farebný podklad s mäkkým tieňom, bez platenej služby. `vyrez_diery: true` vyreže aj uzavreté biele
+  miesta. Pri bielom produkte a fotke z prostredia kontrola ohlási chybu.
+
 ## 1.0.56 (17. 12. 2026)
 
 - **Bannery, šablóna `blok`:** `rezim: contain` nechá produkt na bielom pozadí celý na jemnom farebnom podklade, rovnako

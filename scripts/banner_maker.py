@@ -20,7 +20,7 @@ Použitie:
         # ukážky prekryvov na neutrálnom podklade do brand/ukazky/ (pre brand kartu)
 
 Sada (JSON): {"kanal": "pmax" | "demand-gen" | "gdn", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
-"contain", "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt", "nadpis", "podnadpis", "nalepka",
+"contain" | "vyrez" (len blok a produkt; "vyrez_diery": true vyreže aj uzavreté biele miesta), "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt", "nadpis", "podnadpis", "nalepka",
 "tlacidlo" (len šablóny), "tlacidlo_na_fotke": true, "plocha_hore": true, "web" (len panel),
 "stitok", "cena", "cena_povodna", "cena_poznamka", "stitok_farba", "podklad": farba z manuálu alebo "#rrggbb" (len produkt),
 "farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
@@ -95,6 +95,9 @@ PRODUCT_FIELDS = ("stitok", "cena", "cena_povodna", "cena_poznamka")      # poli
 PRODUCT_MIN_PX = 12                     # šablóna produkt: najmenšie písmo v nahrávanom banneri; čo sa s ním nezmestí,
                                         # sa vynechá (naša hodnota, prísnejšia než GDN_MIN_TEXT_PX)
 PRODUCT_WEIGHT = 700                    # váha názvu a ceny, keď je písmo nadpisu variabilné (inak váha z manuálu)
+CUT_TINT = 0.30                         # to isté pri vyrezanom produkte (rezim vyrez)
+CUT_WHITE = 14                          # rozdiel od bielej (0–255), do ktorého je bod pozadie
+CUT_MIN_SHARE = 0.35                    # menší podiel produktu v jeho obdĺžniku = vyrezanie zobralo aj produkt
 PRODUCT_TINT = 0.10                     # podiel primárnej farby v podklade pod produktom (rezim contain)
 OVERLAYS = ("pruh", "nalepka", "logo", "ziadny") + TEMPLATES
 LOGO_POS = ("bottom-left", "bottom-right", "top-left", "top-right", "none")
@@ -302,8 +305,10 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
                 out.append(("CHYBA", bid, f"formát {f} nie je medzi formátmi sady"))
         if ov not in OVERLAYS:
             out.append(("CHYBA", bid, f"prekryv {ov!r} nepoznám (známe: {', '.join(OVERLAYS)})"))
-        if b.get("rezim", "cover") not in ("cover", "contain"):
-            out.append(("CHYBA", bid, "rezim musí byť cover alebo contain"))
+        if b.get("rezim", "cover") not in ("cover", "contain", "vyrez"):
+            out.append(("CHYBA", bid, "rezim musí byť cover, contain alebo vyrez"))
+        if b.get("rezim") == "vyrez" and ov not in ("blok", "produkt"):
+            out.append(("CHYBA", bid, "rezim vyrez vedia len šablóny blok a produkt"))
         if b.get("logo", "bottom-left") not in LOGO_POS:
             out.append(("CHYBA", bid, f"logo musí byť jedno z {', '.join(LOGO_POS)}"))
         if b.get("text_farba") and b["text_farba"] not in brand.get("farby", {}):
@@ -657,16 +662,63 @@ def render(banner, fmt, brand, client, photo):
 
 
 def tint_rgb(banner, colors, paper, main):
-    """Farba podkladu pod produktom: pole podklad (farba manuálu alebo #rrggbb), inak jemný odtieň hlavnej farby."""
+    """Farba podkladu pod produktom: pole podklad (farba manuálu alebo #rrggbb), inak odtieň hlavnej farby (jemný pri
+    contain, sýtejší pri vyrez, kde podklad farby produktu nemení)."""
     tint = banner.get("podklad")
-    return hex_rgb(norm_hex(colors.get(tint, tint))) if tint else mix(paper, main, PRODUCT_TINT)
+    share = CUT_TINT if banner.get("rezim") == "vyrez" else PRODUCT_TINT
+    return hex_rgb(norm_hex(colors.get(tint, tint))) if tint else mix(paper, main, share)
 
 
-def product_on_tint(src, size, area_in, tint):
-    """Produkt na bielom pozadí celý do plochy area_in na farebnom podklade veľkosti size. Biele okraje sa odstrihnú
-    a fotka sa vynásobí farbou podkladu, netreba ju vyrezávať. Vracia (obrázok, mierka, text chyby alebo None)."""
-    from PIL import Image, ImageChops
+def cut_product(src, holes=False):
+    """Vyreže produkt z bieleho pozadia: priehľadné je biele, ktoré súvisí s okrajom fotky. Biele miesta vnútri (displej,
+    nápis) ostávajú; holes=True vyreže aj uzavreté čisto biele miesta (napr. medzi rámom a koľajnicou).
+    Vracia (RGBA orezané na produkt, podiel produktu v jeho obdĺžniku)."""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    w, h = src.size
+    diff = ImageChops.difference(src, Image.new("RGB", src.size, (255, 255, 255))).convert("L")
+    mask = Image.new("L", (w + 2, h + 2), 0)                # okraj 1 px, aby sa pozadie zalialo celé z jedného bodu
+    mask.paste(diff.point(lambda v: 255 if v > CUT_WHITE else 0), (1, 1))
+    ImageDraw.floodfill(mask, (0, 0), 128)
+    if holes:
+        small = max(30, round(w * h * 0.00015))             # menšie biele bodky (odlesk, nápis) ostávajú
+        for y in range(1, h + 1, 5):
+            for x in range(1, w + 1, 5):
+                if mask.getpixel((x, y)) == 0:
+                    ImageDraw.floodfill(mask, (x, y), 64)
+                    found = mask.histogram()[64]
+                    mask = mask.point(lambda v, to=128 if found >= small else 200: to if v == 64 else v)
+    alpha = mask.crop((1, 1, w + 1, h + 1)).point(lambda v: 0 if v == 128 else 255)
+    box = alpha.getbbox() or (0, 0, w, h)
+    share = alpha.crop(box).histogram()[255] / max(1, area(box))
+    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))      # bez bieleho lemu
+    out = src.convert("RGBA")
+    out.putalpha(alpha)
+    return out.crop(box), share
+
+
+def product_on_tint(src, size, area_in, tint, banner=None):
+    """Produkt na bielom pozadí celý do plochy area_in na farebnom podklade veľkosti size. Pri rezime contain sa biele
+    okraje odstrihnú a fotka sa vynásobí farbou podkladu; pri rezime vyrez sa produkt vyreže a dostane mäkký tieň.
+    Vracia (obrázok, mierka, text chyby alebo None)."""
+    from PIL import Image, ImageChops, ImageFilter
     size = tuple(round(v) for v in size)
+    if banner and banner.get("rezim") == "vyrez":
+        cut, share = cut_product(src, bool(banner.get("vyrez_diery")))
+        target, scale = contain_box(cut.size, area_in)
+        cut = cut.resize((target[2] - target[0], target[3] - target[1]), Image.LANCZOS)
+        out = Image.new("RGBA", size, tuple(tint) + (255,))
+        blur = max(2, round(0.018 * min(cut.size)))
+        shade = Image.new("L", size, 0)
+        shade.paste(cut.getchannel("A").point(lambda v: round(v * 0.30)), (target[0], target[1] + blur))
+        out.paste((20, 25, 35, 255), (0, 0), shade.filter(ImageFilter.GaussianBlur(blur)))
+        layer = Image.new("RGBA", size, (0, 0, 0, 0))
+        layer.paste(cut, target[:2])
+        out = Image.alpha_composite(out, layer)
+        problem = ("rezim vyrez potrebuje fotku produktu na bielom pozadí, táto ju nemá. Použi rezim cover"
+                   if edge_diff(src, (255, 255, 255)) > EDGE_DIFF_WARN else
+                   "vyrezanie ubralo veľkú časť produktu (biely alebo veľmi svetlý produkt): použi rezim contain alebo "
+                   "fotku s priehľadným pozadím" if share < CUT_MIN_SHARE else None)
+        return out.convert("RGB"), scale, problem
     diff = ImageChops.difference(src, Image.new("RGB", src.size, (255, 255, 255))).convert("L")
     cut = src.crop(diff.point(lambda v: 255 if v > 12 else 0).getbbox() or (0, 0) + src.size)
     target, scale = contain_box(cut.size, area_in)
@@ -708,10 +760,10 @@ def render_blok(banner, fmt, brand, client, photo):
     def place_photo(box, inner):
         """Fotka do box; pri rezime contain produkt celý do inner (časť, ktorú neprekrývajú šikmé plochy)."""
         x0, y0, x1, y1 = (round(v) for v in box)
-        if banner.get("rezim") == "contain":
+        if banner.get("rezim") in ("contain", "vyrez"):
             m = 0.06 * min(inner[2] - inner[0], inner[3] - inner[1])
             area_in = (inner[0] - x0 + m, inner[1] - y0 + m, inner[2] - x0 - m, inner[3] - y0 - m)
-            image, scale, problem = product_on_tint(src, (x1 - x0, y1 - y0), area_in, tint_rgb(banner, colors, paper, primary))
+            image, scale, problem = product_on_tint(src, (x1 - x0, y1 - y0), area_in, tint_rgb(banner, colors, paper, primary), banner)
             canvas.paste(image, (x0, y0))
             info["scale"] = scale / k
             info["photo_box"] = (0, 0, w, h)
@@ -1183,14 +1235,14 @@ def render_produkt(banner, fmt, brand, client, photo):
     def place_photo(box):
         x0, y0, x1, y1 = (round(v) for v in box)
         size = (x1 - x0, y1 - y0)
-        if banner.get("rezim") == "contain":
+        if banner.get("rezim") in ("contain", "vyrez"):
             m = 0.07 * min(size)
             top = m                                         # pri úzkej ploche alebo širokom logu začína produkt až pod logom
             wide_logo = (logo_size(size) or (0, 1))[0] >= 1.6 * (logo_size(size) or (0, 1))[1]
             if (wide_logo or size[0] < 1.5 * size[1]) and banner.get("logo") != "none":
                 top += logo_space(size) + (0.02 * H if gdn else max(0, 0.05 * H - y0))
             image, scale, problem = product_on_tint(src, size, (m, top, size[0] - m, size[1] - m),
-                                                    tint_rgb(banner, colors, paper, main))
+                                                    tint_rgb(banner, colors, paper, main), banner)
             canvas.paste(image, (x0, y0))
             if problem:
                 info["findings"].append(("CHYBA", problem))
