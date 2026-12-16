@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.53 (16. 12. 2026)
+
+- **Bannery, šablóna `panel`:** `rezim: contain` nechá produkt na jednofarebnom pozadí celý, `cover` ho v niektorých
+  formátoch odrezal. Spojka „aj“ ostáva s ďalším slovom a krátke posledné slovo neostáva samo v riadku.
+
 ## 1.0.52 (16. 12. 2026)
 
 - **Bannery, šablóna `panel`:** tlačidlo má tučné písmo a biely text, predložka ostáva v riadku s ďalším slovom

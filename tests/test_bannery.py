@@ -113,6 +113,8 @@ class Text(unittest.TestCase):
         m = lambda t: len(t) * 10
         self.assertEqual(bm.wrap_lines("Brány na mieru", 85, m, 3), ["Brány na", "mieru"])
         self.assertEqual(bm.wrap_lines("Brány na mieru", 85, m, 3, bm.PREPOSITIONS), ["Brány", "na mieru"])
+        self.assertEqual(bm.wrap_lines("dekory aj odtiene RAL", 180, m, 3), ["dekory aj odtiene", "RAL"])
+        self.assertEqual(bm.wrap_lines("dekory aj odtiene RAL", 180, m, 3, bm.PREPOSITIONS), ["dekory", "aj odtiene RAL"])
 
     def test_fit_shrinks_until_it_fits(self):
         px, lines = bm.fit_text("Záhradné stoly", 200, 100, 60, 10, self.measure, max_lines=1)

@@ -85,8 +85,8 @@ EDGE_DIFF_WARN = 24                     # rozdiel farby okraja fotky a pozadia (
 CONTRAST_MIN = 4.5
 BUTTON_WHITE_MIN = 2.9                  # šablóna panel: od tohto kontrastu má tlačidlo biely text, aj keď tmavý má o málo
                                         # vyšší; text je v tučnom písme nadpisu (naša hodnota)
-# Predložky, ktoré v šablóne panel neostávajú na konci riadka ani samy („Brány / na mieru“). SK a CZ.
-PREPOSITIONS = ("na", "do", "od", "po", "zo", "ze", "so", "se", "vo", "ve", "ku", "ke", "za", "pre", "pro", "pri", "bez")
+# Predložky a spojka aj, ktoré v šablóne panel neostávajú na konci riadka ani samy („Brány / na mieru“). SK a CZ.
+PREPOSITIONS = ("na", "do", "od", "po", "zo", "ze", "so", "se", "vo", "ve", "ku", "ke", "za", "pre", "pro", "pri", "bez", "aj")
 CONTRAST_LARGE, LARGE_TEXT_PX = 3.0, 24  # WCAG AA pre veľký text
 JPEG_QUALITY = 92
 TEMPLATES = ("blok", "panel")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
@@ -158,7 +158,8 @@ def area(box):
 
 def wrap_lines(text, max_width, measure, max_lines=2, bind=()):
     """Zalomí text po slovách do šírky; measure(text) → šírka v px. None, ak sa do max_lines nezmestí.
-    bind = ďalšie slová (malými písmenami), ktoré musia ostať v riadku s nasledujúcim slovom."""
+    bind = ďalšie slová (malými písmenami), ktoré musia ostať v riadku s nasledujúcim slovom; s ním neostáva samo
+    v riadku ani posledné slovo do troch znakov."""
     lines, cur = [], ""
     words = []
     for word in text.split():                       # jednopísmenová predložka alebo spojka neostáva na konci riadka
@@ -167,6 +168,8 @@ def wrap_lines(text, max_width, measure, max_lines=2, bind=()):
             words[-1] += " " + word
         else:
             words.append(word)
+    if bind and len(words) > 1 and len(words[-1]) <= 3:    # krátke posledné slovo („RAL“) neostáva samo v riadku
+        words[-2:] = [" ".join(words[-2:])]
     for word in words:
         trial = f"{cur} {word}".strip()
         if measure(trial) <= max_width:
@@ -851,6 +854,18 @@ def render_panel(banner, fmt, brand, client, photo):
 
     def place_photo(box):
         x0, y0, x1, y1 = (round(v) for v in box)
+        if banner.get("rezim") == "contain":                # produkt na jednofarebnom pozadí ostane celý
+            m = 0.05 * min(x1 - x0, y1 - y0)
+            target, scale = contain_box(src.size, (x0 + m, y0 + m, x1 - m, y1 - m))
+            draw.rectangle((x0, y0, x1, y1), fill=hex_rgb(paper) + (255,))
+            canvas.paste(src.resize((target[2] - target[0], target[3] - target[1]), Image.LANCZOS), target[:2])
+            info["scale"] = scale / k
+            info["photo_box"] = (0, 0, w, h)
+            diff = edge_diff(src, hex_rgb(paper))
+            if diff > EDGE_DIFF_WARN:
+                info["findings"].append(("CHYBA", f"okraj fotky sa líši od pozadia (rozdiel {diff}), okolo fotky bude "
+                                                  f"vidno rám. Použi rezim cover alebo pozadie vo farbe fotky"))
+            return
         crop, scale = cover_box(src.size, (x1 - x0, y1 - y0), focus)
         canvas.paste(src.crop(crop).resize((x1 - x0, y1 - y0), Image.LANCZOS), (x0, y0))
         info["scale"] = scale / k

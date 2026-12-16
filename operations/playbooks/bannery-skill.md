@@ -95,6 +95,8 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
   fotke (v 320×100 na ploche pod nadpisom a bez podnadpisu, na malej fotke by zakrylo motív). Štvorec má plochu pod
   fotkou ako formáty na výšku. Predložka ostáva v riadku s ďalším slovom („Brány / na mieru“). Plocha je v primárnej farbe, ak na nej logo vidno; inak vo farbe pozadia s nadpisom v primárnej. Pole
   `farba` to prebije. Hodí sa na ponuku s krátkym nadpisom (do asi 15 znakov vyjde naozaj veľký).
+  Produkt na bielom pozadí: `rezim: contain` ho nechá na ploche fotky celý (pozadie fotky musí mať farbu pozadia
+  značky, inak kontrola hlási rám). `cover` ho v niektorých formátoch odreže.
   Varianty tej istej šablóny (polia sady): `tlacidlo_na_fotke: true` dá tlačidlo do rohu fotky vo všetkých
   formátoch, `plocha_hore: true` dá vo formátoch na výšku plochu nad fotku, `web` pridá na spodok plochy malý
   riadok s adresou. Podobnú predlohu preto nestavaj ako novú šablónu, najprv skús tieto polia.
