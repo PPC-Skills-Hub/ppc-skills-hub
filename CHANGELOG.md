@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.54 (16. 12. 2026)
+
+- **Bannery, nová šablóna `produkt`:** banner na jeden konkrétny produkt. Fotka s logom v rohu a vedľa nej alebo pod ňou
+  štítok, názov, parametre, cena (aj prečiarknutá a s poznámkou) a tlačidlo. V nahrávaných banneroch sa text nezmenší pod
+  12 px: menej dôležité prvky sa v malých formátoch vynechajú a skript to napíše. Produkt na bielom pozadí dostane
+  farebný podklad bez vyrezávania. Kontrola pripomenie overenie ceny a pravidlo 30 dní pri prečiarknutej cene.
+
 ## 1.0.53 (16. 12. 2026)
 
 - **Bannery, šablóna `panel`:** `rezim: contain` nechá produkt na jednofarebnom pozadí celý, `cover` ho v niektorých

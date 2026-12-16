@@ -249,6 +249,28 @@ class SpecCheck(unittest.TestCase):
                                               "plocha_hore": True, "web": "www.priklad.sk"}]}
         self.assertEqual(severities(bm.check_spec(blok, BRAND, "")), ["POZOR", "POZOR"])    # polia len pre panel
 
+    def test_product_template_layout_and_spec(self):
+        got = {f: bm.produkt_layout(size) for f, size in bm.FORMATS.items()}
+        self.assertEqual(got["square"], "stacked")
+        self.assertEqual(got["300x250"], "side")
+        self.assertEqual(got["landscape"], "side")
+        self.assertEqual(got["320x100"], "strip")
+        b = {"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "produkt", "nadpis": "Notebook", "cena": "319 €", "tlacidlo": "Pozri"}
+        gdn = {"kanal": "gdn", "bannery": [b]}
+        self.assertEqual(severities(bm.check_spec(gdn, BRAND, "319")), ["POZOR"])               # cena sa sama nezmení
+        self.assertEqual(severities(bm.check_spec(gdn, BRAND, "")), ["POZOR", "POZOR"])         # a nie je v podkladoch
+        old = {"kanal": "gdn", "bannery": [dict(b, cena_povodna="349 €")]}
+        self.assertTrue(any("30 dní" in t for _, _, t in bm.check_spec(old, BRAND, "319 349")))
+        note = {"kanal": "gdn", "bannery": [dict(b, cena="", cena_poznamka="bez DPH")]}
+        self.assertIn("CHYBA", severities(bm.check_spec(note, BRAND, "")))                      # poznámka bez ceny
+        other = {"kanal": "gdn", "bannery": [dict(b, prekryv="panel")]}
+        self.assertTrue(any("len šablóna produkt" in t for _, _, t in bm.check_spec(other, BRAND, "319")))
+
+    def test_parameters_wrap_only_between_segments(self):
+        m = lambda t: len(t) * 10
+        self.assertEqual(bm.wrap_segments("i5 · 16 GB RAM · 256 GB disk", 150, m), ["i5 · 16 GB RAM", "256 GB disk"])
+        self.assertIsNone(bm.wrap_segments("i5 · 16 GB RAM · 256 GB disk", 90, m))              # parameter sa nerozdelí
+
     def test_block_layout_by_aspect_ratio(self):
         got = {f: bm.blok_layout(size) for f, size in bm.FORMATS.items()}
         self.assertEqual(got["300x600"], "stacked")

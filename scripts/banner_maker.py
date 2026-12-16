@@ -5,8 +5,8 @@ Skladač bannerov z fotiek klienta pre Performance Max, Demand Gen a nahrávané
 
 Fotku klienta oreže do rozmerov Google Ads a pridá prekryv podľa brand manuálu (scripts/brand_manual.py):
 farebný pruh s textom a logom, nálepku s logom, len logo, nič, alebo šablónu: blok (logo na svetlej ploche, text
-a tlačidlo na farebnej ploche so šikmou hranou) či panel (jednofarebná plocha s logom, veľkým nadpisom, podnadpisom
-a tlačidlom vo farbe akcentu). Šablóny volia rozloženie podľa pomeru strán. Obrázky negeneruje, len skladá; žiadna
+a tlačidlo na farebnej ploche so šikmou hranou), panel (jednofarebná plocha s logom, veľkým nadpisom, podnadpisom
+a tlačidlom vo farbe akcentu) či produkt (fotka produktu s logom, štítok, názov, parametre, cena a tlačidlo). Šablóny volia rozloženie podľa pomeru strán. Obrázky negeneruje, len skladá; žiadna
 platená služba. Účty nečíta ani nemení, nahratie do účtu je samostatný krok po schválení.
 
 Použitie:
@@ -20,8 +20,9 @@ Použitie:
         # ukážky prekryvov na neutrálnom podklade do brand/ukazky/ (pre brand kartu)
 
 Sada (JSON): {"kanal": "pmax" | "demand-gen" | "gdn", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
-"contain", "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel", "nadpis", "podnadpis", "nalepka",
+"contain", "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt", "nadpis", "podnadpis", "nalepka",
 "tlacidlo" (len šablóny), "tlacidlo_na_fotke": true, "plocha_hore": true, "web" (len panel),
+"stitok", "cena", "cena_povodna", "cena_poznamka", "podklad": farba z manuálu alebo "#rrggbb" (len produkt),
 "farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
 "none", "logo_podklad": true, "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
 
@@ -89,7 +90,12 @@ BUTTON_WHITE_MIN = 2.9                  # šablóna panel: od tohto kontrastu m�
 PREPOSITIONS = ("na", "do", "od", "po", "zo", "ze", "so", "se", "vo", "ve", "ku", "ke", "za", "pre", "pro", "pri", "bez", "aj")
 CONTRAST_LARGE, LARGE_TEXT_PX = 3.0, 24  # WCAG AA pre veľký text
 JPEG_QUALITY = 92
-TEMPLATES = ("blok", "panel")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
+TEMPLATES = ("blok", "panel", "produkt")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
+PRODUCT_FIELDS = ("stitok", "cena", "cena_povodna", "cena_poznamka")      # polia len pre šablónu produkt
+PRODUCT_MIN_PX = 12                     # šablóna produkt: najmenšie písmo v nahrávanom banneri; čo sa s ním nezmestí,
+                                        # sa vynechá (naša hodnota, prísnejšia než GDN_MIN_TEXT_PX)
+PRICE_WEIGHT = 700                      # váha písma ceny, keď je písmo nadpisu variabilné
+PRODUCT_TINT = 0.10                     # podiel primárnej farby v podklade pod produktom (rezim contain)
 OVERLAYS = ("pruh", "nalepka", "logo", "ziadny") + TEMPLATES
 LOGO_POS = ("bottom-left", "bottom-right", "top-left", "top-right", "none")
 # Slová, pri ktorých nálepka pôsobí ako tlačidlo (zásada „Misleading ad design“: samostatné tlačidlá bez kontextu).
@@ -223,7 +229,7 @@ def blok_layout(size):
 
 
 def banner_texts(b):
-    return [t for t in (b.get("nadpis"), b.get("podnadpis"), b.get("nalepka"), b.get("tlacidlo")) if t]
+    return [t for t in (b.get(k) for k in ("nadpis", "podnadpis", "nalepka", "tlacidlo") + PRODUCT_FIELDS) if t]
 
 
 def unverified_numbers(texts, facts):
@@ -315,6 +321,19 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
         for key in ("tlacidlo_na_fotke", "plocha_hore", "web"):
             if b.get(key) and ov != "panel":
                 out.append(("POZOR", bid, f"pole {key} číta len šablóna panel"))
+        for key in PRODUCT_FIELDS + ("podklad",):
+            if b.get(key) and ov != "produkt":
+                out.append(("POZOR", bid, f"pole {key} číta len šablóna produkt"))
+        if ov == "produkt" and b.get("podklad") and not (b["podklad"] in brand.get("farby", {}) or norm_hex(b["podklad"])):
+            out.append(("CHYBA", bid, f"podklad {b['podklad']!r} nie je farba z brand.json ani #rrggbb"))
+        if ov == "produkt" and (b.get("cena_povodna") or b.get("cena_poznamka")) and not b.get("cena"):
+            out.append(("CHYBA", bid, "cena_povodna a cena_poznamka potrebujú pole cena"))
+        if ov == "produkt" and b.get("cena"):
+            out.append(("POZOR", bid, f"cena „{b['cena']}“ v obrázku sa sama nezmení: over ju v deň výroby a banner vypni, "
+                                      f"keď sa cena zmení alebo sa produkt vypredá"))
+        if ov == "produkt" and b.get("cena_povodna"):
+            out.append(("POZOR", bid, "prečiarknutá cena musí byť najnižšia cena za 30 dní pred zľavou (pravidlo EÚ "
+                                      "o zľavách): over ju v histórii cien"))
         if b.get("tlacidlo") and ov not in TEMPLATES:
             out.append(("POZOR", bid, f"prekryv {ov} tlačidlo nekreslí, pole tlacidlo je zbytočné"))
         if ov == "nalepka" and not b.get("nalepka"):
@@ -345,7 +364,8 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
 
 # ---------- kreslenie (Pillow) ----------
 
-def load_font(brand, client, role, px):
+def load_font(brand, client, role, px, weight=None):
+    """Písmo roly z manuálu; weight prebije váhu (len pri variabilnom písme)."""
     from PIL import ImageFont
     spec = brand["pisma"][role]
     font = ImageFont.truetype(str(brand_dir(client) / "fonts" / spec["subor"]), px)
@@ -357,18 +377,18 @@ def load_font(brand, client, role, px):
                 tag = a.get("name")
                 tag = tag.decode() if isinstance(tag, bytes) else str(tag)
                 if "eight" in tag:
-                    values[i] = min(max(int(spec.get("vaha", 400)), a["minimum"]), a["maximum"])
+                    values[i] = min(max(int(weight or spec.get("vaha", 400)), a["minimum"]), a["maximum"])
             font.set_variation_by_axes(values)
         except (OSError, AttributeError):
             pass
     return font
 
 
-def measurer(brand, client, role):
+def measurer(brand, client, role, weight=None):
     cache = {}
 
     def at(px):
-        font = cache.setdefault(px, load_font(brand, client, role, px))
+        font = cache.setdefault(px, load_font(brand, client, role, px, weight))
         return lambda text: font.getlength(text)
     return at
 
@@ -484,6 +504,8 @@ def render(banner, fmt, brand, client, photo):
         return render_blok(banner, fmt, brand, client, photo)
     if overlay == "panel":
         return render_panel(banner, fmt, brand, client, photo)
+    if overlay == "produkt":
+        return render_produkt(banner, fmt, brand, client, photo)
     band, band_zone = band_px(fmt, size)
 
     # 1) fotka
@@ -1043,6 +1065,329 @@ def render_panel(banner, fmt, brand, client, photo):
                 draw_button(W - 0.03 * W - btn_w, (H - btn_h) / 2, bpx)
             else:
                 info["findings"].append(("INFO", f"tlačidlo sa do formátu {fmt} nezmestilo, banner je bez neho"))
+
+    out = canvas.convert("RGB").resize((w, h), Image.LANCZOS)
+    scale_box = lambda b: tuple(round(v / k) for v in b)
+    info["boxes"] = [scale_box(b) for b in info["boxes"]]
+    info["content_boxes"] = [scale_box(b) for b in info["content_boxes"]]
+    if info.get("logo_box"):
+        info["logo_box"] = scale_box(info["logo_box"])
+    info["text_px"] = [round(v) for v in info["text_px"]]
+    return out, info
+
+
+def wrap_segments(text, max_width, measure, max_lines=2):
+    """Riadok parametrov „i5 · 16 GB · 256 GB“ zalomí len medzi parametrami, nikdy vnútri parametra.
+    None, ak sa do max_lines nezmestí. Text bez „·“ sa láme po slovách."""
+    parts = [t.strip() for t in text.split("·") if t.strip()]
+    if len(parts) < 2:
+        return wrap_lines(text, max_width, measure, max_lines, PREPOSITIONS)
+    lines, cur = [], ""
+    for part in parts:
+        trial = f"{cur} · {part}" if cur else part
+        if measure(trial) <= max_width:
+            cur = trial
+            continue
+        if not cur or measure(part) > max_width:
+            return None
+        lines.append(cur)
+        cur = part
+    lines.append(cur)
+    return lines if len(lines) <= max_lines else None
+
+
+def produkt_layout(size):
+    """Rozloženie šablóny produkt: stacked (fotka hore), side (text vľavo), strip (fotka, text, cena vedľa seba)."""
+    r = size[0] / size[1]
+    return "stacked" if r <= 1.05 else "side" if r <= 2.2 else "strip"
+
+
+def mix(a, b, share):
+    """Farba a s podielom share farby b (hex, hex → rgb)."""
+    return tuple(round(x * (1 - share) + y * share) for x, y in zip(hex_rgb(a), hex_rgb(b)))
+
+
+def render_produkt(banner, fmt, brand, client, photo):
+    """Šablóna produkt: fotka produktu s logom v rohu a vedľa nej (pod ňou) plocha so štítkom, názvom, riadkom
+    parametrov, cenou a tlačidlom. Text sa pod čitateľnú veľkosť nezmenšuje: čo sa nezmestí, vynechá sa v poradí
+    parametre, štítok, tlačidlo. Názov a cena s poznámkou ostávajú vždy. Produkt na bielom pozadí (rezim contain)
+    dostane jemný farebný podklad násobením, bez vyrezávania. Vracia (obrázok RGB, info) ako render."""
+    from PIL import Image, ImageChops, ImageDraw
+    w, h = FORMATS[fmt]
+    k = 2 if min(w, h) >= 600 else 4
+    W, H = w * k, h * k
+    short = min(W, H)
+    gdn = fmt in GDN_FORMATS
+    colors = brand["farby"]
+    paper = norm_hex(banner.get("pozadie") or colors.get("pozadie")) or "#ffffff"
+    ink = text_on(paper, norm_hex(colors.get("text")) or "#222222")[0]
+    main = norm_hex(colors[banner.get("farba") or "primarna"])
+    main_ink = "#ffffff" if contrast("#ffffff", main) >= BUTTON_WHITE_MIN else text_on(main, ink)[0]
+    price_ink = main if contrast(main, paper) >= CONTRAST_LARGE else ink
+    radius = float(brand.get("rohy", 0))
+    floor = (PRODUCT_MIN_PX if gdn else MIN_TEXT_SHARE * min(w, h) + 0.5) * k       # najmenšie písmo
+    cozy = (15 if gdn else 0.058 * min(w, h)) * k           # názov pod touto veľkosťou: radšej niečo vynechaj
+    sx0, sy0, sx1, sy1 = (v * k for v in safe_px(fmt, (w, h)))
+    info = {"format": fmt, "template": "produkt", "boxes": [], "content_boxes": [], "text_px": [], "findings": [],
+            "contrast": contrast(ink, paper)}
+    canvas = Image.new("RGBA", (W, H), hex_rgb(paper) + (255,))
+    draw = ImageDraw.Draw(canvas)
+    src = photo.convert("RGB")
+    head_at, text_at = measurer(brand, client, "nadpis"), measurer(brand, client, "text")
+    price_at = measurer(brand, client, "nadpis", PRICE_WEIGHT)
+    narrow = W / H < 0.35                                   # 160×600
+    dropped = set()
+
+    def place_photo(box):
+        x0, y0, x1, y1 = (round(v) for v in box)
+        size = (x1 - x0, y1 - y0)
+        if banner.get("rezim") == "contain":
+            # biele pozadie fotky sa odstrihne, aby bol produkt čo najväčší, a vynásobí sa farbou podkladu
+            diff = ImageChops.difference(src, Image.new("RGB", src.size, (255, 255, 255))).convert("L")
+            bbox = diff.point(lambda v: 255 if v > 12 else 0).getbbox() or (0, 0) + src.size
+            cut = src.crop(bbox)
+            tint = banner.get("podklad")
+            tint = (hex_rgb(norm_hex(colors.get(tint, tint))) if tint else mix(paper, main, PRODUCT_TINT))
+            m = 0.07 * min(size)
+            top = m                                         # pri úzkej ploche alebo širokom logu začína produkt až pod logom
+            wide_logo = (logo_size(size) or (0, 1))[0] >= 1.6 * (logo_size(size) or (0, 1))[1]
+            if (wide_logo or size[0] < 1.5 * size[1]) and banner.get("logo") != "none":
+                top += logo_space(size) + (0.02 * H if gdn else max(0, 0.05 * H - y0))
+            target, scale = contain_box(cut.size, (m, top, size[0] - m, size[1] - m))
+            layer = Image.new("RGB", size, (255, 255, 255))
+            layer.paste(cut.resize((target[2] - target[0], target[3] - target[1]), Image.LANCZOS), target[:2])
+            canvas.paste(ImageChops.multiply(layer, Image.new("RGB", size, tint)), (x0, y0))
+            if edge_diff(src, (255, 255, 255)) > EDGE_DIFF_WARN:
+                info["findings"].append(("CHYBA", "rezim contain potrebuje fotku produktu na bielom pozadí, táto ju "
+                                                  "nemá: vznikol by rám. Použi rezim cover"))
+        else:
+            crop, scale = cover_box(src.size, size, tuple(banner.get("stred", (0.5, 0.5))))
+            canvas.paste(src.crop(crop).resize(size, Image.LANCZOS), (x0, y0))
+        info["scale"] = scale / k
+        info["photo_box"] = (0, 0, w, h)
+        place_logo((x0, y0, x1, y1))
+
+    def logo_size(size):
+        """Logo podľa tvaru: štvorcové alebo okrúhle vyššie, na šírku nižšie."""
+        logo = logo_image(brand, client, hex_rgb(paper))
+        if not logo:
+            return None
+        ratio = logo.width / logo.height
+        height = min((0.21 if ratio < 1.6 else 0.15) * min(size), 0.42 * size[0] / ratio)
+        return round(height * ratio), round(height)
+
+    def logo_space(size):
+        got = logo_size(size)
+        return got[1] if got else 0
+
+    def place_logo(box):
+        pos = banner.get("logo")
+        got = logo_size((box[2] - box[0], box[3] - box[1]))
+        if pos == "none":
+            return
+        if not got:
+            info["findings"].append(("POZOR", "brand manuál nemá logo, banner je bez neho"))
+            return
+        lw, lh = got
+        m = 0.05 * min(box[2] - box[0], box[3] - box[1])
+        lx0, ly0 = max(box[0] + m, sx0 if box[0] == 0 else 0), max(box[1] + m, (0 if gdn else 0.05 * H) if box[1] == 0 else 0)
+        lx1, ly1 = min(box[2] - m, sx1 if box[2] == W else W), min(box[3] - m, sy1 if box[3] == H else H)
+
+        def spot(pos):
+            """Poloha loga v rohu, verzia loga pre podklad a podiel obrysu, ktorý na ňom nevidno."""
+            x = round(lx0 if pos.endswith("left") else lx1 - lw)
+            y = round(ly0 if pos.startswith("top") else ly1 - lh)
+            under = mean_rgb(canvas.convert("RGB"), (x, y, x + lw, y + lh))
+            logo = logo_image(brand, client, under)
+            return x, y, logo, logo_lost(logo, under)
+
+        if not pos:                                         # bez zadania: vpravo hore, ak tam logo splýva, vľavo hore
+            pos = next((c for c in ("top-right", "top-left") if spot(c)[3] < LOGO_LOST_SHARE), "top-right")
+        x, y, logo, lost = spot(pos)
+        if lost >= LOGO_LOST_SHARE or banner.get("logo_podklad"):
+            p = round(0.18 * lh)                            # logo na fotke nevidno: plôška vo farbe pozadia
+            logo = logo_image(brand, client, hex_rgb(paper))
+            x, y = (x + p if pos.endswith("left") else x - p), (y + p if pos.startswith("top") else y - p)
+            draw.rounded_rectangle((x - p, y - p, x + lw + p, y + lh + p), radius=round(radius * (lh + 2 * p) * 0.5),
+                                   fill=hex_rgb(paper) + (255,))
+        canvas.alpha_composite(logo.resize((lw, lh), Image.LANCZOS), (x, y))
+        info["logo_box"] = (x, y, x + lw, y + lh)
+
+    def plan(px, names, bw, head_lines, inline):
+        """Rozmery prvkov pri veľkosti názvu px: zoznam (prvok, výška, údaje) alebo None, keď sa na šírku nezmestia."""
+        small = max(round(px * 0.46), round(floor))
+        out = []
+        for name in names:
+            if name == "stitok":
+                fits = [t for t in (banner["stitok"].upper(), banner["stitok"]) if head_at(small)(t) + 1.3 * small <= bw]
+                if not fits:                                # veľkými písmenami, v úzkom formáte tak, ako je zadaný
+                    return None
+                text = fits[0]
+                out.append((name, small * 1.75, (text, small)))
+            elif name == "nadpis":
+                lines = wrap_lines(banner["nadpis"], bw, head_at(px), head_lines, PREPOSITIONS)
+                if not lines:
+                    return None
+                for width in range(int(bw * 0.97), int(bw * 0.5), -max(1, int(bw * 0.03))):     # vyrovnané riadky
+                    even = wrap_lines(banner["nadpis"], width, head_at(px), head_lines, PREPOSITIONS)
+                    if not even or len(even) > len(lines):
+                        break
+                    lines = even
+                out.append((name, len(lines) * px * 1.1, (lines, px)))
+            elif name == "podnadpis":
+                spx = max(round(px * 0.5), round(floor))
+                lines = wrap_segments(banner["podnadpis"], bw, text_at(spx), 3 if narrow else 2)
+                if not lines:
+                    return None
+                out.append((name, len(lines) * spx * 1.3, (lines, spx)))
+            elif name == "cena":
+                ppx = round(px * (1.3 if w < 600 and h <= 100 else 1.6))     # v 320×100 nechaj miesto na tlačidlo
+                pw = price_at(ppx)(banner["cena"])
+                notes = [(t, t == banner.get("cena_povodna")) for t in (banner.get("cena_povodna"), banner.get("cena_poznamka")) if t]
+                nw = max((text_at(small)(t) for t, _ in notes), default=0)
+                side = not notes or pw + 0.4 * small + nw <= bw
+                if max(pw, nw) > bw:
+                    return None
+                used = pw + (0.4 * small + nw if notes and side else 0)
+                height = max(ppx * 0.95, len(notes) * small * 1.15 if side else 0) + (0 if side else len(notes) * small * 1.2)
+                out.append((name, height, (ppx, pw, notes, small, side, used)))
+            elif name == "tlacidlo":
+                bpx = max(round(px * 0.5), round(floor))
+                btn = (head_at(bpx)(banner["tlacidlo"]) + 2.2 * bpx, 2.25 * bpx)
+                price = next((e for e in out if e[0] == "cena"), None)
+                if price and inline and price[2][5] + px * 0.5 + btn[0] <= bw:
+                    i = out.index(price)                    # tlačidlo v riadku s cenou
+                    out[i] = (price[0], max(price[1], btn[1]), price[2] + ((btn, bpx),))
+                elif btn[0] > bw:
+                    return None
+                else:
+                    out.append((name, btn[1], (btn, bpx)))
+        return out
+
+    def gaps(items, px):
+        """Medzera pred každým prvkom; pred cenou je v stĺpci s názvom miesto na deliacu čiaru."""
+        out = [0]
+        for prev, cur in zip(items, items[1:]):
+            out.append(px * (0.75 if cur[0] == "cena" and prev[0] != "cena" else 0.5 if cur[0] == "tlacidlo"
+                             else 0.4 if prev[0] == "stitok" else 0.22))
+        return out
+
+    def draw_button(x, y, btn, bpx):
+        draw.rounded_rectangle((x, y, x + btn[0], y + btn[1]), radius=round(min(0.5, radius) * btn[1]),
+                               fill=hex_rgb(main) + (255,))
+        draw.text((x + btn[0] / 2, y + btn[1] / 2), banner["tlacidlo"], font=load_font(brand, client, "nadpis", bpx),
+                  fill=hex_rgb(main_ink) + (255,), anchor="mm")
+        info["text_px"].append(bpx / k)
+
+    def stack(box, names, start_px, head_lines=2, inline=False, line=True):
+        """Prvky pod sebou, celok zvislo na stred. Najprv sa skúša celý obsah, potom bez menej dôležitých prvkov."""
+        x0, y0, x1, y1 = box
+        bw, bh = x1 - x0, y1 - y0
+        names = [n for n in names if banner.get(n)]
+        order = [set(), {"stitok"}, {"podnadpis"}, {"podnadpis", "stitok"}, {"podnadpis", "stitok", "tlacidlo"}]
+        best = None
+        for low in (cozy, floor):                           # najprv s pohodlne veľkým názvom
+            for skip in order:
+                keep = [n for n in names if n not in skip]
+                for px in range(int(start_px), int(min(low, start_px)) - 1, -1):
+                    items = plan(px, keep, bw, head_lines, inline)
+                    if items and sum(i[1] for i in items) + sum(gaps(items, px)) <= bh:
+                        best = (px, items, set(names) - set(keep))
+                        break
+                if best:
+                    break
+            if best:
+                break
+        if not best:
+            info["findings"].append(("CHYBA", f"názov „{banner['nadpis']}“ a cena sa do šablóny produkt vo formáte {fmt} "
+                                              f"nezmestia, skráť názov"))
+            return
+        px, items, gone = best
+        dropped.update(gone)
+        space = gaps(items, px)
+        y = y0 + (bh - sum(i[1] for i in items) - sum(space)) / 2
+        for (name, height, data), gap in zip(items, space):
+            y += gap
+            right = x1
+            if name == "stitok":
+                text, tpx = data
+                tw = head_at(tpx)(text) + 1.3 * tpx
+                draw.rounded_rectangle((x0, y, x0 + tw, y + height), radius=round(min(0.5, radius) * height * 0.6),
+                                       fill=hex_rgb(main) + (255,))
+                draw.text((x0 + tw / 2, y + height / 2), text, font=load_font(brand, client, "nadpis", tpx),
+                          fill=hex_rgb(main_ink) + (255,), anchor="mm")
+                info["text_px"].append(tpx / k)
+                right = x0 + tw
+            elif name in ("nadpis", "podnadpis"):
+                lines, fpx = data
+                role, lg = ("nadpis", 1.1) if name == "nadpis" else ("text", 1.3)
+                font = load_font(brand, client, role, fpx)
+                draw_text_block(draw, lines, font, x0, round(y), hex_rgb(ink) + (255,), line_gap=lg)
+                right = x0 + max(font.getlength(t) for t in lines)
+                info["text_px"].append(fpx / k)
+            elif name == "cena":
+                ppx, pw, notes, npx, side, used = data[:6]
+                if line and gap:                            # jemná deliaca čiara nad cenou
+                    ly = round(y - gap * 0.45)
+                    draw.line((x0, ly, x1, ly), fill=mix(paper, ink, 0.15) + (255,), width=k)
+                row = height if side else ppx * 0.95
+                draw.text((x0, y + row / 2), banner["cena"], font=load_font(brand, client, "nadpis", ppx, PRICE_WEIGHT),
+                          fill=hex_rgb(price_ink) + (255,), anchor="lm")
+                nfont = load_font(brand, client, "text", npx)
+                nx = x0 + pw + 0.4 * npx if side else x0
+                ny = y + (row - len(notes) * npx * 1.15) / 2 if side else y + row
+                for text, old in notes:
+                    draw.text((nx, ny + npx * 0.575), text, font=nfont, fill=hex_rgb(ink) + (255,), anchor="lm")
+                    if old:
+                        draw.line((nx, ny + npx * 0.6, nx + nfont.getlength(text), ny + npx * 0.6),
+                                  fill=hex_rgb(ink) + (255,), width=max(k, round(npx * 0.08)))
+                    ny += npx * 1.15
+                info["text_px"] += [ppx / k] + ([npx / k] if notes else [])
+                right = x0 + used
+                if len(data) > 6:
+                    btn, bpx = data[6]
+                    draw_button(x1 - btn[0], y + (height - btn[1]) / 2, btn, bpx)
+                    right = x1
+            else:
+                btn, bpx = data
+                draw_button(x0, y, btn, bpx)
+                right = x0 + btn[0]
+            info["content_boxes"].append((round(x0), round(y), round(right), round(y + height)))
+            y += height
+
+    everything = ("stitok", "nadpis", "podnadpis", "cena", "tlacidlo")
+    pad = max(0.055 * short, sx0) if gdn else 0
+    layout = produkt_layout((w, h))
+    if layout == "stacked":
+        py = {"vertical": 0.46, "square": 0.50}.get(fmt, 0.54 if not gdn else 0.40 if narrow else 0.50) * H
+        place_photo((0, 0, W, py))
+        info["boxes"].append((0, round(py), W, H))
+        x0, x1, y1 = (pad, W - pad, H - pad) if gdn else (sx0, sx1, sy1)
+        stack((x0, py + (pad if gdn else 0.03 * H), x1, y1), everything, 0.15 * W if gdn else 0.085 * W,
+              head_lines=3 if narrow else 2, inline=True)
+    elif layout == "side":
+        pw = (0.53 if gdn else 0.56) * W
+        place_photo((pw, 0, W, H))
+        info["boxes"].append((0, 0, round(pw), H))
+        x0, x1, y0, y1 = (pad, pw - pad, pad, H - pad) if gdn else (sx0, pw - 0.04 * W, sy0, sy1)
+        stack((x0, y0, x1, y1), everything, 0.12 * short, head_lines=2)
+    else:
+        pw = {"970x250": 0.34, "728x90": 0.20}.get(fmt, 0.36) * W
+        place_photo((0, 0, pw, H))
+        info["boxes"].append((round(pw), 0, W, H))
+        m = 0.10 * H if h >= 200 else sy0
+        gap = 0.12 * H if h >= 200 else (0.24 if w >= 600 else 0.15) * H
+        if w >= 600:                                        # názov a cena vedľa seba
+            split = (0.70 if h >= 200 else 0.60) * W
+            stack((pw + gap, m, split - gap / 2, H - m), ("stitok", "nadpis", "podnadpis"), (0.17 if h >= 200 else 0.30) * H)
+            stack((split + gap / 2, m, W - gap, H - m), ("cena", "tlacidlo"), (0.20 if h >= 200 else 0.26) * H,
+                  inline=h < 200, line=False)
+        else:
+            stack((pw + gap, m, W - gap, H - m), everything, 0.24 * H, inline=True, line=False)
+    names = {"podnadpis": "riadok parametrov", "stitok": "štítok", "tlacidlo": "tlačidlo"}
+    if dropped:
+        info["findings"].append(("INFO", f"do formátu {fmt} sa čitateľne nezmestí: "
+                                         f"{', '.join(names[d] for d in names if d in dropped)} (vynechané)"))
 
     out = canvas.convert("RGB").resize((w, h), Image.LANCZOS)
     scale_box = lambda b: tuple(round(v / k) for v in b)

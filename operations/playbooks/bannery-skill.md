@@ -101,8 +101,20 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
   formátoch, `plocha_hore: true` dá vo formátoch na výšku plochu nad fotku, `web` pridá na spodok plochy malý
   riadok s adresou. Podobnú predlohu preto nestavaj ako novú šablónu, najprv skús tieto polia.
 
+- `produkt`: šablóna na jeden konkrétny produkt s cenou (notebook, brána, hala). Fotka s logom v rohu a vedľa nej
+  alebo pod ňou `stitok`, názov (`nadpis`), parametre oddelené „·“ (`podnadpis`), `cena`, `cena_povodna` (prečiarknutá),
+  `cena_poznamka` („s DPH“, „bez DPH“) a `tlacidlo`. Povinný je len nadpis, bez ceny funguje tiež.
+  - **Malé písmo:** v nahrávaných banneroch sa text nezmenší pod 12 px. Čo sa nezmestí, skript vynechá (najprv štítok
+    alebo parametre, nakoniec tlačidlo) a napíše to; názov a cena s poznámkou ostávajú vždy. Názov drž do asi 25 znakov.
+  - **Produkt na bielom:** `rezim: contain` odstrihne biele okraje a dá pod produkt jemný podklad v odtieni primárnej
+    farby (`podklad` ho zmení). Biely produkt na ňom sfarbí tiež, tam použi `podklad: "#ffffff"`.
+  - **Logo** je vpravo hore, pri splývaní vľavo hore; pole `logo` to prebije.
+  - **Cena** v obrázku sa sama nezmení: over ju v deň výroby vo feede alebo na webe a banner vypni, keď sa zmení alebo
+    sa produkt vypredá. Produkt musí byť skladom. Prečiarknutá cena je najnižšia za 30 dní pred zľavou
+    (`price_history.py report`). Na dlhšie bežiaci banner daj produkt bez ceny.
+
 **Nahrávané bannery Obsahovej siete (`kanal: gdn`):** rozmery 300×600, 160×600, 300×250, 336×280, 970×250, 728×90
-a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok` a `panel`. Tlačidlo v nich je bežné.
+a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok`, `panel` a `produkt`. Tlačidlo v nich je bežné.
 V obrázkoch pre PMax a Demand Gen tlačidlo nedávaj (kontrola upozorní): Google ho k reklame pridáva sám a samostatné
 tlačidlá v obrázku zamieta. Do malého pásu sa tlačidlo nemusí zmestiť, skript ho vtedy vynechá a napíše to.
 
