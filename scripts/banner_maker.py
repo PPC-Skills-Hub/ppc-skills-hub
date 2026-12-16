@@ -22,7 +22,7 @@ Použitie:
 Sada (JSON): {"kanal": "pmax" | "demand-gen" | "gdn", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
 "contain", "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt", "nadpis", "podnadpis", "nalepka",
 "tlacidlo" (len šablóny), "tlacidlo_na_fotke": true, "plocha_hore": true, "web" (len panel),
-"stitok", "cena", "cena_povodna", "cena_poznamka", "podklad": farba z manuálu alebo "#rrggbb" (len produkt),
+"stitok", "cena", "cena_povodna", "cena_poznamka", "stitok_farba", "podklad": farba z manuálu alebo "#rrggbb" (len produkt),
 "farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
 "none", "logo_podklad": true, "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
 
@@ -94,7 +94,7 @@ TEMPLATES = ("blok", "panel", "produkt")           # šablóny: rozloženie pod�
 PRODUCT_FIELDS = ("stitok", "cena", "cena_povodna", "cena_poznamka")      # polia len pre šablónu produkt
 PRODUCT_MIN_PX = 12                     # šablóna produkt: najmenšie písmo v nahrávanom banneri; čo sa s ním nezmestí,
                                         # sa vynechá (naša hodnota, prísnejšia než GDN_MIN_TEXT_PX)
-PRICE_WEIGHT = 700                      # váha písma ceny, keď je písmo nadpisu variabilné
+PRODUCT_WEIGHT = 700                    # váha názvu a ceny, keď je písmo nadpisu variabilné (inak váha z manuálu)
 PRODUCT_TINT = 0.10                     # podiel primárnej farby v podklade pod produktom (rezim contain)
 OVERLAYS = ("pruh", "nalepka", "logo", "ziadny") + TEMPLATES
 LOGO_POS = ("bottom-left", "bottom-right", "top-left", "top-right", "none")
@@ -321,7 +321,9 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
         for key in ("tlacidlo_na_fotke", "plocha_hore", "web"):
             if b.get(key) and ov != "panel":
                 out.append(("POZOR", bid, f"pole {key} číta len šablóna panel"))
-        for key in PRODUCT_FIELDS + ("podklad",):
+        if b.get("stitok_farba") and b["stitok_farba"] not in brand.get("farby", {}):
+            out.append(("CHYBA", bid, f"stitok_farba {b['stitok_farba']!r} v brand.json nie je"))
+        for key in PRODUCT_FIELDS + ("podklad", "stitok_farba"):
             if b.get(key) and ov != "produkt":
                 out.append(("POZOR", bid, f"pole {key} číta len šablóna produkt"))
         if ov == "produkt" and b.get("podklad") and not (b["podklad"] in brand.get("farby", {}) or norm_hex(b["podklad"])):
@@ -1134,7 +1136,11 @@ def render_produkt(banner, fmt, brand, client, photo):
     draw = ImageDraw.Draw(canvas)
     src = photo.convert("RGB")
     head_at, text_at = measurer(brand, client, "nadpis"), measurer(brand, client, "text")
-    price_at = measurer(brand, client, "nadpis", PRICE_WEIGHT)
+    bold_at = measurer(brand, client, "nadpis", PRODUCT_WEIGHT)
+    # štítok v akcente značky, aby sa líšil od tlačidla; bez akcentu (alebo keď na ploche splýva) v primárnej
+    accent = norm_hex(colors.get(banner.get("stitok_farba") or "akcent"))
+    tag_fill = accent if accent and (banner.get("stitok_farba") or contrast(accent, paper) >= 1.5) else main
+    tag_ink = "#ffffff" if contrast("#ffffff", tag_fill) >= BUTTON_WHITE_MIN else text_on(tag_fill, ink)[0]
     narrow = W / H < 0.35                                   # 160×600
     dropped = set()
 
@@ -1225,11 +1231,11 @@ def render_produkt(banner, fmt, brand, client, photo):
                 text = fits[0]
                 out.append((name, small * 1.75, (text, small)))
             elif name == "nadpis":
-                lines = wrap_lines(banner["nadpis"], bw, head_at(px), head_lines, PREPOSITIONS)
+                lines = wrap_lines(banner["nadpis"], bw, bold_at(px), head_lines, PREPOSITIONS)
                 if not lines:
                     return None
                 for width in range(int(bw * 0.97), int(bw * 0.5), -max(1, int(bw * 0.03))):     # vyrovnané riadky
-                    even = wrap_lines(banner["nadpis"], width, head_at(px), head_lines, PREPOSITIONS)
+                    even = wrap_lines(banner["nadpis"], width, bold_at(px), head_lines, PREPOSITIONS)
                     if not even or len(even) > len(lines):
                         break
                     lines = even
@@ -1242,7 +1248,7 @@ def render_produkt(banner, fmt, brand, client, photo):
                 out.append((name, len(lines) * spx * 1.3, (lines, spx)))
             elif name == "cena":
                 ppx = round(px * (1.3 if w < 600 and h <= 100 else 1.6))     # v 320×100 nechaj miesto na tlačidlo
-                pw = price_at(ppx)(banner["cena"])
+                pw = bold_at(ppx)(banner["cena"])
                 notes = [(t, t == banner.get("cena_povodna")) for t in (banner.get("cena_povodna"), banner.get("cena_poznamka")) if t]
                 nw = max((text_at(small)(t) for t, _ in notes), default=0)
                 side = not notes or pw + 0.4 * small + nw <= bw
@@ -1313,15 +1319,15 @@ def render_produkt(banner, fmt, brand, client, photo):
                 text, tpx = data
                 tw = head_at(tpx)(text) + 1.3 * tpx
                 draw.rounded_rectangle((x0, y, x0 + tw, y + height), radius=round(min(0.5, radius) * height * 0.6),
-                                       fill=hex_rgb(main) + (255,))
+                                       fill=hex_rgb(tag_fill) + (255,))
                 draw.text((x0 + tw / 2, y + height / 2), text, font=load_font(brand, client, "nadpis", tpx),
-                          fill=hex_rgb(main_ink) + (255,), anchor="mm")
+                          fill=hex_rgb(tag_ink) + (255,), anchor="mm")
                 info["text_px"].append(tpx / k)
                 right = x0 + tw
             elif name in ("nadpis", "podnadpis"):
                 lines, fpx = data
                 role, lg = ("nadpis", 1.1) if name == "nadpis" else ("text", 1.3)
-                font = load_font(brand, client, role, fpx)
+                font = load_font(brand, client, role, fpx, PRODUCT_WEIGHT if name == "nadpis" else None)
                 draw_text_block(draw, lines, font, x0, round(y), hex_rgb(ink) + (255,), line_gap=lg)
                 right = x0 + max(font.getlength(t) for t in lines)
                 info["text_px"].append(fpx / k)
@@ -1331,7 +1337,7 @@ def render_produkt(banner, fmt, brand, client, photo):
                     ly = round(y - gap * 0.45)
                     draw.line((x0, ly, x1, ly), fill=mix(paper, ink, 0.15) + (255,), width=k)
                 row = height if side else ppx * 0.95
-                draw.text((x0, y + row / 2), banner["cena"], font=load_font(brand, client, "nadpis", ppx, PRICE_WEIGHT),
+                draw.text((x0, y + row / 2), banner["cena"], font=load_font(brand, client, "nadpis", ppx, PRODUCT_WEIGHT),
                           fill=hex_rgb(price_ink) + (255,), anchor="lm")
                 nfont = load_font(brand, client, "text", npx)
                 nx = x0 + pw + 0.4 * npx if side else x0

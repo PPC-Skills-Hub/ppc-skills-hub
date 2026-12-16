@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.55 (17. 12. 2026)
+
+- **Bannery, šablóna `produkt`:** štítok je v akcentovej farbe brand manuálu, aby sa líšil od tlačidla (pole
+  `stitok_farba` ju prebije), a názov produktu je tučnejší.
+
 ## 1.0.54 (16. 12. 2026)
 
 - **Bannery, nová šablóna `produkt`:** banner na jeden konkrétny produkt. Fotka s logom v rohu a vedľa nej alebo pod ňou

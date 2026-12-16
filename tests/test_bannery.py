@@ -263,6 +263,8 @@ class SpecCheck(unittest.TestCase):
         self.assertTrue(any("30 dní" in t for _, _, t in bm.check_spec(old, BRAND, "319 349")))
         note = {"kanal": "gdn", "bannery": [dict(b, cena="", cena_poznamka="bez DPH")]}
         self.assertIn("CHYBA", severities(bm.check_spec(note, BRAND, "")))                      # poznámka bez ceny
+        tag = {"kanal": "gdn", "bannery": [dict(b, stitok="Novinka", stitok_farba="fialova")]}
+        self.assertIn("CHYBA", severities(bm.check_spec(tag, BRAND, "319")))                    # farba mimo manuálu
         other = {"kanal": "gdn", "bannery": [dict(b, prekryv="panel")]}
         self.assertTrue(any("len šablóna produkt" in t for _, _, t in bm.check_spec(other, BRAND, "319")))
 

@@ -108,6 +108,7 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
     alebo parametre, nakoniec tlačidlo) a napíše to; názov a cena s poznámkou ostávajú vždy. Názov drž do asi 25 znakov.
   - **Produkt na bielom:** `rezim: contain` odstrihne biele okraje a dá pod produkt jemný podklad v odtieni primárnej
     farby (`podklad` ho zmení). Biely produkt na ňom sfarbí tiež, tam použi `podklad: "#ffffff"`.
+  - **Štítok** je v akcentovej farbe manuálu, bez nej v primárnej; `stitok_farba` (názov farby z manuálu) to prebije.
   - **Logo** je vpravo hore, pri splývaní vľavo hore; pole `logo` to prebije.
   - **Cena** v obrázku sa sama nezmení: over ju v deň výroby vo feede alebo na webe a banner vypni, keď sa zmení alebo
     sa produkt vypredá. Produkt musí byť skladom. Prečiarknutá cena je najnižšia za 30 dní pred zľavou
