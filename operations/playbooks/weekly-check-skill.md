@@ -126,6 +126,9 @@ Si senior PPC analytik vykonávajúci štandardný týždenný prehľad výkonu 
   dlhodobo rovnako nízky a má vysvetlenie v logu. Export Štatistík aukcií pýtaj, až keď rozpočet ani naše zmeny pohyb
   nevysvetlia; bez neho o konkurencii nič netvrď. Pred akciami brandové aukcie rastú aj bez zmeny u nás.
 - Skontroluj históriu zmien: Nekoreluje pokles výkonu s nejakou našou úpravou z minulého týždňa? Zmeny kampaní a rozpočtov s hodnotou pred a po (aj naše cez API) sú v `operations/change-archive/<klient>.csv`; čo nasledovalo po zmene rozpočtu alebo cieľa ukáže `python3 scripts/change_impact.py --client <klient>` (zmena stratégie `--levers strategia`, zmena mimo archívu, napr. nové texty či stránka, `--change "YYYY-MM-DD:<kampaň>:<popis>"`).
+- Kampaň s klikmi bez konverzií alebo s klesnutou mierou konverzie: `python3 scripts/ga4_campaign.py --client <klient>
+  --campaign "časť názvu"` ukáže, či sa ľudia strácajú na vstupnej stránke, pri produkte alebo v pokladni (výklad
+  `ppc-audit-skill.md`, krok 6, „Kampaň pohľadom GA4“). Pri nájdenom dni zlomu porovnaj obdobie pred ním cez `--end`.
 - Pri poklese alebo skoku, ktorého príčinu nepoznáš, choď od konca: `python3 scripts/shift_suspects.py --client <klient>`
   (pri otázke na konkrétny deň `--around YYYY-MM-DD`, pri konverziách aj `--gtm`). Pre každý zlom povie deň, úroveň pred
   a po a podozrivé zmeny so skóre. Výklad:

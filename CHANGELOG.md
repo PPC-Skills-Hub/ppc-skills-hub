@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.44 (16. 12. 2026)
+
+- **Kampaň pohľadom GA4 (`ga4_campaign.py`):** koľko klikov GA4 vidí, zapojenie a miera konverzie kampaní; v detaile lievik
+  s krokom, na ktorom kampaň stráca viac než ostatné, zariadenia, vstupné stránky, noví a vracajúci sa a kúpené produkty. Rozdiel
+  sa označí len mimo náhody. Výklad v `ppc-audit-skill.md`, krok 6. Potrebuje `ga4_property` účtu.
+- **Denná kontrola `GA4_ZERO` (`ga4_events.py`):** nákup alebo formulár na nule pri bežnej návštevnosti webu. Kliknutia sa
+  nehodnotia, účet s vypnutým `CONV_DROP` nález nedostane. Spätný test `--backtest 90`.
+
 ## 1.0.43 (16. 12. 2026)
 
 - **Kategórie medziročne (`category_yoy.py`):** e-shop porovná kategórie produktov (Shopping a PMax) s rovnakými dňami vlani.

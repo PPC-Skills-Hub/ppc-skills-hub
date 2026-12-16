@@ -154,6 +154,7 @@ import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_gu
 
 import argparse
 import csv
+import functools
 import json
 import math
 import os
@@ -402,8 +403,9 @@ def aggregate(rows: list[dict], channels: set[str] | None, factor: float = 1.0) 
 
 # ---------- čítanie dát ----------
 
+@functools.lru_cache(maxsize=1)
 def ga4_token() -> str:
-    """Prístupový token gcloud ADC pre GA4 Data API."""
+    """Prístupový token gcloud ADC pre GA4 Data API. Platí hodinu, na jeden beh skriptu stačí jeden."""
     env = dict(os.environ, PATH=GCLOUD_PATH + os.pathsep + os.environ.get("PATH", ""))
     if not env.get("CLOUDSDK_PYTHON"):
         python = next((p for p in GCLOUD_PYTHONS if os.path.exists(p)), None)

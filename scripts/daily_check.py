@@ -79,6 +79,9 @@ Denná kontrola účtov (pulz účtu)
                      Pokles merania, ktorý postihne obe akcie naraz, zachytí CONV_DROP.
       CONV_SPIKE     nadpočítanie: konverzie 2 dni po sebe 3× nad mediánom dňa v týždni, alebo jeden deň 5× a 10+ konverzií,
                      bez nárastu klikov (scripts/bidding_events.py, STREDNÉ, bez e-mailu)
+      GA4_ZERO       kľúčová udalosť GA4 (nákup, formulár; nie kliknutia) je presne nula pri bežnej návštevnosti webu, hoci sa
+                     čakalo aspoň 7 (najkratšie okno z 1 až 7 dní, scripts/ga4_events.py). VYSOKÉ, bez e-mailu; len účty
+                     s `ga4_property`. Na rozdiel od CONV_DROP vidí celý web a nečaká na týždenný súčet.
       NAME_STRATEGY  stratégia alebo cieľ v názve kampane nesedí so skutočným nastavením
                      (len názvy so stratégiou podľa naming skillu, viď scripts/naming.py)
       FEED_DROP      výpadok produktov z Merchant Center: menej produktov môže bežať v Shoppingu/PMax
@@ -1622,7 +1625,7 @@ def spend_no_conv_alerts(per_campaign: dict, meta: dict, target_day: date, thres
 
 # Nálezy odvodené od iného typu: `skip_checks` s pôvodným typom vypne aj ich (účet na dosah, ktorý vypína CONV_DROP,
 # nedostane ani MEASUREMENT_CHANGE).
-DERIVED_KINDS = {"MEASUREMENT_CHANGE": "CONV_DROP", "OFFLINE_UPLOAD_UNAVAILABLE": "OFFLINE_UPLOAD",
+DERIVED_KINDS = {"MEASUREMENT_CHANGE": "CONV_DROP", "GA4_ZERO": "CONV_DROP", "GA4_UNAVAILABLE": "GA4_ZERO", "OFFLINE_UPLOAD_UNAVAILABLE": "OFFLINE_UPLOAD",
                  "ASSET_POLICY_UNAVAILABLE": "ASSET_DISAPPROVED", "ACCESS_UNAVAILABLE": "ACCESS_CHANGE",
                  "URL_DOMAIN_UNAVAILABLE": "URL_DOMAIN", "STATUS_UNAVAILABLE": "CAMPAIGN_BLOCKED"}
 
@@ -2206,6 +2209,20 @@ def check_account(account: dict, thresholds: dict, target_day: date,
             "INFO", "MIGRATION_UNAVAILABLE", "účet",
             f"Migrácie kampaní sa nepodarilo načítať ({str(exc).splitlines()[0][:120]}).",
         ))
+
+    # --- GA4: kľúčová udalosť je nula pri bežnej návštevnosti
+    if account.get("ga4_property"):
+        try:
+            import ga4_events
+            found = ga4_events.zero_events(*ga4_events.fetch(
+                str(account["ga4_property"]),
+                target_day - timedelta(days=7 * ga4_events.WEEKS + max(ga4_events.WINDOWS)), target_day), target_day)
+            if found:
+                alerts.append(Alert("VYSOKÉ", "GA4_ZERO", "web", ga4_events.text(found),
+                                    ", ".join(f"{f['event']} 0" for f in found)))
+        except (Exception, SystemExit) as exc:  # ga4_report pri chybe HTTP končí cez SystemExit
+            reason = (str(exc) or type(exc).__name__).splitlines()[0][:120]
+            alerts.append(Alert("INFO", "GA4_UNAVAILABLE", "web", f"GA4 sa nepodarilo načítať ({reason}); nulové udalosti sa neoverili."))
 
     # --- Nadpočítanie konverzií (CONV_SPIKE)
     spike_start = target_day - timedelta(days=SPIKE_WINDOW_DAYS - 1)

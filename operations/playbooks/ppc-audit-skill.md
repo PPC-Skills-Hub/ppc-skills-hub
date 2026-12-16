@@ -156,6 +156,16 @@ Pre každú kampaň:
   relevantnosťou, ktorých slová v nadpisoch chýbajú, a landing pages (konverzný pomer po URL, domovská stránka
   ako cieľ, zamietnutie pre cieľovú stránku, stavový kód top URL) a rovnaké slovo v rôznych skupinách
   s iným hodnotením (rozdiel ukazuje na reklamu alebo stránku, ktorou sa skupiny líšia).
+- **Kampaň pohľadom GA4** (`python3 scripts/ga4_campaign.py --client <klient>`, potom `--campaign "časť názvu"`): keď kampaň
+  míňa a nepredáva, povie, či je problém v kliku, alebo na webe. Čítaj v poradí:
+  1. **Relácie ÷ kliky** pod 60 % len pri jednej kampani: jej stránka, presmerovanie alebo formát; pri všetkých: súhlas
+     s cookies a meranie (krok 7). Kým je podiel nízky, ostatné čísla sú len zo zachytenej časti.
+  2. **Zapojenie nižšie** než pri ostatných: nesúlad dopytu, reklamy a stránky, nie pokladňa.
+  3. **Krok lievika**, v ktorom kampaň stráca mimo náhody: produkt → košík je ponuka (cena, dostupnosť, obsah), košík →
+     nákup je pokladňa. Ten istý slabý krok pri všetkých kampaniach je vec webu, nie kampane.
+  4. **Zariadenia a vstupné stránky:** stránka slabšia než zvyšok tej istej kampane je kandidát na inú cieľovú URL.
+  Rôzne drahý tovar má rôznu mieru aj bez chyby; kampaň na brány porovnaj cez `--vs` s podobnou. Konverzie GA4 s Google Ads
+  nesedia a sedieť nemajú. Zásah do kampane navrhni až spolu s nákladmi a cieľom z Google Ads.
 - **Obsah top stránok (časť 5a toho istého výstupu, `scripts/page_checks.py`):** čo sa dá o piatich najdrahších
   cieľových stránkach overiť z HTML, bez skóre a s výsledkom áno / nie / neoverené: najdrahšie slovo skupín,
   ktoré na stránku vedú, v title a v H1; čísla z bežiacich nadpisov reklamy v texte stránky; formulár a počet

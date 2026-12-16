@@ -163,7 +163,7 @@ ARCHIVE_LEVER = {
 }
 ARCHIVE_SKIP = {"nazov", "ine"}           # premenovanie a sledovacie parametre výkon nehýbu
 DAILY_CHECK_CODES = {"CONV_SETTINGS": "meranie", "MEASUREMENT_CHANGE": "meranie", "CONV_SHIFT": "meranie",
-                     "CONV_SPIKE": "meranie", "FEED_DROP": "feed a ceny", "ROBOTS_BLOCK": "web"}
+                     "CONV_SPIKE": "meranie", "GA4_ZERO": "meranie", "FEED_DROP": "feed a ceny", "ROBOTS_BLOCK": "web"}
 LOG_SKIP = ("len citanie", "nic nemen", "bez zmeny", "neimplement", "navrh", "podklad", "vyhodnoten", "weekly",
             "audit", "report", "analyz", "zisten", "kontrol", "prehlad", "otazk", "call", "odpoved", "naming",
             "utm", "premenov", "nazv", "monitor", "temy ")
