@@ -782,7 +782,7 @@ ktoré majú produkty. Súbory sú verzované ako archív zmien; commitni ich s 
 - **Čítanie:** `python3 scripts/price_history.py report --client <klient> [--from D --to D]`. Ukáže zmenu našej ceny
   a trhu váženú nákladmi, akcie, ktoré sa na konci vrátili, našu cenu oproti trhu a produkty so zmenou. Pri otázke
   na pokles ROAS ju vypíše aj `performance_drivers.py` (odsek „Ceny produktov“).
-- **Len vlastné Merchant Center:** účtu s poľom `merchant_id` sa ukladajú a hodnotia len ceny z neho (zoznam, ak ich má viac).
+- **Len vlastné Merchant Center:** účtu s poľom `merchant_id` sa ukladajú a hodnotia len ceny z neho; keď inzeruje z viacerých, vymenuj ich v `price_merchant_ids` (zoznam).
   Účet Google Ads vidí aj produkty iných prepojených MC, napr. druhého trhu klienta.
 - **Čo zmena ceny spravila s predajom:** `python3 scripts/price_impact.py --client <klient>`: 7 dní pred a po skutočných zmenách
   ceny (od 5 %, cena stála pred aj po) oproti produktom bez zmeny, za skupinu zlacnení a zdražení. Kým je v skupine pod

@@ -39,7 +39,8 @@ NASTAVENIE
     Účty z operations/daily-check-config.json, ktoré majú produkty v shopping_product (prístup do MC netreba).
     Benchmark cez service account Merchant API (scripts/merchant_api.py); bez prístupu k MC sa ukladá len naša cena.
     Účet s poľom `merchant_id` ukladá a hodnotí len ceny z tohto Merchant Center: účet Google Ads vidí aj produkty
-    ďalších prepojených MC (iný trh toho istého klienta), ktoré neinzeruje. Viac MC sa zapíše ako zoznam.
+    ďalších prepojených MC (iný trh toho istého klienta), ktoré neinzeruje. Účet, ktorý inzeruje z viacerých MC, ich vymenuje v poli
+    `price_merchant_ids` (zoznam; `merchant_id` ostáva jedno číslo, čítajú ho aj iné skripty).
     Skript LEN ČÍTA účty, zapisuje iba do operations/ceny/.
 """
 
@@ -119,9 +120,9 @@ def diff(last: dict, own: dict, market: dict, today: str) -> list[dict]:
 
 
 def own_merchants(account: dict) -> set[str]:
-    """Merchant Center účtu z konfigurácie (hodnota alebo zoznam); prázdna množina = bez obmedzenia."""
-    value = account.get("merchant_id") or []
-    return {str(v) for v in (value if isinstance(value, list) else [value])}
+    """Merchant Center účtu z konfigurácie: `price_merchant_ids`, inak `merchant_id`; prázdna množina = bez obmedzenia."""
+    many = account.get("price_merchant_ids") or [account.get("merchant_id")]
+    return {str(v) for v in many if v}
 
 
 def only_own(rows: list[dict], account: dict) -> list[dict]:

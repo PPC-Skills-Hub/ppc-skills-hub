@@ -1,9 +1,14 @@
 # Changelog
 
+## 1.0.47 (16. 12. 2026)
+
+- **História cien, viac Merchant Center:** zoznam patrí do nového poľa `price_merchant_ids`; `merchant_id` ostáva jedno číslo,
+  zoznam v ňom by nefungoval v audite feedu a pri skúške napojení.
+
 ## 1.0.46 (16. 12. 2026)
 
 - **História cien:** účet s vyplneným `merchant_id` ukladá a hodnotí len ceny zo svojho Merchant Center. Dovtedy sa k nemu ukladal
-  aj feed iného prepojeného trhu. Staršie záznamy ostávajú, v reportoch sa nepoužijú. Viac Merchant Center sa zapíše ako zoznam.
+  aj feed iného prepojeného trhu. Staršie záznamy ostávajú, v reportoch sa nepoužijú.
 
 ## 1.0.45 (16. 12. 2026)
 

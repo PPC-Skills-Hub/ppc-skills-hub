@@ -149,7 +149,7 @@ class OwnMerchantTest(unittest.TestCase):
     def test_report_rows(self):
         rows = ph.load_rows(self.path)
         self.assertEqual({r["mc"] for r in ph.only_own(rows, {"merchant_id": MC})}, {MC})
-        self.assertEqual(len(ph.only_own(rows, {"merchant_id": [MC, self.OTHER]})), 2)
+        self.assertEqual(len(ph.only_own(rows, {"merchant_id": MC, "price_merchant_ids": [MC, self.OTHER]})), 2)
         self.assertEqual(len(ph.only_own(rows, {})), 2)
 
 
