@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.51 (16. 12. 2026)
+
+- **Termín po lehote, ktorý mohol byť vybavený v rozhraní:** `terminy.py` (aj sekcia „Termíny“ dennej kontroly) pri
+  termíne po lehote, ktorý žiada zmenu v účte, pozrie históriu zmien účtu od dátumu schválenia. Zmena na kampaniach
+  z termínu → riadok „↳ možno vybavené v účte“ s tým, čo, kedy a cez čo sa zmenilo, a príkazom na uzavretie. Ručná zmena
+  v rozhraní nie je v zázname zápisov cez API, takže termín inak ostal otvorený ako nesplnený. Vyhodnotenia po zmene sa
+  nehlásia; bez prístupu k API alebo s `--no-account` sa história nekontroluje.
+
 ## 1.0.50 (16. 12. 2026)
 
 - **`/koniec-dna` sa volá `/koniec-session`:** spúšťa sa na konci každej session, v ktorej sa niečo rozhodlo, nie raz za deň.

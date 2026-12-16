@@ -464,6 +464,8 @@ sa termín stratí v logu.
   okna); `shopping_ab_test.py evaluate` po celom okne termín uzavrie.
 - **Čítanie:** denná kontrola (sekcia „Termíny“ a notifikácia pri termíne dnes alebo po termíne), weekly check krok 0b,
   ručne `python3 scripts/terminy.py [--client <klient>] [--days N]`. Zmenu v účte z termínu len navrhni na schválenie.
+- **Riadok „↳ možno vybavené“** pod termínom po lehote = zmena v histórii účtu (aj ručne v rozhraní): over stav účtu
+  a termín uzavri, nehlás ho ako nesplnený; záznam zápisov cez API ručné zmeny nevidí (hlavička `terminy.py`).
 
 ## Archív zmien kampaní a rozpočtov
 
