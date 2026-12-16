@@ -39,6 +39,13 @@ Si senior PPC analytik vykonávajúci štandardný týždenný prehľad výkonu 
 - Do zhrnutia jeden riadok: „Minulý týždeň: X z Y úloh urobených“ (plus čo z neurobeného prenášame). Pri prvom weekly
   checku klienta to napíš a krok preskoč.
 
+### 0d. Platnosť pravidiel v briefe
+- `python3 scripts/brief_rules.py --client <klient>`: pravidlá po platnosti, končiace do 14 dní, možno prepadnuté
+  a nevyplnené polia.
+- **Po platnosti alebo možno prepadnuté:** over v logu a v účte, či výnimka skončila. Keď áno, z briefu ju odstráň
+  (história je v logu); keď nie je jasné, či sa predlžuje, opýtaj sa. Kým sa nerozhodne, podľa takého pravidla nepracuj.
+- **Nevyplnené polia:** do zhrnutia daj len tie, ktoré chýbali pri tomto checku (marža, sezónnosť, rozpočet), najviac tri.
+
 ### 1. Výkon: Tento týždeň vs. Minulý týždeň (očistené o lag)
 - Stiahni dáta za 7 dní, ale vynechaj posledné 3 dni kvôli oneskoreniu konverzií (napr. ak je dnes piatok, analyzuj obdobie predchádzajúci utorok–pondelok vs. ešte týždeň predtým).
 - Kampane filtruj cez `campaign.experiment_type = 'BASE'` (bez kampaní ukončených experimentov).

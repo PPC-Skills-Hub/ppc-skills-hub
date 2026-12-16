@@ -423,6 +423,16 @@ toho dátumu.
 - [napr. "Kampane cielené len na Bratislavu"]
 ```
 
+### Platnosť pravidiel
+
+- Dočasné pravidlo (výnimka na akciu, ponuka do dátumu, obmedzenie na sezónu) má v texte „(platí do 30. 11. 2026)“.
+  V nadpise podsekcie platí pre všetky pravidlá pod ním. Trvalé pravidlo značku nemá. Dátum nevymýšľaj: keď ho
+  používateľ nepovie, opýtaj sa naň, alebo pravidlo zapíš bez značky.
+- Prepadnuté pravidlá a nevyplnené polia vypíše `python3 scripts/brief_rules.py --client <klient>` (weekly check, krok 0d).
+- Slová, ktorých sa pravidlo týka, píš v spätných apostrofoch alebo úvodzovkách (`dvere`, „14 dní na vyskúšanie“)
+  a pravidlo daj do sekcie „Trvalé pravidlá a výnimky“. Podľa nich ho fronta zmien a náhľad zápisu nájdu pri návrhu,
+  ktorý sa ho týka.
+
 ### Poznámky k sekcii „Otvorené otázky na klienta“
 
 - Patrí sem každá povinná otázka (●) s odpoveďou „nevieme“ a každý nevybavený bod zo sekcie 1c. Stĺpec „Dovtedy

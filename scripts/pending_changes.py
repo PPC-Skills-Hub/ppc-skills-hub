@@ -47,6 +47,9 @@ POUŽITIE
     presmerovaná stránka a text s minulým rokom či sezónou mimo obdobia sú UPOZORNENIE (poznámka pri zmene,
     začiatok výpisu náhľadu), nie zastavenie: rozhoduje človek, ktorý zmenu schvaľuje.
 
+    Pravidlá z briefu: `add` pripíše do poznámky pravidlá z `clients/<klient>/brief.md`, ktorých sa zmena týka
+    (scripts/brief_rules.py), náhľad ich vypíše všetky. Aj toto je len upozornenie.
+
 OBMEDZENIA
     - Fronta je pracovný stav na tomto počítači a neverzionuje sa; nahraté zmeny sú v `operations/api-zapisy/`.
     - Návrh nepozná výkon: či zmena dáva zmysel, rozhodujú playbooky (90-dňová poistka pri vylučujúcich slovách,
@@ -578,6 +581,7 @@ def _run(client: str, account: dict, items: list[dict], apply: bool):
         op = z["operacia"]
         ops.append(run.update(op["resource"], op["resource_name"], op["fields"]) if op["kind"] == "update"
                    else run.create(op["resource"], op["fields"]))
+    run.hints = [z["popis"] for z in items]
     infos = [aw.describe(m) for m in ops]
     current = run.read(infos)
     return run, ops, infos, current
@@ -692,6 +696,16 @@ def add(client: str, kind: str, args: dict) -> list[dict]:
         return _append(client, kind, args, built)
 
 
+def brief_note(client: str, text: str, op: dict) -> str:
+    """Pravidlá z briefu do poznámky návrhu: dve najbližšie, ostatné ukáže náhľad („“ = nič sa netýka)."""
+    import brief_rules
+    found = brief_rules.check(client, [brief_rules.change_of(op, None, text)])
+    if not found:
+        return ""
+    more = f" | ďalšie pravidlá: {len(found) - 2} (uvidíš v náhľade)" if len(found) > 2 else ""
+    return "Pravidlá z briefu: " + " | ".join(found[:2]) + more
+
+
 def _append(client: str, kind: str, args: dict, built: list[tuple]) -> list[dict]:
     """Pripíše hotové návrhy do fronty; volá sa pod zámkom."""
     data = load(client)
@@ -705,6 +719,7 @@ def _append(client: str, kind: str, args: dict, built: list[tuple]) -> list[dict
         if any(same_target(op, o) for o in open_ops):
             raise Invalid(f"Pre tú istú položku už vo fronte čaká iná zmena toho istého poľa; najprv ju nahraj alebo "
                           f"zamietni ({text}).")
+        note = " ".join(filter(None, [note, brief_note(client, text, op)]))
         items.append(new_item(kind, text, args.get("why"), args.get("source"), args.get("author"), op, before, batch, note))
     data["zmeny"] += items
     data["nahlad"] = None                      # nový stav fronty: starý náhľad už neplatí

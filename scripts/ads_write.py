@@ -381,6 +381,7 @@ class WriteRun:
         self.allow_account = allow_account
         self.known_accounts = known_accounts    # None = načíta sa z konfigurácie pri execute(); testy ho podávajú
         self.log_dir = log_dir
+        self.hints: list[str] = []              # popisy operácií v tom istom poradí (názvy kampaní pre kontrolu briefu)
         self.client = client or self._client(login_customer_id or os.environ["GOOGLE_ADS_CUSTOMER_ID"])
 
     @classmethod
@@ -481,6 +482,8 @@ class WriteRun:
         stop = guard(infos, current, **self.allow)
         print(f"{'ZÁPIS' if self.apply else 'NÁHĽAD'} — {self.purpose} (účet {self.customer_id}, {len(ops)} operácií)")
         print("\n".join(plan_lines(infos, current)))
+        if not self.apply:
+            self.print_brief_rules(infos, current)
         if stop:
             sys.exit("\nZASTAVENÉ poistkou, nič nezapísané:\n" + "\n".join(f"  - {s}" for s in stop))
 
@@ -515,6 +518,16 @@ class WriteRun:
         log = self.log_path()
         print(f"Zapísané a overené spätným čítaním. Log: {log.relative_to(ROOT) if log.is_relative_to(ROOT) else log}")
         return results
+
+    def print_brief_rules(self, infos: list[dict], current: dict) -> None:
+        """Pravidlá z briefu, ktorých sa zmeny týkajú. Len upozornenie: rozpor posúdi človek, ktorý zmenu schvaľuje."""
+        import brief_rules
+        hints = self.hints if len(self.hints) == len(infos) else [self.purpose] * len(infos)
+        lines = brief_rules.check(self.client_key, [brief_rules.change_of(i, current.get(i["resource_name"]), h)
+                                                    for i, h in zip(infos, hints)])
+        if lines:
+            print("\nPRAVIDLÁ Z BRIEFU, ktorých sa zmena týka (nezastavujú ju, over pred schválením):\n"
+                  + "\n".join(f"  - {line}" for line in lines) + "\n")
 
     def verify(self, infos: list[dict], results: list[str]) -> list[str]:
         problems = []

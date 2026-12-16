@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.42 (16. 12. 2026)
+
+- **Kontrola zmeny oproti briefu (`brief_rules.py`):** návrh do fronty čakajúcich zmien aj náhľad každého zápisu vypíše pravidlá
+  z briefu klienta, ktorých sa zmena týka: vylučujúce slovo, rozpočet, cieľ, zapnutie, nová kampaň a texty reklám. Je to
+  upozornenie, zmenu nezastaví. Porovnávajú sa slová, nie význam, preto čítanie briefu nenahrádza.
+- **Platnosť pravidiel v briefe:** dočasné pravidlo zapíš s „(platí do 30. 11. 2026)“. Weekly check (krok 0d) a
+  `python3 scripts/brief_rules.py` ukážu pravidlá po platnosti, končiace do 14 dní, možno prepadnuté a nevyplnené polia.
+
 ## 1.0.41 (15. 12. 2026)
 
 - **Fronta čakajúcich zmien, oprava:** keď sa naraz nahráva cieľ aj stav tej istej kampane, nahratie sa zastaví, ak sa od náhľadu

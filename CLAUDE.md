@@ -528,6 +528,11 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Pr
   (stratégia, štart alebo zrušenie cieľa, portfólio, konverzné akcie, nová kampaň, texty, assety, odstraňovanie):
   návrh v rozhovore a po schválení zápisový skript cez `ads_write.py`. Fronta je pracovný stav a neverzionuje sa;
   nahraté zmeny sú v `operations/api-zapisy/`.
+- **Pravidlá z briefu pri zmene** (`scripts/brief_rules.py`): `pending_changes.py add` aj náhľad každého
+  zápisu cez `ads_write.py` vypíšu pravidlá z briefu, ktorých sa zmena týka. Zmenu nezastavia; pri návrhu povedz, či je
+  s niektorým v rozpore, a rozpor nechaj rozhodnúť používateľa. Porovnávajú sa slová, nie význam, takže prázdny výpis čítanie
+  briefu nenahrádza. **Dočasné pravidlo zapisuj s platnosťou „(platí do 30. 11. 2026)“**; prepadnuté pravidlá
+  a nevyplnené polia vypíše `python3 scripts/brief_rules.py [--client <klient>]` (weekly check, krok 0d).
 - **Nová kampaň cez API vzniká pozastavená.** Poradie: kampaň `PAUSED` → skupiny, reklamy, strom produktov,
   negatíva a zoznamy → overenie spätným čítaním oproti plánu (`scripts/build_verify.py`: nastavenia, slová so zhodou,
   celé texty reklám, negatíva, assety; pozastavená skupina, slovo alebo reklama je nezhoda aj bez stavu v pláne) → zapnutie ako posledný krok toho istého behu (schválenie návrhu
