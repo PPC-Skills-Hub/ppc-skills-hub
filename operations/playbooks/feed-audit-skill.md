@@ -289,6 +289,13 @@ a nula zobrazení. „Prítomnosť nie je výkon“: strom existuje, no časť v
 - Prázdna tabuľka pri fungujúcich ostatných → nesplnená spôsobilosť pre market insights v MC.
 - Najcennejší výstup: **produkty drahšie ako trh o viac ako 5 % a s vysokými nákladmi v Ads** (platíme drahé kliky za produkt, ktorý v porovnaní cien prehráva). Odporúčanie: cena, nižšia priorita, alebo vylúčenie.
 - Voliteľne `price_insights_product_view` (odporúčaná cena a odhad dopadu) a `best_sellers_product_cluster_view` (čo sa predáva v kategórii a či to klient má).
+- **Zmeny cien a predaj:** `python3 scripts/price_impact.py --client <klient>` (história cien × výkon produktov).
+  - Verdikt čítaj len za skupinu a len s vetou „mimo náhody“. „Málo nákupov na verdikt“ povedz klientovi rovno tak, nevyberaj
+    z tabuľky produktov jeden, ktorý vyšiel dobre.
+  - Viac klikov bez viac nákupov po zlacnení zvyšuje náklady; pri marži porovnaj, koľkokrát viac kusov zlacnenie potrebuje.
+  - **„Ceny, ktoré skáču“** rieš pred všetkým ostatným: bežná a akciová cena sa v Googli striedajú. Over platnosť akciovej ceny
+    vo feede, cenu na stránke (`page_prices.py product <URL>`) a zamietnutia pre nesúlad ceny. Kým skáču, vplyv ceny sa merať nedá.
+  - Pri malom počte nákupov skús `--window 14`; kým je história krátka, vráť sa k tomu o mesiac.
 - **Vývoj v čase:** sekcia F je dnešný stav. Ako sa menila naša cena a benchmark, ukáže `python3 scripts/price_history.py report --client <klient> [--from D --to D]` (denná história od prvého snapshotu).
 
 ### G. Custom labels

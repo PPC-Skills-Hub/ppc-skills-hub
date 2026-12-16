@@ -227,6 +227,10 @@ dĺžka, čo robila konkurencia. Bez toho sa o rok nedá posúdiť, či čísla 
   nebola); plochá čiara = tolerancia nič nespravila a výsledok je z akcie alebo rozpočtu. Kategórie s konverziami
   majú pri malých objemoch málo dát. API tento report nemá, výsledok zapíš do logu klienta.
 
+**Zľavnené produkty oproti ostatným:** `python3 scripts/price_impact.py --client <klient> --from <začiatok> --to <koniec + 10 dní>`
+(potrebuje históriu cien). Ukáže, či zľavnené produkty predali viac než tie bez zľavy; akcia na celý sortiment porovnanie nemá
+a skript to povie.
+
 ## Čo postup zámerne nerobí (hoci sa to často odporúča)
 
 - **Vylúčenie dát štvrtok – pondelok po BF:** vylúčenie je na chyby merania, na akciu slúži sezónna úprava.

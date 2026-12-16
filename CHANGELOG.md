@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.45 (16. 12. 2026)
+
+- **Čo urobili zmeny cien (`price_impact.py`):** kliky, nákupy a hodnota 7 dní pred zmenou ceny a po nej oproti produktom toho istého
+  účtu bez zmeny ceny. Verdikt za skupinu zlacnení a zdražení až od 10 nákupov, s maržou aj potrebný počet kusov navyše. Zvlášť
+  vypíše produkty, ktorých cena v Google Ads skáče medzi bežnou a akciovou. Potrebuje históriu cien (`price_history.py snapshot`).
+
 ## 1.0.44 (16. 12. 2026)
 
 - **Kampaň pohľadom GA4 (`ga4_campaign.py`):** koľko klikov GA4 vidí, zapojenie a miera konverzie kampaní; v detaile lievik
