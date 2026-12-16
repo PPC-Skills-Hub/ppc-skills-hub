@@ -68,6 +68,7 @@ from pathlib import Path
 from budget_advisor import build_client, cell, sk_num               # rovnaký priečinok
 from change_impact import metric_text, value_metric                 # rovnaký priečinok
 from landing_page_priority import is_brand_campaign                 # spoločné pravidlo brandovej kampane
+import product_tree                                                  # rovnaký priečinok
 from ngram_search_terms import fold                                 # rovnaký priečinok
 from search_structure import alias_text, brand_alias_candidates, load_accounts   # rovnaký priečinok
 
@@ -583,14 +584,17 @@ def main() -> int:
             groups[g.id] = {"id": g.id, "campaign_id": r.campaign.id, "name": g.name, "strength": g.ad_strength.name,
                             "status": g.primary_status.name, "reasons": [x.name for x in g.primary_status_reasons],
                             "m": blank(), "counts": defaultdict(int), "auto": 0, "limited": [], "assets": {},
-                            "themes": [], "audiences": 0, "feed": False}
+                            "themes": [], "audiences": 0, "feed": False, "nodes": []}
     for r in run(ga, customer_id, f"SELECT asset_group.id, metrics.cost_micros, metrics.conversions, metrics.conversions_value, "
                                   f"metrics.clicks, metrics.impressions FROM asset_group WHERE {pmax} AND {window}"):
         if r.asset_group.id in groups:
             add(groups[r.asset_group.id]["m"], r.metrics)
-    for r in run(ga, customer_id, f"SELECT asset_group.id FROM asset_group_listing_group_filter WHERE {pmax}"):
+    for r in run(ga, customer_id, f"SELECT asset_group.id, asset_group_listing_group_filter.type "
+                                  f"FROM asset_group_listing_group_filter WHERE {pmax}"):
         if r.asset_group.id in groups:
             groups[r.asset_group.id]["feed"] = True
+            groups[r.asset_group.id]["nodes"].append(
+                {"UNIT_INCLUDED": "in", "UNIT_EXCLUDED": "out"}.get(r.asset_group_listing_group_filter.type_.name, "split"))
     for r in run(ga, customer_id, f"""
             SELECT asset_group.id, asset_group_asset.field_type, asset_group_asset.source, asset_group_asset.primary_status,
                    asset_group_asset.primary_status_reasons, asset.id, asset.text_asset.text, asset.name
@@ -816,6 +820,8 @@ def main() -> int:
     for g in groups.values():
         c = campaigns[g["campaign_id"]]
         head = f"**{cell(g['name'])}** ({cell(c['name'])})"
+        if g["nodes"] and (problem := product_tree.tree_problem(g["nodes"])):
+            print(f"- {head}: ❌ {problem}.")
         if g["feed_only"]:
             other = ", ".join(f"{k} {v}" for k, v in sorted(g["counts"].items())) or "nič"
             print(f"- {head}: feed bez textov (ďalšie podklady: {other}). Google zobrazuje produktové formáty "

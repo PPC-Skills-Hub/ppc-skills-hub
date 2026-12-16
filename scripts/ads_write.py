@@ -484,6 +484,8 @@ class WriteRun:
         print("\n".join(plan_lines(infos, current)))
         if not self.apply:
             self.print_brief_rules(infos, current)
+            if not self.hints:                  # fronta čakajúcich zmien má vlastnú kontrolu pred zapnutím
+                self.print_tree_check(infos)
         if stop:
             sys.exit("\nZASTAVENÉ poistkou, nič nezapísané:\n" + "\n".join(f"  - {s}" for s in stop))
 
@@ -518,6 +520,21 @@ class WriteRun:
         log = self.log_path()
         print(f"Zapísané a overené spätným čítaním. Log: {log.relative_to(ROOT) if log.is_relative_to(ROOT) else log}")
         return results
+
+    def print_tree_check(self, infos: list[dict]) -> None:
+        """Strom produktov toho, čo sa zapína a v účte už existuje. Len upozornenie."""
+        import product_tree
+        levels = {"campaign": "campaign_id", "ad_group": "ad_group_id", "asset_group": "asset_group_id"}
+        lines = []
+        for i in infos:
+            if i["kind"] == "update" and i["resource"] in levels and plain(i["fields"].get("status")) == "ENABLED":
+                try:
+                    lines += product_tree.check(self.client.get_service("GoogleAdsService"), self.customer_id,
+                                                **{levels[i["resource"]]: i["resource_name"].rsplit("/", 1)[-1]})
+                except Exception as exc:  # noqa: BLE001  (doplnok náhľadu, nesmie ho zastaviť)
+                    lines.append(f"Strom produktov sa nepodarilo overiť ({type(exc).__name__}); over ho ručne")
+        if lines:
+            print("\nSTROM PRODUKTOV pred zapnutím (zmenu nezastavuje):\n" + "\n".join(f"  - {line}" for line in lines) + "\n")
 
     def print_brief_rules(self, infos: list[dict], current: dict) -> None:
         """Pravidlá z briefu, ktorých sa zmeny týkajú. Len upozornenie: rozpor posúdi človek, ktorý zmenu schvaľuje."""

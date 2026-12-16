@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.43 (16. 12. 2026)
+
+- **Kategórie medziročne (`category_yoy.py`):** e-shop porovná kategórie produktov (Shopping a PMax) s rovnakými dňami vlani.
+  Ráta len nákupné akcie spoločné pre oba roky, oddelí zmenu mimo náhody od bežného výkyvu a pri zmiznutej kategórii vypíše
+  pravidlo z briefu. Ďalší mesiac v minulých dvoch rokoch; za sezónu označí len vzor, ktorý sa zopakoval.
+- **Termín kontroly po nahratí zmeny z fronty:** zapíše sa sám do `operations/terminy.csv` aj s príkazom na vyhodnotenie;
+  lehoty podľa playbookov, ďalšia zmena tej istej kampane ho posunie. Vypnutie `--no-term`.
+- **Strom produktov pred zapnutím (`product_tree.py`):** upozornenie na skupinu PMax alebo Standard Shoppingu bez stromu a na
+  strom, ktorý všetko vylučuje; vo fronte, v náhľade zápisu a v `pmax_review.py`.
+
 ## 1.0.42 (16. 12. 2026)
 
 - **Kontrola zmeny oproti briefu (`brief_rules.py`):** návrh do fronty čakajúcich zmien aj náhľad každého zápisu vypíše pravidlá

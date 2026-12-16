@@ -134,6 +134,7 @@ class SubeznaPraca(unittest.TestCase):
         self.a, self.b = item(BUDGET), item({**BUDGET, "resource_name": "customers/1/campaignBudgets/8"})
         for p in (mock.patch.object(pc, "QUEUE_DIR", self.tmp),
                   mock.patch.object(pc, "account_of", lambda client: {"customer_id": "1"}),
+                  mock.patch.object(pc, "schedule_reviews", lambda *a: [{"datum": "2026-12-28", "co": "x", "novy": True}]),
                   mock.patch.object(pc, "_execute", lambda run, ops: (["rn"] if run == "apply" else [], "Mutate prijatý" if run == "apply" else "", ""))):
             p.start()
             self.addCleanup(p.stop)

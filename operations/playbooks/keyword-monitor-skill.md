@@ -56,6 +56,19 @@ Témy sú v `operations/keyword-monitor-config.json` ako zoradený zoznam; slovo
 - **Nové a zmiznuté slová:** nápady Keyword Plannera medzi mesiacmi kolíšu. Hlás len slová s citeľnou hľadanosťou
   a pozri, či ide o nový dopyt, alebo o iný tvar známeho slova.
 
+## Kategórie medziročne (účet, e-shop)
+
+`python3 scripts/category_yoy.py --client <klient>`: kategórie produktov (Shopping a PMax) za 30 dní oproti rovnakým dňom
+vlani a zmena nákupov v ďalších 30 dňoch minulých rokov. Keyword monitor hovorí, čo robí trh, toto hovorí, čo robil účet.
+
+- **Najprv časť 1.** Keď sa medzi rokmi vymenila nákupná akcia, porovnávaj kliky a náklady; počty nákupov len približne.
+- **„Bez klikov“ a „pokles mimo náhody“** je otázka, nie chyba: najprv pravidlo z briefu (skript ho vypíše), log
+  a premenovaná kategória, potom feed, trh v keyword monitore a až nakoniec ponuky a rozpočet.
+- **„V rámci náhody“** neinterpretuj ako rast ani pokles, aj keď percento vyzerá veľké.
+- **Ďalší mesiac:** za sezónu ber len „rast“ alebo „pokles v oba roky“ a over ho sezónou témy v keyword monitore.
+  Minulé roky zahŕňajú vtedajšie rozpočty a akcie. Je to podklad pre plán rozpočtu, nie prognóza.
+- **Kedy:** začiatkom mesiaca pri plánovaní rozpočtu, pri mesačnom komentári e-shopu a pri prevzatí účtu.
+
 ## Ako čítať gap (trh oproti účtu)
 
 - **Časť 1, podiel trhu oproti podielu nákladov.** Téma s veľkým podielom hľadanosti a malým podielom nákladov je

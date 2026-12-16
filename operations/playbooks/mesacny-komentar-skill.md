@@ -31,6 +31,8 @@ investícia oplatí. Počíta skript, ty vykladáš a píšeš.
 3. **Prečo.** Kampane (časť 2) a zmeny (časť 4 + log). Pri každej našej zmene: čo sme zmenili, prečo a čo
    nasledovalo (`change_impact.py`). Pri menej než 7 dňoch po zmene alebo menej než 5 konverziách na strane napíš,
    že je skoro hodnotiť, a vráť sa k tomu o mesiac. Pred a po nie je dôkaz príčiny.
+   Pri e-shope pridaj `category_yoy.py --client <klient> --end <posledný deň mesiaca>`: ktorá kategória rast alebo pokles
+   niesla a či sa pokles do ďalšieho mesiaca opakuje každý rok (výklad v `keyword-monitor-skill.md`, „Kategórie medziročne“).
 4. **Čo ďalej.** Priority z časti 5 (kde je priestor, čo opraviť), z verdiktu `budget_advisor.py` a z otvorených
    bodov logu. Každá s dôvodom a očakávaným efektom. Rozpočtové návrhy formuluj ako možnosť na schválenie.
 5. **Zásah pri kampaniach na dosah.** Časť 6: do komentára patrí zásah **za účet** (bez duplicít medzi kampaňami),

@@ -168,6 +168,30 @@ def cmd_list(args) -> int:
     return 0
 
 
+def upsert_review(client: str, key: str, day: date, what: str, how: str, source: str, today: date,
+                  path: Path | None = None) -> dict:
+    """Kontrola po nahratej zmene; `key` = kampaň alebo zoznam, ktorého sa týka. Keď pre ten istý kľúč už čaká
+    kontrola, ktorá ešte neprišla na rad, doplní sa do nej a platí neskorší dátum (čaká sa od poslednej zmeny).
+    Termín po termíne sa nemení, aby sa neodkladal donekonečna. Vracia riadok a či vznikol nový."""
+    path = path or TERMS_PATH
+    rows = read_terms(path)
+    prefix = f"zmena-{client}-{slug(key)}-"
+    for r in rows:
+        if r["id"].startswith(prefix) and r["stav"] == OPEN and r["datum"] > today.isoformat():
+            if what not in r["co"]:
+                r["co"] = f"{r['co']}; potom {today.strftime('%-d. %-m.')} {what}"[:700]
+            r["datum"], r["ako"] = max(r["datum"], day.isoformat()), how
+            write_terms(rows, path)
+            return {"datum": r["datum"], "co": r["co"], "novy": False}
+    rid, n = prefix + today.isoformat(), 2
+    while any(r["id"] == rid for r in rows):
+        rid, n = f"{prefix}{today.isoformat()}-{n}", n + 1
+    row = {"id": rid, "datum": day.isoformat(), "klient": client, "co": f"Kontrola po zmene {today.strftime('%-d. %-m.')}: {what}"[:700],
+           "ako": how, "zdroj": source, "stav": OPEN, "vybavene": ""}
+    write_terms(rows + [row], path)
+    return {"datum": row["datum"], "co": row["co"], "novy": True}
+
+
 def cmd_add(args) -> int:
     rows = read_terms()
     date.fromisoformat(args.date)

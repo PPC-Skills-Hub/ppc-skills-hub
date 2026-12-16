@@ -50,6 +50,14 @@ POUŽITIE
     Pravidlá z briefu: `add` pripíše do poznámky pravidlá z `clients/<klient>/brief.md`, ktorých sa zmena týka
     (scripts/brief_rules.py), náhľad ich vypíše všetky. Aj toto je len upozornenie.
 
+    Strom produktov: pri zapnutí kampane PMax s feedom a pri Standard Shoppingu upozorní na skupinu bez stromu
+    a na strom, ktorý všetko vylučuje (scripts/product_tree.py).
+
+    Termín kontroly: po nahratí skript zapíše do `operations/terminy.csv`, kedy zmenu vyhodnotiť a čím (--no-term
+    ho vypne). Lehoty sú z playbookov: rozpočet, pozastavenie a vylučujúce slová 14 dní (7 pri 100+ konverziách
+    kampane za 30 dní), cieľ kým kampaň nazbiera 50 konverzií (najmenej 14 / 7, najviac 30 dní), zapnutá kampaň
+    2 dni (či beží). Víkend sa posúva na pondelok. Ďalšia zmena tej istej kampane termín posunie.
+
 OBMEDZENIA
     - Fronta je pracovný stav na tomto počítači a neverzionuje sa; nahraté zmeny sú v `operations/api-zapisy/`.
     - Návrh nepozná výkon: či zmena dáva zmysel, rozhodujú playbooky (90-dňová poistka pri vylučujúcich slovách,
@@ -83,6 +91,9 @@ CONFIG_PATH = ROOT / "operations" / "daily-check-config.json"
 PREVIEW_MINUTES = 15
 ENABLE_URL_LIMIT = 10               # koľko cieľových adries najviac otvoriť pri kontrole zapnutia
 LOCK_WAIT_S = 20                    # ako dlho čakať, kým frontu uvoľní iný beh (nahratie ju drží celé)
+REVIEW_DAYS, REVIEW_DAYS_FAST, FAST_CONV = 14, 7, 100   # playbook bidding: čakanie po zmene; 7 dní pri 100+ konverziách
+TARGET_CONV, TARGET_MAX_DAYS = 50, 30                   # … po zmene cieľa až 50 konverzií, najviac 30 dní
+RUNNING_DAYS = 2                    # playbook rozbeh, brána B1: zapnutá kampaň, či sa zobrazuje
 KEEP_DONE = 200                     # koľko vybavených zmien ostáva vo fronte ako história
 OPEN, UPLOADED, REJECTED = "čaká", "nahraté", "zamietnuté"
 KINDS = ("rozpocet", "ciel", "stav", "negativum")
@@ -504,6 +515,15 @@ def fetch_enable_targets(ga, cid: str, level: str, ident: str) -> tuple[dict[str
     return urls, texts
 
 
+def tree_check(ga, cid: str, level: str, ident: str) -> list[str]:
+    """Strom produktov toho, čo sa zapína. Vlastné zlyhanie, aby nezhodilo kontrolu stránok a textov."""
+    import product_tree
+    try:
+        return product_tree.check(ga, cid, **{f"{level}_id": ident})
+    except Exception as exc:  # noqa: BLE001
+        return [f"Strom produktov sa nepodarilo overiť ({type(exc).__name__}); over ho ručne"]
+
+
 def enable_check(ga, cid: str, targets: list[tuple[str, str]], today: date | None = None) -> list[str]:
     """Upozornenia pre položky, ktoré sa zapínajú ([(úroveň, ID)]). Zlyhanie kontroly zmenu nezastaví:
     vráti jeden riadok, že sa overiť nepodarilo."""
@@ -518,7 +538,11 @@ def enable_check(ga, cid: str, targets: list[tuple[str, str]], today: date | Non
             texts += lines
         chosen = sorted(urls)[:ENABLE_URL_LIMIT]
         results = ac.check_link_urls({u: urls[u] for u in chosen}) if chosen else []
-        return enable_warnings(results, len(urls) - len(chosen), texts, today or date.today())
+        trees = []
+        for level, ident in targets:
+            if level in ("campaign", "ad_group"):
+                trees += tree_check(ga, cid, level, ident)
+        return trees + enable_warnings(results, len(urls) - len(chosen), texts, today or date.today())
     except Exception as exc:  # noqa: BLE001  (kontrola je doplnok, nesmie zastaviť návrh ani náhľad)
         return [f"Cieľové stránky a texty sa pred zapnutím nepodarilo overiť ({type(exc).__name__}); over ich ručne"]
 
@@ -627,12 +651,115 @@ def preview(client: str, ids: list[str] | None, now: datetime | None = None) -> 
             "upozornenia": warnings, "plati_do": (now + timedelta(minutes=PREVIEW_MINUTES)).isoformat(timespec="minutes") if token else ""}
 
 
-def upload(client: str, ids: list[str], token: str, now: datetime | None = None) -> dict:
+def review_days(kind: str, fields: dict, level: str, conv_30: float | None) -> int:
+    """O koľko dní zmenu skontrolovať (lehoty z playbookov). conv_30: konverzie kampane za 30 dní, None = nezistené."""
+    base = REVIEW_DAYS_FAST if (conv_30 or 0) >= FAST_CONV else REVIEW_DAYS
+    if kind == "ciel":
+        need = -(-TARGET_CONV * 30 // conv_30) if conv_30 else TARGET_MAX_DAYS
+        return int(min(TARGET_MAX_DAYS, max(base, need)))
+    if kind == "stav" and fields.get("status") == "ENABLED" and level == "campaign":
+        return RUNNING_DAYS
+    return base
+
+
+def working_day(day: date) -> date:
+    return day + timedelta(days={5: 2, 6: 1}.get(day.weekday(), 0))
+
+
+def review_plan(client: str, account: dict, items: list[dict], campaigns: list[dict | None], today: date) -> list[dict]:
+    """Termíny kontroly k nahratým zmenám, jeden na kampaň (alebo zdieľaný zoznam), s najneskorším dátumom.
+    campaigns[i]: {"id", "name", "conv"} kampaň i-tej zmeny, None = zdieľaný zoznam alebo sa nezistila."""
+    plan: dict[str, dict] = {}
+    for z, camp in zip(items, campaigns):
+        op = z["operacia"]
+        level = (level_of(op["resource_name"]) or ("", ""))[0]
+        day = working_day(today + timedelta(days=review_days(z["druh"], op["fields"], level, (camp or {}).get("conv"))))
+        key = camp["id"] if camp else op["fields"].get("shared_set") or op["resource_name"] or z["id"]
+        p = plan.setdefault(key, {"key": key, "day": day, "what": [], "words": 0, "kinds": set(), "camp": camp, "enabled": False,
+                                     "paused": False})
+        p["day"] = max(p["day"], day)
+        p["kinds"].add(z["druh"])
+        p["enabled"] |= level == "campaign" and op["fields"].get("status") == "ENABLED"
+        p["paused"] |= level == "campaign" and op["fields"].get("status") == "PAUSED"
+        if z["druh"] == "negativum":
+            p["words"] += 1
+            p["where"] = z["popis"].split(" zhoda): ", 1)[-1]
+        else:
+            p["what"].append(z["popis"])
+    out = []
+    for p in plan.values():
+        if p["words"]:
+            p["what"].append(f"vylučujúce slová ({p['words']}), {p['where']}")
+        name = (p["camp"] or {}).get("name", "").replace('"', "").replace(":", " ")
+        since = today.isoformat()
+        if p["paused"]:                        # kampaň už nebeží: otázka je, čo to spravilo s účtom
+            how = f"python3 scripts/weekly_compare.py --client {client}"
+        elif p["kinds"] & {"rozpocet", "ciel"}:
+            how = f"python3 scripts/change_impact.py --client {client} --since {since}"
+        elif p["enabled"]:
+            how = f"python3 scripts/account_diagnostics.py --client {client}"
+            p["what"].append("či sa zobrazuje; ďalšie brány podľa rozbeh-kampane-skill.md")
+        elif p["kinds"] == {"negativum"} or not name:
+            how = (f"python3 scripts/negative_conflicts.py --customer-id {account['customer_id']} --login-customer-id "
+                   f"{account.get('login_customer_id') or '1000782080'} --leaks")
+        else:
+            how = f'python3 scripts/change_impact.py --client {client} --change "{since}:{name}:zmena z fronty"'
+        out.append({"key": p["key"], "day": p["day"], "what": "; ".join(p["what"])[:500], "how": how})
+    return out
+
+
+def campaigns_of(ga, cid: str, items: list[dict]) -> list[dict | None]:
+    """Kampaň každej zmeny s konverziami za posledných 30 dní. Zdieľaný rozpočet = kampaň s najväčším počtom konverzií."""
+    cache: dict[str, dict | None] = {}
+    out = []
+    for z in items:
+        op = z["operacia"]
+        rn, fields = op["resource_name"], op["fields"]
+        parent = rn or str(fields.get("campaign") or fields.get("ad_group") or "")
+        where = None
+        if "/campaignBudgets/" in parent:
+            where = f"campaign.campaign_budget = '{parent}'"
+        elif m := re.search(r"/campaigns/(\d+)", parent):
+            where = f"campaign.id = {m.group(1)}"
+        elif m := re.search(r"/(?:adGroups|adGroupAds|adGroupCriteria)/(\d+)", parent):
+            row = next(iter(ga.search(customer_id=cid, query=f"SELECT campaign.id FROM ad_group WHERE ad_group.id = {m.group(1)}")), None)
+            where = f"campaign.id = {row.campaign.id}" if row else None
+        if where and where not in cache:
+            rows = [{"id": str(r.campaign.id), "name": r.campaign.name, "conv": r.metrics.conversions} for r in ga.search(
+                customer_id=cid, query=f"SELECT campaign.id, campaign.name, metrics.conversions, campaign.campaign_budget "
+                                       f"FROM campaign WHERE {where} AND segments.date DURING LAST_30_DAYS")]
+            cache[where] = max(rows, key=lambda r: r["conv"], default=None)
+        out.append(cache.get(where) if where else None)
+    return out
+
+
+def schedule_reviews(client: str, account: dict, items: list[dict], today: date) -> list[dict]:
+    """Zapíše termíny kontroly. Účet je už zmenený, preto zlyhanie čítania len predĺži lehotu a nič nezhodí."""
+    import terminy
+    try:
+        camps = campaigns_of(_ga(account), str(account["customer_id"]), items)
+    except Exception:  # noqa: BLE001
+        camps = [None] * len(items)
+    return [terminy.upsert_review(client, p["key"].rsplit("/", 1)[-1], p["day"], p["what"], p["how"],
+                                  f"operations/api-zapisy/{client}.csv", today)
+            for p in review_plan(client, account, items, camps, today)]
+
+
+def upload(client: str, ids: list[str], token: str, now: datetime | None = None, term: bool = True) -> dict:
     """Zapíše vybrané zmeny. Zámok drží celý čas: dva behy nenahrajú to isté a nikto medzitým zmenu nezamietne."""
     if not ids:
         raise Invalid("Zadaj zmeny na nahratie (--ids).")
+    now = now or datetime.now()
     with queue_lock(client):
-        return _upload_locked(client, ids, token, now or datetime.now())
+        out = _upload_locked(client, ids, token, now)
+    out["terminy"] = []
+    if out["zapisane"] and term:
+        done = {z["id"]: z for z in load(client)["zmeny"]}
+        try:
+            out["terminy"] = schedule_reviews(client, account_of(client), [done[i] for i in out["ids"]], now.date())
+        except Exception as exc:  # noqa: BLE001  (zmena je v účte; chýbajúci termín z nej nesmie spraviť chybu nahratia)
+            out["termin_chyba"] = f"Termín kontroly sa nepodarilo zapísať ({type(exc).__name__}); pridaj ho ručne cez terminy.py add."
+    return out
 
 
 def _upload_locked(client: str, ids: list[str], token: str, now: datetime) -> dict:
@@ -783,6 +910,7 @@ def main() -> int:
     common(p_up)
     p_up.add_argument("--ids", required=True)
     p_up.add_argument("--token", required=True)
+    p_up.add_argument("--no-term", action="store_true", help="nezapísať termín kontroly do operations/terminy.csv")
     p_up.add_argument("--apply", action="store_true", help="zapísať do účtu; bez neho skript nič nenahrá")
     p_rej = sub.add_parser("reject")
     common(p_rej)
@@ -810,8 +938,11 @@ def main() -> int:
         elif args.cmd == "upload":
             if not args.apply:
                 raise Invalid("Bez --apply sa nič nenahrá. Náhľad dáva príkaz preview.")
-            out = upload(args.client, ids, args.token)
-            text = lambda: print(out["vystup"] + (f"\n\nCHYBA: {out['chyba']}" if out["chyba"] else ""))  # noqa: E731
+            out = upload(args.client, ids, args.token, term=not args.no_term)
+            text = lambda: print(out["vystup"] + (f"\n\nCHYBA: {out['chyba']}" if out["chyba"] else "")  # noqa: E731
+                                 + "".join(f"\nTermín kontroly {t['datum']}{'' if t['novy'] else ' (doplnený)'}: {t['co']}"
+                                           for t in out["terminy"])
+                                 + (f"\n{out['termin_chyba']}" if out.get("termin_chyba") else ""))
         else:
             out = reject(args.client, args.id, args.reason)
             text = lambda: print("Zamietnuté, vo fronte ostáva ako záznam.")  # noqa: E731

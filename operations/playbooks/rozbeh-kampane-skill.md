@@ -53,6 +53,11 @@ Pred ukázaním návrhu over aj samotný návrh:
 | Stránka | cieľová stránka odpovedá, alebo je označená na overenie |
 | Tvrdenia | každé [overiť] z textov je vymenované pre používateľa |
 
+**Strom produktov (súčasť B0, PMax s feedom a Standard Shopping):** zapnutá skupina bez stromu nemá určený výber produktov,
+strom zložený len z vylúčení nezobrazí nič, hoci kampaň v rozhraní vyzerá v poriadku. Pri zapnutí to vypíše fronta
+čakajúcich zmien aj náhľad `ads_write.py` (`scripts/product_tree.py`), pri bežiacej PMax `pmax_review.py`, časť 4.
+Či zahrnuté produkty existujú a sú spôsobilé, ukáže `feed_audit.py`.
+
 **Kampaň oproti plánu (súčasť B0):** potvrdenie zápisu hovorí len to, že Google zmenu prijal. Čo sa uložilo, ukáže
 spätné čítanie: `scripts/build_verify.py` porovná kampaň s plánom položku po položke (nastavenia, siete, lokality,
 AI Max, ciele konverzií, zdieľané zoznamy, skupiny, slová s typom zhody a ponukou, celé texty RSA s pinmi, cieľové URL,
