@@ -92,7 +92,8 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
 
 - `panel`: druhá šablóna, pokojnejšia. Jednofarebná plocha s rovnou hranou vedľa fotky (na výšku pod fotkou), na nej
   logo, veľký krátky nadpis, podnadpis až na dva riadky a `tlacidlo` vo farbe akcentu; v úzkom páse je tlačidlo na
-  fotke. Plocha je v primárnej farbe, ak na nej logo vidno; inak vo farbe pozadia s nadpisom v primárnej. Pole
+  fotke (v 320×100 na ploche pod nadpisom a bez podnadpisu, na malej fotke by zakrylo motív). Štvorec má plochu pod
+  fotkou ako formáty na výšku. Predložka ostáva v riadku s ďalším slovom („Brány / na mieru“). Plocha je v primárnej farbe, ak na nej logo vidno; inak vo farbe pozadia s nadpisom v primárnej. Pole
   `farba` to prebije. Hodí sa na ponuku s krátkym nadpisom (do asi 15 znakov vyjde naozaj veľký).
   Varianty tej istej šablóny (polia sady): `tlacidlo_na_fotke: true` dá tlačidlo do rohu fotky vo všetkých
   formátoch, `plocha_hore: true` dá vo formátoch na výšku plochu nad fotku, `web` pridá na spodok plochy malý

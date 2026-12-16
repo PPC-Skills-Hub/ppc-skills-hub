@@ -83,6 +83,10 @@ BLANK_SHARE_WARN = 0.50                 # režim contain: pozadie okolo fotky na
 UPSCALE_WARN, UPSCALE_ERROR = 1.0, 1.5  # zväčšenie fotky nad jej veľkosť = rozmazanie
 EDGE_DIFF_WARN = 24                     # rozdiel farby okraja fotky a pozadia (0–255), od ktorého vidno rám
 CONTRAST_MIN = 4.5
+BUTTON_WHITE_MIN = 2.9                  # šablóna panel: od tohto kontrastu má tlačidlo biely text, aj keď tmavý má o málo
+                                        # vyšší; text je v tučnom písme nadpisu (naša hodnota)
+# Predložky, ktoré v šablóne panel neostávajú na konci riadka ani samy („Brány / na mieru“). SK a CZ.
+PREPOSITIONS = ("na", "do", "od", "po", "zo", "ze", "so", "se", "vo", "ve", "ku", "ke", "za", "pre", "pro", "pri", "bez")
 CONTRAST_LARGE, LARGE_TEXT_PX = 3.0, 24  # WCAG AA pre veľký text
 JPEG_QUALITY = 92
 TEMPLATES = ("blok", "panel")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
@@ -152,12 +156,14 @@ def area(box):
     return max(0, box[2] - box[0]) * max(0, box[3] - box[1])
 
 
-def wrap_lines(text, max_width, measure, max_lines=2):
-    """Zalomí text po slovách do šírky; measure(text) → šírka v px. None, ak sa do max_lines nezmestí."""
+def wrap_lines(text, max_width, measure, max_lines=2, bind=()):
+    """Zalomí text po slovách do šírky; measure(text) → šírka v px. None, ak sa do max_lines nezmestí.
+    bind = ďalšie slová (malými písmenami), ktoré musia ostať v riadku s nasledujúcim slovom."""
     lines, cur = [], ""
     words = []
     for word in text.split():                       # jednopísmenová predložka alebo spojka neostáva na konci riadka
-        if words and len(words[-1].split(" ")[-1]) == 1 and words[-1].split(" ")[-1].isalpha():
+        last = words[-1].split(" ")[-1] if words else ""
+        if (len(last) == 1 and last.isalpha()) or (last and last.lower() in bind):
             words[-1] += " " + word
         else:
             words.append(word)
@@ -201,9 +207,10 @@ def output_name(fmt, set_name, banner_id):
 # ---------- kontrola textov ----------
 
 def panel_layout(size):
-    """Rozloženie šablóny panel: stacked (fotka hore, plocha dole), side (plocha vľavo), strip (pás)."""
+    """Rozloženie šablóny panel: stacked (fotka hore, plocha dole), side (plocha vľavo), strip (pás).
+    Štvorec je stacked: vedľa plochy by ostal na fotku úzky pás a motív by bol odrezaný."""
     r = size[0] / size[1]
-    return "stacked" if r < 0.9 else "side" if r <= 3 else "strip"
+    return "stacked" if r <= 1.05 else "side" if r <= 3 else "strip"
 
 
 def blok_layout(size):
@@ -827,7 +834,7 @@ def render_panel(banner, fmt, brand, client, photo):
     sub_ink = text_on(fill, text_col)[0]
     accent = norm_hex(colors.get("akcent"))
     btn_fill = accent if accent and contrast(accent, fill) >= 1.5 else (primary if fill != primary else paper)
-    btn_ink = text_on(btn_fill, text_col)[0]
+    btn_ink = "#ffffff" if contrast("#ffffff", btn_fill) >= BUTTON_WHITE_MIN else text_on(btn_fill, text_col)[0]
     info = {"format": fmt, "template": "panel", "boxes": [], "content_boxes": [], "text_px": [], "findings": [],
             "contrast": contrast(ink, fill)}
     sx0, sy0, sx1, sy1 = (v * k for v in safe_px(fmt, (w, h)))
@@ -865,18 +872,21 @@ def render_panel(banner, fmt, brand, client, photo):
         info["logo_box"] = (x, y, x + lw, y + lh)
 
     def button_size(bpx):
-        return round(text_at(bpx)(button) + 2.6 * bpx), round(bpx * 2.5)
+        return round(head_at(bpx)(button) + 2.6 * bpx), round(bpx * 2.5)
 
-    def draw_button(x0, y0, bpx):
+    def draw_button(x0, y0, bpx, width=None):
         bw_, bh_ = button_size(bpx)
+        bw_ = width or bw_
         draw.rounded_rectangle((x0, y0, x0 + bw_, y0 + bh_), radius=round(min(0.5, radius_share * 1.4) * bh_),
                                fill=hex_rgb(btn_fill) + (255,))
-        draw.text((x0 + bw_ / 2, y0 + bh_ / 2), button, font=load_font(brand, client, "text", bpx),
+        draw.text((x0 + bw_ / 2, y0 + bh_ / 2), button, font=load_font(brand, client, "nadpis", bpx),
                   fill=hex_rgb(btn_ink) + (255,), anchor="mm")
         info["content_boxes"].append((round(x0), round(y0), round(x0 + bw_), round(y0 + bh_)))
         info["text_px"].append(bpx / k)
 
     drop_sub = [False]
+    narrow = layout == "stacked" and W / H < 0.35           # 160×600: veľa výšky, málo šírky
+    sub_ratio, btn_ratio = (0.56, 0.62) if narrow else (0.42, 0.40)
 
     def place_stack(box, start_px, head_lines, sub_lines, with_button, top_gap=0.0):
         """Nadpis a podnadpis od vrchu box, tlačidlo pri spodku. Najväčšie písmo, ktoré sa zmestí.
@@ -885,10 +895,10 @@ def render_panel(banner, fmt, brand, client, photo):
         bw, bh = x1 - x0, y1 - y0
         px = int(start_px)
         while px >= min_px:
-            spx = max(round(px * 0.42), round(min_px))
-            bpx = max(round(px * 0.40), round(min_px * 1.1))
-            lines = wrap_lines(banner["nadpis"], bw, head_at(px), head_lines)
-            subs = wrap_lines(sub, bw, text_at(spx), sub_lines) if sub and not drop_sub[0] else []
+            spx = max(round(px * sub_ratio), round(min_px if gdn else MIN_TEXT_SHARE * short + k))
+            bpx = max(round(px * btn_ratio), round(min_px * 1.1))
+            lines = wrap_lines(banner["nadpis"], bw, head_at(px), head_lines, PREPOSITIONS)
+            subs = wrap_lines(sub, bw, text_at(spx), sub_lines, PREPOSITIONS) if sub and not drop_sub[0] else []
             btn_w, btn_h = button_size(bpx) if with_button else (0, 0)
             head_h = len(lines) * px * 1.08 if lines else 0
             sub_h = len(subs) * spx * 1.3 + (spx * 0.5 if subs else 0) if subs is not None else 0
@@ -899,7 +909,7 @@ def render_panel(banner, fmt, brand, client, photo):
         else:
             return False
         # bez tlačidla text neostáva prilepený hore: posunie sa do voľného miesta pod logom
-        y = round(y0 + top_gap * px + (0 if with_button else (bh - total) * 0.35))
+        y = round(y0 + top_gap * px + (bh - total) * (0.4 if narrow else 0 if with_button else 0.35))
         font = load_font(brand, client, "nadpis", px)
         draw_text_block(draw, lines, font, x0, y, hex_rgb(ink) + (255,), line_gap=1.08)
         tw = max(font.getlength(line) for line in lines)
@@ -913,7 +923,7 @@ def render_panel(banner, fmt, brand, client, photo):
             info["text_px"].append(spx / k)
         info["content_boxes"].append((round(x0), y, round(x0 + tw), round(yy)))
         if with_button:
-            draw_button(x0, y1 - btn_h, bpx)
+            draw_button(x0, y1 - btn_h, bpx, bw if narrow else None)
         return True
 
     def fit_or_report(box, start_px, head_lines, sub_lines, with_button, top_gap=0.0):
@@ -958,7 +968,7 @@ def render_panel(banner, fmt, brand, client, photo):
                 bottom -= wpx * 2.2
             else:
                 info["findings"].append(("INFO", f"adresa webu sa do formátu {fmt} nezmestila, banner je bez nej"))
-        fit_or_report((x0, top + logo_h, x1, bottom), start_px, 3, 2, bool(button) and not on_photo, top_gap=0.5)
+        fit_or_report((x0, top + logo_h, x1, bottom), start_px, 3, 3 if narrow else 2, bool(button) and not on_photo, top_gap=0.5)
         if on_photo:
             button_on_photo(photo_box, max(round(min_px * 1.1), round(0.045 * short)))
 
@@ -971,25 +981,29 @@ def render_panel(banner, fmt, brand, client, photo):
         panel_content(x0, x1, top, (H - pad) if gdn else sy1, 0.085 * H, 0.20 * short, (pw, 0, W, H))
     elif layout == "stacked":
         x0, x1 = (pad, W - pad) if gdn else (sx0, sx1)
-        logo_h = (0.045 if W / H < 0.6 else 0.06) * H
+        logo_h = (0.07 if narrow else 0.045 if W / H < 0.6 else 0.06) * H
+        start = (0.24 if narrow else 0.17) * W
         if banner.get("plocha_hore"):                       # plocha nad fotkou
             py = 0.50 * H
             place_photo((0, py, W, H))
             info["boxes"].append((0, 0, W, round(py)))
             top = pad if gdn else BLOK_LOGO_TOP.get(fmt, BLOK_LOGO_TOP["default"]) * H
-            panel_content(x0, x1, top, py - (pad if gdn else 0.03 * H), logo_h, 0.17 * W, (0, py, W, H))
+            panel_content(x0, x1, top, py - (pad if gdn else 0.03 * H), logo_h, start, (0, py, W, H))
         else:
             if fmt == "vertical":                           # 9:16: obsah končí v 80 % výšky
-                py = (0.50 if button and not on_photo else 0.56) * H
+                py = 0.50 * H                               # väčší nadpis, pod ním ostáva len zóna ovládania
+            elif fmt == "square":
+                py = 0.64 * H
             else:
                 py = (0.56 if (button and not on_photo) or gdn else 0.64) * H
             place_photo((0, 0, W, py))
             info["boxes"].append((0, round(py), W, H))
             top = py + (pad if gdn else 0.035 * H)
-            panel_content(x0, x1, top, (H - pad) if gdn else sy1, logo_h, 0.17 * W, (0, 0, W, py))
+            panel_content(x0, x1, top, (H - pad) if gdn else sy1, logo_h, start, (0, 0, W, py))
     else:                                                   # strip: plocha s logom a textom, tlačidlo na fotke
         roomy = h >= 200
-        pw = (0.42 if roomy else 0.52) * W
+        small = w < 400                                     # 320×100: tlačidlo pod nadpisom, fotka bez prekrytia
+        pw = (0.42 if roomy else 0.68 if small else 0.52) * W
         place_photo((pw, 0, W, H))
         info["boxes"].append((0, 0, round(pw), H))
         m = 0.10 * H if roomy else 0.12 * H
@@ -998,11 +1012,17 @@ def render_panel(banner, fmt, brand, client, photo):
             place_logo((m * 1.4, m, pw - m, m + logo_h))
             fit_or_report((m * 1.4, m + logo_h, pw - m, H - m), 0.30 * H, 1, 1, False, top_gap=0.35)
         else:                                               # logo vľavo, text vedľa
-            lw_box = 0.34 * pw
+            if small and button and sub:                    # na podnadpis aj tlačidlo nie je výška, tlačidlo má prednosť
+                drop_sub[0] = True
+                info["findings"].append(("INFO", f"podnadpis sa do formátu {fmt} nezmestil, banner je bez neho"))
+            lw_box = (0.30 if small else 0.34) * pw
             place_logo((m, m * 1.6, m + lw_box, H - m * 1.6))
-            fit_or_report((m + lw_box + 0.04 * pw, m, pw - m * 0.6, H - m), 0.40 * H, 2 if w < 400 else 1, 1, False)
-        if button:
-            bpx = round((0.11 if roomy else 0.17 if w >= 400 else 0.13) * H)
+            fit_or_report((m + lw_box + 0.04 * pw, m, pw - m * 0.6, H - m), (0.26 if small and button else 0.40) * H,
+                          2 if small else 1, 1, small and bool(button))
+            if small and on_photo:
+                info["findings"].append(("INFO", f"vo formáte {fmt} je tlačidlo na ploche, na malej fotke by zakrylo motív"))
+        if button and not small:
+            bpx = round((0.11 if roomy else 0.17) * H)
             btn_w, btn_h = button_size(bpx)
             if btn_w <= (W - pw) * 0.8:
                 draw_button(W - 0.03 * W - btn_w, (H - btn_h) / 2, bpx)

@@ -109,6 +109,11 @@ class Text(unittest.TestCase):
         # „s“ neostane na konci riadka, hoci by sa naň ešte zmestilo
         self.assertEqual(bm.wrap_lines("brána aj s montážou", 110, m, 3), ["brána aj", "s montážou"])
 
+    def test_wrap_binds_prepositions_only_when_asked(self):
+        m = lambda t: len(t) * 10
+        self.assertEqual(bm.wrap_lines("Brány na mieru", 85, m, 3), ["Brány na", "mieru"])
+        self.assertEqual(bm.wrap_lines("Brány na mieru", 85, m, 3, bm.PREPOSITIONS), ["Brány", "na mieru"])
+
     def test_fit_shrinks_until_it_fits(self):
         px, lines = bm.fit_text("Záhradné stoly", 200, 100, 60, 10, self.measure, max_lines=1)
         self.assertEqual(lines, ["Záhradné stoly"])
@@ -231,7 +236,7 @@ class SpecCheck(unittest.TestCase):
         got = {f: bm.panel_layout(size) for f, size in bm.FORMATS.items()}
         self.assertEqual(got["300x600"], "stacked")
         self.assertEqual(got["portrait"], "stacked")                     # 4:5 má plochu pod fotkou
-        self.assertEqual(got["square"], "side")
+        self.assertEqual(got["square"], "stacked")                       # vedľa plochy by bol motív odrezaný
         self.assertEqual(got["300x250"], "side")
         self.assertEqual(got["728x90"], "strip")
         gdn = {"kanal": "gdn", "bannery": [{"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "panel", "nadpis": "Nadpis",

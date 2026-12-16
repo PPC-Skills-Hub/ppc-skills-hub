@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.52 (16. 12. 2026)
+
+- **Bannery, šablóna `panel`:** tlačidlo má tučné písmo a biely text, predložka ostáva v riadku s ďalším slovom
+  („Brány / na mieru“), štvorec má plochu pod fotkou, aby motív nebol odrezaný, 320×100 má tlačidlo na ploche namiesto
+  na fotke a formáty 9:16 a 160×600 majú väčší text a menej prázdnej plochy.
+
 ## 1.0.51 (16. 12. 2026)
 
 - **Termín po lehote, ktorý mohol byť vybavený v rozhraní:** `terminy.py` (aj sekcia „Termíny“ dennej kontroly) pri
