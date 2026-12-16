@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.48 (16. 12. 2026)
+
+- **Nový príkaz `/koniec-dna`:** čo z dnešnej práce ešte nie je zapísané. Rozhodnutia z rozhovoru a medzery zo súborov
+  (`day_context.py`: zápis do účtu bez záznamu v logu, report bez odkazu, dátum v logu bez termínu, čakajúca fronta, termíny po
+  lehote, necommitnuté súbory) dá do očíslovanej tabuľky a zapíše len to, čo vyberieš.
+
 ## 1.0.47 (16. 12. 2026)
 
 - **História cien, viac Merchant Center:** zoznam patrí do nového poľa `price_merchant_ids`; `merchant_id` ostáva jedno číslo,
