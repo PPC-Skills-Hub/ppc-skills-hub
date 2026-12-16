@@ -1,11 +1,13 @@
 ---
-description: Koniec dňa – čo z dnešnej práce ešte nie je zapísané (log, brief, termíny, fronta), očíslované návrhy na výber a commit
+description: Koniec session – čo z práce v tomto rozhovore a z dnešných súborov ešte nie je zapísané (log, brief, termíny, fronta), očíslované návrhy na výber a commit
 ---
 
-Koniec dňa: $ARGUMENTS
+Koniec session: $ARGUMENTS
 
 Nájde, čo sa dnes rozhodlo alebo zistilo a ostalo len v rozhovore, navrhne, kam to zapísať, a zapíše len to, čo používateľ vyberie.
 $ARGUMENTS môže obsahovať klienta; bez neho ide o všetkých, na ktorých sa dnes pracovalo. Účty sa nečítajú ani nemenia.
+Spúšťa sa na konci každej session, v ktorej sa niečo rozhodlo, nie raz za deň: rozhodnutia z rozhovoru vidí len tá session.
+Ďalší beh v ten istý deň nenavrhne, čo už je v logu, briefe alebo termínoch zapísané.
 
 ## 1. Zber (dva nezávislé zdroje)
 

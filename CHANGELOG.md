@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.50 (16. 12. 2026)
+
+- **`/koniec-dna` sa volá `/koniec-session`:** spúšťa sa na konci každej session, v ktorej sa niečo rozhodlo, nie raz za deň.
+  Rozhodnutia z rozhovoru vidí len tá session; ďalší beh v ten istý deň nenavrhne, čo už je zapísané.
+
 ## 1.0.49 (16. 12. 2026)
 
 - **Kratší CLAUDE.md (89 kB → 47 kB):** súbor sa načíta do každého rozhovoru. Pravidlá ostali, opisy sa presunuli tam,

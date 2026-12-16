@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Koniec dňa: čo sa dnes urobilo a nie je zapísané
-================================================
+Koniec session: čo sa dnes urobilo a nie je zapísané
+====================================================
 
 ÚČEL
-    Podklad pre príkaz /koniec-dna. Claude vie, čo sa riešilo v jeho rozhovore; čo sa stalo v iných session, v aplikácii
+    Podklad pre príkaz /koniec-session. Claude vie, čo sa riešilo v jeho rozhovore; čo sa stalo v iných session, v aplikácii
     alebo skriptom, vidno len v súboroch. Skript ich prejde a vypíše medzery:
       - zápis do účtu (operations/api-zapisy/) bez dnešného záznamu v logu klienta,
       - dnešný report klienta, na ktorý log neodkazuje,
@@ -170,7 +170,7 @@ LABELS = [("zapisy_bez_logu", "Zápis do účtu bez záznamu v logu"), ("reporty
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Koniec dňa: čo sa urobilo a nie je zapísané")
+    ap = argparse.ArgumentParser(description="Koniec session: čo sa dnes urobilo a nie je zapísané")
     ap.add_argument("--client")
     ap.add_argument("--date", type=date.fromisoformat, default=date.today())
     ap.add_argument("--json", action="store_true", dest="as_json")
@@ -184,7 +184,7 @@ def main() -> int:
     if args.as_json:
         print(json.dumps({"klienti": data, "necommitnute": dirty, "nepushnute": ahead}, ensure_ascii=False, default=str))
         return 0
-    print(f"# Koniec dňa {args.date.day}. {args.date.month}. {args.date.year}\n")
+    print(f"# Koniec session: práca {args.date.day}. {args.date.month}. {args.date.year}\n")
     worked = [n for n, g in data.items() if g["pracovalo_sa"]]
     print("Pracovalo sa na: " + (", ".join(worked) or "žiadnom klientovi (podľa súborov)") + ".")
     idle = {n: g for n, g in data.items() if not g["pracovalo_sa"]}

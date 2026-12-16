@@ -131,7 +131,7 @@ Priečinky v `operations/` plní skript, ktorý ich opisuje vo svojej hlavičke;
   hovorí rozcestník „Voľná otázka na účet“. Pravidlá k príkazom:
   - `/rsa-review`: klientovi bez skupín posolstva nadpisov (`operations/rsa-review/<klient>.csv`) ich pri najbližšej práci
     na jeho textoch zaraď podľa playbooku a oznám to používateľovi v zhrnutí.
-  - `/koniec-dna`: ponúkni ho, keď používateľ končí prácu.
+  - `/koniec-session`: ponúkni ho, keď používateľ končí prácu alebo zatvára rozhovor, v ktorom sa niečo rozhodlo.
   - `/mesacny-komentar`: stránku reportu pre klienta (`scripts/report_page.py`) zverejni len na pokyn.
   - `/ai-max` a `/incrementality` sú **vo vývoji**, povedz to; plný test inkrementality s vypnutím kampaní (`plan`) len
     na požiadanie.

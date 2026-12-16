@@ -1,4 +1,4 @@
-"""Koniec dňa (scripts/day_context.py): dnešné záznamy logu, úlohy bez termínu, zápisy bez logu. Bez súborov a gitu."""
+"""Koniec session (scripts/day_context.py): dnešné záznamy logu, úlohy bez termínu, zápisy bez logu. Bez súborov a gitu."""
 import sys
 import unittest
 from datetime import date
