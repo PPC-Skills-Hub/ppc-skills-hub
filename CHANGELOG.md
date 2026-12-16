@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.56 (17. 12. 2026)
+
+- **Bannery, šablóna `blok`:** `rezim: contain` nechá produkt na bielom pozadí celý na jemnom farebnom podklade, rovnako
+  ako v šablóne `produkt`. Podnadpis môže mať dva riadky a predložka ostáva v riadku s ďalším slovom.
+
 ## 1.0.55 (17. 12. 2026)
 
 - **Bannery, šablóna `produkt`:** štítok je v akcentovej farbe brand manuálu, aby sa líšil od tlačidla (pole

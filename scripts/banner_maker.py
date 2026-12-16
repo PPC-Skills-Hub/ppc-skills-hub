@@ -323,10 +323,12 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
                 out.append(("POZOR", bid, f"pole {key} číta len šablóna panel"))
         if b.get("stitok_farba") and b["stitok_farba"] not in brand.get("farby", {}):
             out.append(("CHYBA", bid, f"stitok_farba {b['stitok_farba']!r} v brand.json nie je"))
-        for key in PRODUCT_FIELDS + ("podklad", "stitok_farba"):
+        if b.get("podklad") and ov not in ("blok", "produkt"):
+            out.append(("POZOR", bid, "pole podklad čítajú len šablóny blok a produkt"))
+        for key in PRODUCT_FIELDS + ("stitok_farba",):
             if b.get(key) and ov != "produkt":
                 out.append(("POZOR", bid, f"pole {key} číta len šablóna produkt"))
-        if ov == "produkt" and b.get("podklad") and not (b["podklad"] in brand.get("farby", {}) or norm_hex(b["podklad"])):
+        if b.get("podklad") and not (b["podklad"] in brand.get("farby", {}) or norm_hex(b["podklad"])):
             out.append(("CHYBA", bid, f"podklad {b['podklad']!r} nie je farba z brand.json ani #rrggbb"))
         if ov == "produkt" and (b.get("cena_povodna") or b.get("cena_poznamka")) and not b.get("cena"):
             out.append(("CHYBA", bid, "cena_povodna a cena_poznamka potrebujú pole cena"))
@@ -654,6 +656,27 @@ def render(banner, fmt, brand, client, photo):
     return canvas.convert("RGB"), info
 
 
+def tint_rgb(banner, colors, paper, main):
+    """Farba podkladu pod produktom: pole podklad (farba manuálu alebo #rrggbb), inak jemný odtieň hlavnej farby."""
+    tint = banner.get("podklad")
+    return hex_rgb(norm_hex(colors.get(tint, tint))) if tint else mix(paper, main, PRODUCT_TINT)
+
+
+def product_on_tint(src, size, area_in, tint):
+    """Produkt na bielom pozadí celý do plochy area_in na farebnom podklade veľkosti size. Biele okraje sa odstrihnú
+    a fotka sa vynásobí farbou podkladu, netreba ju vyrezávať. Vracia (obrázok, mierka, text chyby alebo None)."""
+    from PIL import Image, ImageChops
+    size = tuple(round(v) for v in size)
+    diff = ImageChops.difference(src, Image.new("RGB", src.size, (255, 255, 255))).convert("L")
+    cut = src.crop(diff.point(lambda v: 255 if v > 12 else 0).getbbox() or (0, 0) + src.size)
+    target, scale = contain_box(cut.size, area_in)
+    layer = Image.new("RGB", size, (255, 255, 255))
+    layer.paste(cut.resize((target[2] - target[0], target[3] - target[1]), Image.LANCZOS), target[:2])
+    problem = ("rezim contain potrebuje fotku produktu na bielom pozadí, táto ju nemá: vznikol by rám. Použi rezim cover"
+               if edge_diff(src, (255, 255, 255)) > EDGE_DIFF_WARN else None)
+    return ImageChops.multiply(layer, Image.new("RGB", size, tint)), scale, problem
+
+
 def render_blok(banner, fmt, brand, client, photo):
     """Šablóna blok: fotka cez plochu, logo na ploche vo farbe pozadia, text a voliteľné tlačidlo na ploche
     v primárnej farbe, plochy so šikmou hranou. Rozloženie podľa pomeru strán (blok_layout). Kreslí sa vo
@@ -682,8 +705,19 @@ def render_blok(banner, fmt, brand, client, photo):
     sub = banner.get("podnadpis")
     fill_p, fill_w = hex_rgb(primary) + (255,), hex_rgb(paper) + (255,)
 
-    def place_photo(box):
+    def place_photo(box, inner):
+        """Fotka do box; pri rezime contain produkt celý do inner (časť, ktorú neprekrývajú šikmé plochy)."""
         x0, y0, x1, y1 = (round(v) for v in box)
+        if banner.get("rezim") == "contain":
+            m = 0.06 * min(inner[2] - inner[0], inner[3] - inner[1])
+            area_in = (inner[0] - x0 + m, inner[1] - y0 + m, inner[2] - x0 - m, inner[3] - y0 - m)
+            image, scale, problem = product_on_tint(src, (x1 - x0, y1 - y0), area_in, tint_rgb(banner, colors, paper, primary))
+            canvas.paste(image, (x0, y0))
+            info["scale"] = scale / k
+            info["photo_box"] = (0, 0, w, h)
+            if problem:
+                info["findings"].append(("CHYBA", problem))
+            return
         crop, scale = cover_box(src.size, (x1 - x0, y1 - y0), focus)
         canvas.paste(src.crop(crop).resize((x1 - x0, y1 - y0), Image.LANCZOS), (x0, y0))
         info["scale"] = scale / k
@@ -721,9 +755,10 @@ def render_blok(banner, fmt, brand, client, photo):
             btn_h = round(bpx * 2.3) if button else 0
             spx = max(round(px * 0.62), round(min_px))
             text_w = bw - (btn_w + px if button and button_right else 0)
-            lines = wrap_lines(banner["nadpis"], text_w, head_at(px), max_lines)
-            sub_ok = not sub or text_at(spx)(sub) <= text_w
-            total = (len(lines) * px * 1.16 if lines else 0) + (spx * 1.5 if sub else 0)
+            lines = wrap_lines(banner["nadpis"], text_w, head_at(px), max_lines, PREPOSITIONS)
+            subs = wrap_lines(sub, text_w, text_at(spx), 2, PREPOSITIONS) if sub else []
+            sub_ok = subs is not None
+            total = (len(lines) * px * 1.16 if lines else 0) + (len(subs) * spx * 1.25 + spx * 0.25 if subs else 0)
             if button and not button_right:
                 total += btn_h + px * gap
             if lines and sub_ok and total <= bh and btn_w <= bw and btn_h <= bh:
@@ -749,10 +784,11 @@ def render_blok(banner, fmt, brand, client, photo):
         info["text_px"].append(px / k)
         if sub:
             sfont = load_font(brand, client, "text", spx)
-            sub_x = round(mid - sfont.getlength(sub) / 2) if center else x0
-            draw.text((sub_x, round(yy + spx * 0.15)), sub, font=sfont, fill=hex_rgb(ink) + (255,))
-            tw = max(tw, sfont.getlength(sub))
-            yy += spx * 1.5
+            for i, line in enumerate(subs):
+                sub_x = round(mid - sfont.getlength(line) / 2) if center else x0
+                draw.text((sub_x, round(yy + spx * (0.15 + i * 1.25))), line, font=sfont, fill=hex_rgb(ink) + (255,))
+                tw = max(tw, sfont.getlength(line))
+            yy += len(subs) * spx * 1.25 + spx * 0.25
             info["text_px"].append(spx / k)
         tx0 = round(mid - tw / 2) if center else x0
         info["content_boxes"].append((tx0, y, round(tx0 + tw), round(yy)))
@@ -780,7 +816,7 @@ def render_blok(banner, fmt, brand, client, photo):
             panel = (0.58 if button else 0.64) * H
         else:
             panel = (0.60 if tall else 0.53) * H
-        place_photo((0, top - slant, W, panel + slant))
+        place_photo((0, top - slant, W, panel + slant), (0, top + slant / 2, W, panel - slant / 2))
         draw.polygon([(0, 0), (W, 0), (W, top + slant / 2), (0, top - slant / 2)], fill=fill_w)
         # obe šikmé hrany idú rovnakým smerom: zľava doprava nadol
         draw.polygon([(0, panel - slant / 2), (W, panel + slant / 2), (W, H), (0, H)], fill=fill_p)
@@ -794,7 +830,7 @@ def render_blok(banner, fmt, brand, client, photo):
         slant = 0.10 * H
         pw = 0.60 * W                                       # stred šikmej hrany ľavej plochy
         edge = lambda y: pw + slant / 2 - slant * y / H     # x šikmej hrany vo výške y
-        place_photo((pw - slant, 0, W, H))
+        place_photo((pw - slant, 0, W, H), (pw + slant / 2, 0, W, H))
         logo_h = 0.13 * H
         strip = ly0 + logo_h + 0.05 * H
         tilt = 0.03 * H
@@ -817,7 +853,7 @@ def render_blok(banner, fmt, brand, client, photo):
         slant = 0.35 * H
         lw_box = min(0.24 * W, 3.4 * H)
         px0 = 0.50 * W if button or sub else 0.56 * W       # stred šikmej hrany pravej plochy
-        place_photo((lw_box - slant, 0, px0 + slant, H))
+        place_photo((lw_box - slant, 0, px0 + slant, H), (lw_box + slant / 2, 0, px0 - slant / 2, H))
         draw.polygon([(0, 0), (lw_box + slant / 2, 0), (lw_box - slant / 2, H), (0, H)], fill=fill_w)
         draw.polygon([(px0 + slant / 2, 0), (W, 0), (W, H), (px0 - slant / 2, H)], fill=fill_p)
         info["boxes"] += [(0, 0, round(lw_box), H), (round(px0), 0, W, H)]
@@ -1114,7 +1150,7 @@ def render_produkt(banner, fmt, brand, client, photo):
     parametrov, cenou a tlačidlom. Text sa pod čitateľnú veľkosť nezmenšuje: čo sa nezmestí, vynechá sa v poradí
     parametre, štítok, tlačidlo. Názov a cena s poznámkou ostávajú vždy. Produkt na bielom pozadí (rezim contain)
     dostane jemný farebný podklad násobením, bez vyrezávania. Vracia (obrázok RGB, info) ako render."""
-    from PIL import Image, ImageChops, ImageDraw
+    from PIL import Image, ImageDraw
     w, h = FORMATS[fmt]
     k = 2 if min(w, h) >= 600 else 4
     W, H = w * k, h * k
@@ -1148,24 +1184,16 @@ def render_produkt(banner, fmt, brand, client, photo):
         x0, y0, x1, y1 = (round(v) for v in box)
         size = (x1 - x0, y1 - y0)
         if banner.get("rezim") == "contain":
-            # biele pozadie fotky sa odstrihne, aby bol produkt čo najväčší, a vynásobí sa farbou podkladu
-            diff = ImageChops.difference(src, Image.new("RGB", src.size, (255, 255, 255))).convert("L")
-            bbox = diff.point(lambda v: 255 if v > 12 else 0).getbbox() or (0, 0) + src.size
-            cut = src.crop(bbox)
-            tint = banner.get("podklad")
-            tint = (hex_rgb(norm_hex(colors.get(tint, tint))) if tint else mix(paper, main, PRODUCT_TINT))
             m = 0.07 * min(size)
             top = m                                         # pri úzkej ploche alebo širokom logu začína produkt až pod logom
             wide_logo = (logo_size(size) or (0, 1))[0] >= 1.6 * (logo_size(size) or (0, 1))[1]
             if (wide_logo or size[0] < 1.5 * size[1]) and banner.get("logo") != "none":
                 top += logo_space(size) + (0.02 * H if gdn else max(0, 0.05 * H - y0))
-            target, scale = contain_box(cut.size, (m, top, size[0] - m, size[1] - m))
-            layer = Image.new("RGB", size, (255, 255, 255))
-            layer.paste(cut.resize((target[2] - target[0], target[3] - target[1]), Image.LANCZOS), target[:2])
-            canvas.paste(ImageChops.multiply(layer, Image.new("RGB", size, tint)), (x0, y0))
-            if edge_diff(src, (255, 255, 255)) > EDGE_DIFF_WARN:
-                info["findings"].append(("CHYBA", "rezim contain potrebuje fotku produktu na bielom pozadí, táto ju "
-                                                  "nemá: vznikol by rám. Použi rezim cover"))
+            image, scale, problem = product_on_tint(src, size, (m, top, size[0] - m, size[1] - m),
+                                                    tint_rgb(banner, colors, paper, main))
+            canvas.paste(image, (x0, y0))
+            if problem:
+                info["findings"].append(("CHYBA", problem))
         else:
             crop, scale = cover_box(src.size, size, tuple(banner.get("stred", (0.5, 0.5))))
             canvas.paste(src.crop(crop).resize(size, Image.LANCZOS), (x0, y0))

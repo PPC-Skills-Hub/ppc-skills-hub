@@ -78,7 +78,8 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
 - `blok`: šablóna s výraznejším rozložením. Fotka cez plochu, logo na ploche vo farbe pozadia, nadpis (voliteľne
   podnadpis a `tlacidlo`) na ploche v primárnej farbe, plochy so šikmou hranou. Rozloženie si vyberie podľa pomeru
   strán: na výšku a štvorec logo hore a text dole, na šírku text vľavo a fotka vpravo, úzky pás logo, fotka, text.
-  `rezim` sa pri nej nepoužíva (fotka sa vždy orezáva), `stred` áno. Potrebuje farebné logo čitateľné na pozadí.
+  Fotku orezáva podľa `stred`; produkt na bielom pozadí nechá celý `rezim: contain` na jemnom farebnom podklade
+  (`podklad` farbu zmení). Potrebuje farebné logo čitateľné na pozadí.
   Logo dáva vo formátoch PMax a Demand Gen vyššie než bezpečná zóna (5 % od horného okraja, v 9:16 8 %), aby
   nebolo utopené pod prázdnym pásom; text v zóne ostáva. Kontrola to uvedie ako INFO: kde Google obrázok oreže
   alebo prekryje ovládaním, môže byť logo odrezané či zakryté.
