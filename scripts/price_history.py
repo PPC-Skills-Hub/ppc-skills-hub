@@ -38,6 +38,8 @@ REPORT
 NASTAVENIE
     Účty z operations/daily-check-config.json, ktoré majú produkty v shopping_product (prístup do MC netreba).
     Benchmark cez service account Merchant API (scripts/merchant_api.py); bez prístupu k MC sa ukladá len naša cena.
+    Účet s poľom `merchant_id` ukladá a hodnotí len ceny z tohto Merchant Center: účet Google Ads vidí aj produkty
+    ďalších prepojených MC (iný trh toho istého klienta), ktoré neinzeruje. Viac MC sa zapíše ako zoznam.
     Skript LEN ČÍTA účty, zapisuje iba do operations/ceny/.
 """
 
@@ -114,6 +116,18 @@ def diff(last: dict, own: dict, market: dict, today: str) -> list[dict]:
         if old is None or abs(info["price"] / old - 1) * 100 >= BENCHMARK_MIN_PCT:
             row(k, MARKET, old, info["price"], info)
     return rows
+
+
+def own_merchants(account: dict) -> set[str]:
+    """Merchant Center účtu z konfigurácie (hodnota alebo zoznam); prázdna množina = bez obmedzenia."""
+    value = account.get("merchant_id") or []
+    return {str(v) for v in (value if isinstance(value, list) else [value])}
+
+
+def only_own(rows: list[dict], account: dict) -> list[dict]:
+    """Riadky histórie z Merchant Center účtu. Keď z neho žiadny nie je (zmenené alebo zle zapísané ID), všetky."""
+    mcs = own_merchants(account)
+    return [r for r in rows if r["mc"] in mcs] or rows if mcs else rows
 
 
 def state_at(rows: list[dict], day: str) -> dict[tuple, float | None]:
@@ -344,7 +358,7 @@ def append_rows(path: Path, rows: list[dict]) -> None:
 
 def price_summary(client: str, ga, customer_id: str, start: date, end: date, prefix: str | None = None) -> list[str]:
     """Výklad pre performance_drivers.py: ceny na začiatku a na konci obdobia, váhy z nákladov obdobia."""
-    rows = load_rows(history_path(client))
+    rows = only_own(load_rows(history_path(client)), next(iter(load_accounts(client)), {}))
     if not rows:
         return []
     s = summarize(rows, start.isoformat(), end.isoformat(),
@@ -374,6 +388,13 @@ def cmd_snapshot(args) -> int:
         if not own:
             continue
         market, notes = {}, []
+        mcs = own_merchants(account)
+        if mcs:
+            if mine := {k: v for k, v in own.items() if k[0] in mcs}:
+                own = mine
+            else:
+                notes.append(f"z merchant_id {', '.join(sorted(mcs))} účet nevidí žiadny produkt, ukladám všetky; over konfiguráciu")
+                mcs = set()
         for mc in sorted({k[0] for k in own}) if session else []:
             if mc not in market_cache:
                 try:
@@ -383,7 +404,8 @@ def cmd_snapshot(args) -> int:
                     notes.append(f"benchmark MC {mc} nedostupný ({str(exc).splitlines()[0][:80]})")
             market.update(market_cache[mc])
         path = history_path(account["client"])
-        last = last_values(load_rows(path))
+        # cudzie MC aj z histórie: inak by sa jeho produkty dnes zapísali ako zmiznuté
+        last = {k: v for k, v in last_values(load_rows(path)).items() if not mcs or k[0] in mcs}
         for mc in sorted({k[0] for k in own}) if session else []:
             known = sum(1 for k, v in last.items() if k[0] == mc and k[3] == MARKET and v is not None)
             got = len(market_cache.get(mc, {}))
@@ -404,7 +426,7 @@ def cmd_report(args) -> int:
         print(f"Klient '{args.client}' nie je v konfigurácii.")
         return 1
     account = accounts[0]
-    rows = load_rows(history_path(account["client"]))
+    rows = only_own(load_rows(history_path(account["client"])), account)
     if not rows:
         print(f"História cien pre {account['client']} zatiaľ nie je ({history_path(account['client']).relative_to(ROOT)}).")
         return 1

@@ -6,9 +6,14 @@ kmitanie benchmarku nie je zmena, posun úrovne áno. Bežia bez API a bez zápi
     .venv/bin/python -m unittest discover -s tests -v
 """
 
+import contextlib
+import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -109,6 +114,43 @@ class SummarizeTest(unittest.TestCase):
     def test_empty_history(self):
         self.assertEqual(ph.summary_lines(ph.summarize([], "2026-11-01", "2026-11-30", {})),
                          ["História cien pre klienta zatiaľ nie je (operations/ceny/)."])
+
+
+class OwnMerchantTest(unittest.TestCase):
+    """Účet vidí aj produkty iného prepojeného Merchant Center (iný trh); ukladá a hodnotí sa len vlastné."""
+    OTHER = "999"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "k.csv"
+        ph.append_rows(self.path, ph.diff({}, {A: info("PAR_A", 10), (self.OTHER, "SK", "x"): info("X", 100)}, {}, "2026-12-01"))
+
+    def snapshot(self, merchant_id, own):
+        account = {"client": "k", "customer_id": "1", "merchant_id": merchant_id}
+        with mock.patch.object(ph, "load_accounts", lambda c=None: [account]), mock.patch.object(ph, "google_ads", lambda a: None), \
+             mock.patch.object(ph, "fetch_own", lambda ga, cid: own), mock.patch.object(ph, "history_path", lambda c: self.path), \
+             mock.patch.dict(sys.modules, {"merchant_api": None}), contextlib.redirect_stdout(io.StringIO()) as out:
+            ph.cmd_snapshot(SimpleNamespace(client="k", quiet=False))
+        return ph.load_rows(self.path)[2:], out.getvalue()
+
+    def test_foreign_feed_is_skipped_without_gone_rows(self):
+        own = {A: info("PAR_A", 12), (self.OTHER, "SK", "x"): info("X", 101)}
+        rows, _ = self.snapshot(MC, own)
+        self.assertEqual([(r["mc"], r["po"]) for r in rows], [(MC, "12.00")])
+
+    def test_without_id_or_with_wrong_id_everything_stays(self):
+        own = {A: info("PAR_A", 12), (self.OTHER, "SK", "x"): info("X", 101)}
+        self.assertEqual(len(self.snapshot("", own)[0]), 2)
+        rows, text = self.snapshot("123", {A: info("PAR_A", 13)})
+        self.assertIn("over konfiguráciu", text)
+        self.assertIn("13.00", [r["po"] for r in rows])
+
+    def test_report_rows(self):
+        rows = ph.load_rows(self.path)
+        self.assertEqual({r["mc"] for r in ph.only_own(rows, {"merchant_id": MC})}, {MC})
+        self.assertEqual(len(ph.only_own(rows, {"merchant_id": [MC, self.OTHER]})), 2)
+        self.assertEqual(len(ph.only_own(rows, {})), 2)
 
 
 class MarketNoiseTest(unittest.TestCase):

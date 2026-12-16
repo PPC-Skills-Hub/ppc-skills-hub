@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.46 (16. 12. 2026)
+
+- **História cien:** účet s vyplneným `merchant_id` ukladá a hodnotí len ceny zo svojho Merchant Center. Dovtedy sa k nemu ukladal
+  aj feed iného prepojeného trhu. Staršie záznamy ostávajú, v reportoch sa nepoužijú. Viac Merchant Center sa zapíše ako zoznam.
+
 ## 1.0.45 (16. 12. 2026)
 
 - **Čo urobili zmeny cien (`price_impact.py`):** kliky, nákupy a hodnota 7 dní pred zmenou ceny a po nej oproti produktom toho istého
