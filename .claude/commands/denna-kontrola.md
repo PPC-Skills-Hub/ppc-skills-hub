@@ -98,8 +98,8 @@ v logu; na inom počítači podľa používateľa), spusti pre každý vynechan�
    skontrolovať nepodarilo: nemajú nálezy, ale to neznamená, že sú v poriadku.
    Na počítači kolegu je častou príčinou, že jeho Google účet k účtu nemá prístup (chyba oprávnenia v reporte):
    povedz to a odporuč `--client` so svojimi klientmi alebo prístup od správcu účtu, nie opravu skriptu.
-2. **Nálezy** od KRITICKÝCH po STREDNÉ, po klientoch. Pri každom povedz, čo znamená (typy sú v `CLAUDE.md`, „Denná
-   kontrola účtov“, a v hlavičke `scripts/daily_check.py`), či trvá z predchádzajúcich dní (`clients/<klient>/reports/dailycheck/`)
+2. **Nálezy** od KRITICKÝCH po STREDNÉ, po klientoch. Pri každom povedz, čo znamená (typy, prahy a ich pôvod sú
+   v hlavičke `scripts/daily_check.py`), či trvá z predchádzajúcich dní (`clients/<klient>/reports/dailycheck/`)
    a čo overiť ďalej (napr. `CONV_DROP` → GA4 riadok v náleze a `scripts/shift_suspects.py --client <klient>`;
    `EXTERNAL` → kto a čo v `change_event`; `OFFLINE_UPLOAD` → kód chyby v náleze, diagnostika akcie v Ads a oprava
    v nástroji, ktorý upload posiela, napr. serverové meranie, CRM; v Ads sa nič nemení; `ACCESS_CHANGE` → over u klienta,

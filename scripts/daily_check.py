@@ -46,7 +46,8 @@ Denná kontrola účtov (pulz účtu)
                      5 konverziami za 30 dní, účet bez konverzií v celom okne (to je CONV_DROP) a kampane na dosah.
                      Prahy: thresholds.spend_no_conv_* v konfigurácii
       LOW_UTIL       kampaň dlhodobo nečerpá rozpočet
-      BUDGET_LIMITED kampaň brzdená rozpočtom (Lost IS budget) — príležitosť, nie problém
+      BUDGET_LIMITED kampaň brzdená rozpočtom (Lost IS budget) — príležitosť, nie problém. Prah budget_lost_is_pct
+                     (20 % za 7 dní) je ten istý ako v budget_advisor.py; pri zmene zmeň oba (zjednotené 24. 11. 2026)
       AD_DISAPPROVED zamietnuté reklamy v bežiacej kampani (kritické, ak sú zamietnuté všetky)
       AD_LIMITED     reklamy bežia s obmedzením
       KEYWORD_DISAPPROVED  zamietnuté kľúčové slová (s dôvodom zamietnutia); KEYWORD_LIMITED (INFO): schválené s obmedzením

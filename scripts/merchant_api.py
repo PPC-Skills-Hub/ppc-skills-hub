@@ -21,6 +21,16 @@ Použitie:
 Príklad reportu:
   python3 scripts/merchant_api.py report 100000001 \
     "SELECT id, offer_id, title, price, benchmark_price, report_country_code FROM price_competitiveness_product_view"
+
+Reporty a ich limity:
+  - Tabuľky: price_competitiveness_product_view, price_insights_product_view, best_sellers_product_cluster_view,
+    best_sellers_brand_view, product_performance_view.
+  - Cenové benchmarky sa párujú cez GTIN: produkt bez GTIN riadok nemá. Market-insight tabuľky majú v MC vlastnú
+    spôsobilosť. Dáta feedu majú oneskorenie.
+  - Pri zamietnutiach rozhoduje stav pre SHOPPING_ADS (issues ho označí ⛔); schválenie „len pre Display“ znamená,
+    že v Shoppingu produkt nebeží.
+  - Pod jedným feed labelom môže byť viac dátových zdrojov (dve aplikácie e-shopu, iný trh): produkty páruj podľa
+    dataSource, nie len podľa feed labelu a ID.
 """
 import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_guard.py)
 import json

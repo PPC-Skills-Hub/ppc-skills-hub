@@ -83,7 +83,10 @@ Google používa aj popisy produktov na matchovanie dopytov — nie len titulky.
 ### Doplnkový feed v Google Sheets (úpravy feedu)
 
 Úpravy feedu (titulky, `brand`, `identifier_exists`, popisy, custom labels) robíme **primárne cez doplnkový feed
-v Google Sheets**. Mergado len v nevyhnutnosti, je to platený nástroj. V Merchant Center pripája Sheet ako doplnkový zdroj
+v Google Sheets**. Mergado len v nevyhnutnosti, je to platený nástroj: keď Sheets technicky nestačí (pravidlo nad celým feedom, ktoré
+sa musí meniť s každým novým produktom). Sheet priprav rovno, nepýtaj sa, či Mergado. Sheet patrí do priečinka klienta
+na zdieľanom Disku, nie do koreňa Disku. Nový Google Sheet má locale `sk_SK`: vo vzorcoch bodkočiarka, prvý hárok
+„Hárok1“. V Merchant Center pripája Sheet ako doplnkový zdroj
 k primárnemu feedu používateľ (service account má v MC len čítanie).
 
 **Pripojenie v Merchant Center (Next):**

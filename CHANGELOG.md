@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.49 (16. 12. 2026)
+
+- **Kratší CLAUDE.md (89 kB → 47 kB):** súbor sa načíta do každého rozhovoru. Pravidlá ostali, opisy sa presunuli tam,
+  kde už boli alebo kam patria: typy nálezov dennej kontroly do hlavičky `daily_check.py`, význam polí účtu do `_comment`
+  v `daily-check-config.json`, reporty Merchant API do hlavičky `merchant_api.py`, ukážky kódu a bežné GAQL dotazy do
+  nového `references/gaql-dotazy.md`, umiestnenie a locale Sheetu doplnkového feedu do Shopping skillu. Rozcestník
+  „Voľná otázka na účet“ je tabuľka otázka → playbook → skript.
+- **Aby znova nenarástol:** nová funkcia dostane v CLAUDE.md najviac dva riadky, detail ide do hlavičky skriptu
+  a playbooku; `tests/test_claude_md_size.py` stráži 50 KiB.
+
 ## 1.0.48 (16. 12. 2026)
 
 - **Nový príkaz `/koniec-dna`:** čo z dnešnej práce ešte nie je zapísané. Rozhodnutia z rozhovoru a medzery zo súborov
