@@ -61,7 +61,9 @@ FORMATS.update(GDN_FORMATS)
 FILE_PREFIX.update({k: f"gdn-{k}" for k in GDN_FORMATS})
 GDN_MAX_BYTES = 150 * 1024
 BUTTON_RADIUS = 0.45                    # zaoblenie tlačidla ako podiel zaoblenia z manuálu (rohy)
-GDN_MIN_TEXT_PX = 10                    # najmenšie písmo v malom banneri (naša hodnota)
+GDN_MIN_TEXT_PX = 12                    # najmenšie písmo v nahrávanom banneri, vo všetkých šablónach (naša hodnota)
+COMPACT_LOGO = 1.6                      # logo s menším pomerom strán (štvorcové, okrúhle) sa kreslí vyššie,
+COMPACT_LOGO_GROW = 1.55                # inak by pri rovnakej výške vyšlo oproti logu na šírku drobné
 CHANNEL_FORMATS = {"pmax": ("landscape", "square", "portrait"),
                    "demand-gen": ("landscape", "square", "portrait", "vertical"),
                    "gdn": tuple(GDN_FORMATS)}
@@ -92,8 +94,6 @@ CONTRAST_LARGE, LARGE_TEXT_PX = 3.0, 24  # WCAG AA pre veľký text
 JPEG_QUALITY = 92
 TEMPLATES = ("blok", "panel", "produkt")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
 PRODUCT_FIELDS = ("stitok", "cena", "cena_povodna", "cena_poznamka")      # polia len pre šablónu produkt
-PRODUCT_MIN_PX = 12                     # šablóna produkt: najmenšie písmo v nahrávanom banneri; čo sa s ním nezmestí,
-                                        # sa vynechá (naša hodnota, prísnejšia než GDN_MIN_TEXT_PX)
 PRODUCT_WEIGHT = 700                    # váha názvu a ceny, keď je písmo nadpisu variabilné (inak váha z manuálu)
 CUT_TINT = 0.30                         # to isté pri vyrezanom produkte (rezim vyrez)
 CUT_WHITE = 14                          # rozdiel od bielej (0–255), do ktorého je bod pozadie
@@ -434,6 +434,12 @@ def logo_image(brand, client, background_rgb, square=False):
     if not options:
         return None
     return min(options, key=lambda im: logo_lost(im, background_rgb))
+
+
+def logo_grow(brand, client, background_rgb):
+    """Násobok výšky loga podľa tvaru: štvorcové a okrúhle logo vyššie (COMPACT_LOGO_GROW), na šírku 1."""
+    logo = logo_image(brand, client, background_rgb)
+    return COMPACT_LOGO_GROW if logo is not None and logo.width / logo.height < COMPACT_LOGO else 1.0
 
 
 def logo_lost_on(brand, client, background_rgb):
@@ -860,10 +866,10 @@ def render_blok(banner, fmt, brand, client, photo):
     if layout == "stacked":
         tall = W / H < 0.6
         slant = 0.075 * W
-        logo_h = (0.055 if tall else 0.085) * H
+        logo_h = (0.055 if tall else 0.085) * H * logo_grow(brand, client, hex_rgb(paper))
         top = ly0 + logo_h + 0.03 * H                       # stred šikmej hrany horného pásu
         if fmt == "vertical":                               # 9:16: obsah končí v 80 % výšky, plocha začína čo najnižšie
-            panel = (0.54 if button else 0.58) * H
+            panel = 0.54 * H
         elif fmt in CHANNEL_FORMATS["demand-gen"]:          # bez tlačidla menšia plocha v prospech fotky
             panel = (0.58 if button else 0.64) * H
         else:
@@ -876,14 +882,14 @@ def render_blok(banner, fmt, brand, client, photo):
         place_logo((sx0, ly0, sx1, ly0 + logo_h))
         inset = sx0                                         # text má celú šírku bezpečnej zóny
         # vysoký formát: nadpis aj tlačidlo na stred a tlačidlo ďalej od textu; inak tlačidlo vpravo pod textom
-        place_text((inset, panel + slant / 2 + 0.02 * H, sx1, sy1), 0.085 * short, 4,
+        place_text((inset, panel + slant / 2 + 0.02 * H, sx1, sy1), (0.14 if W / H < 0.35 else 0.12 if fmt == "vertical" else 0.085) * short, 4,
                    button_align="center" if tall else "right", gap=1.5 if tall else 0.7, center=tall)
     elif layout == "side":
         slant = 0.10 * H
         pw = 0.60 * W                                       # stred šikmej hrany ľavej plochy
         edge = lambda y: pw + slant / 2 - slant * y / H     # x šikmej hrany vo výške y
         place_photo((pw - slant, 0, W, H), (pw + slant / 2, 0, W, H))
-        logo_h = 0.13 * H
+        logo_h = 0.13 * H * min(1.35, logo_grow(brand, client, hex_rgb(paper)))
         strip = ly0 + logo_h + 0.05 * H
         tilt = 0.03 * H
         draw.polygon([(0, 0), (edge(0), 0), (edge(H), H), (0, H)], fill=fill_p)
@@ -909,7 +915,7 @@ def render_blok(banner, fmt, brand, client, photo):
         draw.polygon([(0, 0), (lw_box + slant / 2, 0), (lw_box - slant / 2, H), (0, H)], fill=fill_w)
         draw.polygon([(px0 + slant / 2, 0), (W, 0), (W, H), (px0 - slant / 2, H)], fill=fill_p)
         info["boxes"] += [(0, 0, round(lw_box), H), (round(px0), 0, W, H)]
-        place_logo((sx0, sy0 + 0.08 * H, lw_box - slant / 2 - 0.01 * W, sy1 - 0.08 * H))
+        place_logo((max(sx0, 0.018 * W), sy0 + 0.08 * H, lw_box - slant / 2 - 0.01 * W, sy1 - 0.08 * H))
         roomy = h >= 200                                    # vysoký pás: tlačidlo pod textom, písmo môže byť väčšie
         right = W - 0.045 * W if roomy else sx1            # vysoký pás: širší pravý okraj, nech text nie je na hrane
         place_text((px0 + slant / 2 + 0.015 * W, sy0, right, sy1), (0.22 if roomy else 0.30) * H, 2,
@@ -1023,7 +1029,7 @@ def render_panel(banner, fmt, brand, client, photo):
         px = int(start_px)
         while px >= min_px:
             spx = max(round(px * sub_ratio), round(min_px if gdn else MIN_TEXT_SHARE * short + k))
-            bpx = max(round(px * btn_ratio), round(min_px * 1.1))
+            bpx = max(round(px * btn_ratio), round(min_px))
             lines = wrap_lines(banner["nadpis"], bw, head_at(px), head_lines, PREPOSITIONS)
             subs = wrap_lines(sub, bw, text_at(spx), sub_lines, PREPOSITIONS) if sub and not drop_sub[0] else []
             btn_w, btn_h = button_size(bpx) if with_button else (0, 0)
@@ -1036,7 +1042,7 @@ def render_panel(banner, fmt, brand, client, photo):
         else:
             return False
         # bez tlačidla text neostáva prilepený hore: posunie sa do voľného miesta pod logom
-        y = round(y0 + top_gap * px + (bh - total) * (0.4 if narrow else 0 if with_button else 0.35))
+        y = round(y0 + top_gap * px + (bh - total) * (0.4 if narrow else 0.3 if with_button else 0.35))
         font = load_font(brand, client, "nadpis", px)
         draw_text_block(draw, lines, font, x0, y, hex_rgb(ink) + (255,), line_gap=1.08)
         tw = max(font.getlength(line) for line in lines)
@@ -1095,20 +1101,23 @@ def render_panel(banner, fmt, brand, client, photo):
                 bottom -= wpx * 2.2
             else:
                 info["findings"].append(("INFO", f"adresa webu sa do formátu {fmt} nezmestila, banner je bez nej"))
-        fit_or_report((x0, top + logo_h, x1, bottom), start_px, 3, 3 if narrow else 2, bool(button) and not on_photo, top_gap=0.5)
+        fit_or_report((x0, top + logo_h, x1, bottom), start_px, 3, 3 if narrow or (gdn and layout == "side") else 2,
+                      bool(button) and not on_photo, top_gap=0.5)
         if on_photo:
             button_on_photo(photo_box, max(round(min_px * 1.1), round(0.045 * short)))
 
     if layout == "side":
-        pw = (0.46 if gdn else 0.52) * W
+        pw = (0.50 if gdn else 0.52) * W
         place_photo((pw, 0, W, H))
         info["boxes"].append((0, 0, round(pw), H))
         x0, x1 = (pad, pw - pad) if gdn else (sx0, pw - 0.04 * W)
         top = pad if gdn else BLOK_LOGO_TOP["default"] * H
-        panel_content(x0, x1, top, (H - pad) if gdn else sy1, 0.085 * H, 0.20 * short, (pw, 0, W, H))
+        panel_content(x0, x1, top, (H - pad) if gdn else sy1, 0.085 * H * logo_grow(brand, client, hex_rgb(fill)), 0.20 * short, (pw, 0, W, H))
     elif layout == "stacked":
         x0, x1 = (pad, W - pad) if gdn else (sx0, sx1)
-        logo_h = (0.07 if narrow else 0.045 if W / H < 0.6 else 0.06) * H
+        logo_h = (0.07 if narrow else 0.045 if W / H < 0.6 else 0.06) * H * logo_grow(brand, client, hex_rgb(fill))
+        if fmt == "square":                                 # v štvorci je na plochu pod fotkou menej výšky
+            logo_h = min(logo_h, 0.075 * H)
         start = (0.24 if narrow else 0.17) * W
         if banner.get("plocha_hore"):                       # plocha nad fotkou
             py = 0.50 * H
@@ -1135,9 +1144,9 @@ def render_panel(banner, fmt, brand, client, photo):
         info["boxes"].append((0, 0, round(pw), H))
         m = 0.10 * H if roomy else 0.12 * H
         if roomy:                                           # logo nad textom
-            logo_h = 0.22 * H
+            logo_h = 0.22 * H * min(1.3, logo_grow(brand, client, hex_rgb(fill)))
             place_logo((m * 1.4, m, pw - m, m + logo_h))
-            fit_or_report((m * 1.4, m + logo_h, pw - m, H - m), 0.30 * H, 1, 1, False, top_gap=0.35)
+            fit_or_report((m * 1.4, m + logo_h, pw - m, H - m), 0.30 * H, 2, 1, False, top_gap=0.35)
         else:                                               # logo vľavo, text vedľa
             if small and button and sub:                    # na podnadpis aj tlačidlo nie je výška, tlačidlo má prednosť
                 drop_sub[0] = True
@@ -1215,7 +1224,7 @@ def render_produkt(banner, fmt, brand, client, photo):
     main_ink = "#ffffff" if contrast("#ffffff", main) >= BUTTON_WHITE_MIN else text_on(main, ink)[0]
     price_ink = main if contrast(main, paper) >= CONTRAST_LARGE else ink
     radius = float(brand.get("rohy", 0))
-    floor = (PRODUCT_MIN_PX if gdn else MIN_TEXT_SHARE * min(w, h) + 0.5) * k       # najmenšie písmo
+    floor = (GDN_MIN_TEXT_PX if gdn else MIN_TEXT_SHARE * min(w, h) + 0.5) * k       # najmenšie písmo
     cozy = (15 if gdn else 0.058 * min(w, h)) * k           # názov pod touto veľkosťou: radšej niečo vynechaj
     sx0, sy0, sx1, sy1 = (v * k for v in safe_px(fmt, (w, h)))
     info = {"format": fmt, "template": "produkt", "boxes": [], "content_boxes": [], "text_px": [], "findings": [],
@@ -1445,11 +1454,11 @@ def render_produkt(banner, fmt, brand, client, photo):
     pad = max(0.055 * short, sx0) if gdn else 0
     layout = produkt_layout((w, h))
     if layout == "stacked":
-        py = {"vertical": 0.46, "square": 0.50}.get(fmt, 0.54 if not gdn else 0.40 if narrow else 0.50) * H
+        py = {"vertical": 0.42, "square": 0.50}.get(fmt, 0.54 if not gdn else 0.40 if narrow else 0.50) * H
         place_photo((0, 0, W, py))
         info["boxes"].append((0, round(py), W, H))
         x0, x1, y1 = (pad, W - pad, H - pad) if gdn else (sx0, sx1, sy1)
-        stack((x0, py + (pad if gdn else 0.03 * H), x1, y1), everything, 0.15 * W if gdn else 0.085 * W,
+        stack((x0, py + (pad if gdn else 0.03 * H), x1, y1), everything, 0.15 * W if gdn else (0.11 if fmt == "vertical" else 0.085) * W,
               head_lines=3 if narrow else 2, inline=True)
     elif layout == "side":
         pw = (0.53 if gdn else 0.56) * W

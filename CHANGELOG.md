@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.58 (17. 12. 2026)
+
+- **Bannery, čitateľnosť vo všetkých šablónach:** najmenšie písmo v nahrávaných banneroch je 12 px aj v šablónach
+  `blok` a `panel`. Štvorcové a okrúhle logo sa kreslí väčšie. Formáty 9:16 a 160×600 majú väčší text.
+
 ## 1.0.57 (17. 12. 2026)
 
 - **Bannery, vyrezanie produktu:** `rezim: vyrez` v šablónach `blok` a `produkt` vyreže produkt z bieleho pozadia
