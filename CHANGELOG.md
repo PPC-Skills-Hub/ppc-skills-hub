@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.59 (17. 12. 2026)
+
+- **Knižnica šablón bannerov (`operations/bannery/sablony.html`):** očíslované náčrty všetkých šablón, variantov
+  a formátov na jednej stránke, šablóna sa vyberá číslom. Náčrty kreslí skladač. Vo farbách klienta:
+  `scripts/banner_library.py --client <klient>`.
+
 ## 1.0.58 (17. 12. 2026)
 
 - **Bannery, čitateľnosť vo všetkých šablónach:** najmenšie písmo v nahrávaných banneroch je 12 px aj v šablónach

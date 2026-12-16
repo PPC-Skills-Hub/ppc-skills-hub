@@ -20,6 +20,9 @@ Obrázky sa negenerujú, len skladajú. Žiadna platená služba. Účet sa pri 
 
 - `scripts/brand_manual.py` (scan, import, fonts, check, card) → `clients/<klient>/brand/`
 - `scripts/banner_maker.py` (build, check, samples) → `clients/<klient>/creatives/<kanál>/`
+- **knižnica šablón `operations/bannery/sablony.html`**: očíslované náčrty všetkých šablón, variantov a formátov. Človek
+  vyberie číslo („šablóna 3“, „2b“), pole sady je pri náčrte. Vo farbách klienta: `scripts/banner_library.py --client
+  <klient>`. Po zmene skladača ju vygeneruj znova (`python3 scripts/banner_library.py`)
 - vzor sady `operations/bannery/sada-vzor.json`, brief klienta (fakty, čo sa nesmie tvrdiť)
 
 ## Krok 1: brand manuál

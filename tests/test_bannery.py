@@ -268,6 +268,16 @@ class SpecCheck(unittest.TestCase):
         other = {"kanal": "gdn", "bannery": [dict(b, prekryv="panel")]}
         self.assertTrue(any("len šablóna produkt" in t for _, _, t in bm.check_spec(other, BRAND, "319")))
 
+    def test_library_shows_every_template_with_own_number(self):
+        import banner_library as bl
+        self.assertEqual({e["prekryv"] for e in bl.LIBRARY}, set(bm.OVERLAYS))                  # nová šablóna patrí aj sem
+        numbers = [e["cislo"] for e in bl.LIBRARY]
+        self.assertEqual(len(numbers), len(set(numbers)))
+        self.assertTrue(all(code.startswith(str(e["cislo"])) for e in bl.LIBRARY for code, *_ in e.get("variants", [])))
+        for e in bl.LIBRARY:                                                                    # náčrty prejdú kontrolou sady
+            spec = {"kanal": "demand-gen", "bannery": [dict(bl.banner_for(e, "square"), fotka="zdroj/a.jpg")]}
+            self.assertNotIn("CHYBA", severities(bm.check_spec(spec, BRAND, "")))
+
     def test_cut_product_keeps_inner_white_unless_asked(self):
         from PIL import Image, ImageDraw
         im = Image.new("RGB", (200, 200), (255, 255, 255))
