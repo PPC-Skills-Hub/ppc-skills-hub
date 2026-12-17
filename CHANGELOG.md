@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.63 (17. 12. 2026)
+
+- **Knižnica šablón bannerov, nové usporiadanie:** menu vľavo, prehľad s pomôckou „Neviem, ktorú vybrať“ a pri každej
+  šablóne jedna veľká ukážka s prepínaním formátu a vzhľadu. Vetu pre Clauda stačí skopírovať.
+
 ## 1.0.62 (17. 12. 2026)
 
 - **Knižnicu šablón bannerov nájde aj nový kolega:** odkaz na `operations/bannery/sablony.html` je v `navod-tim.md`,
