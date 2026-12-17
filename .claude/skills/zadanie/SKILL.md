@@ -63,6 +63,8 @@ Na otázku typu „čo vieš?“, „ako začať?“, „s čím mi vieš pomôc
   schválení);
 - štyri veci, ktoré môže hneď napísať: „Čo je nové?“ (ranný prehľad účtov), `/weekly-check <klient>` (týždenná
   kontrola), „Ako zlepšiť výkon v <klient>?“ (prehľad a smery), „Navrhni kampaň pre <klient> na …“;
+- jedna veta, že z fotiek klienta vie zložiť aj bannery (`/bannery <klient>`) a šablóny si môže pozrieť
+  v `operations/bannery/sablony.html` (otvoriť v prehliadači);
 - odkaz na `navod-instalacia.md`, časť „8. Prvá práca“;
 - ak napojenie ešte nebolo overené (chýbajú premenné `GOOGLE_ADS_*` alebo volanie API zlyhá na prihlásení),
   nevypisuj chybu skriptu: povedz, ktorý krok zriadenia chýba, a odkáž na `/pripojenie` a časti „3. Google Cloud

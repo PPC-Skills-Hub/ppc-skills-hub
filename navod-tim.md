@@ -208,6 +208,10 @@ Vzorový klient `svetloshop` a účty vo vzorových konfiguráciách sú vymysle
 
 Ďalej pokračuj podľa `navod-instalacia.md`, časti 8 (prvá práca) a 9 (automatická denná kontrola).
 
+**Bannery.** Keď klient nemá grafika, obrázky pre Performance Max, Demand Gen a obsahovú sieť zloží z jeho fotiek príkaz
+`/bannery`. Pozri si vopred, ako môžu vyzerať: otvor v prehliadači `operations/bannery/sablony.html` (na Macu
+`open operations/bannery/sablony.html`). Šablóny sú očíslované, Claudovi stačí napísať číslo.
+
 **Denná kontrola a archívy.** V tvojej kópii nebeží nič samo, kým si automatiku nezapneš. Máš dve možnosti:
 
 - **Mac, automatika** (`navod-instalacia.md`, krok 9): do `automation_host` v `operations/daily-check-config.json`

@@ -7,6 +7,7 @@ rozpočty, bidding, feed a vyhľadávacie dopyty, skilly na návrh nových kampa
 - **Pravidlá, ktorými sa Claude riadi:** `CLAUDE.md`
 - **Príkazy:** `.claude/commands/`, ich postupy v `operations/playbooks/`
 - **Skilly na tvorbu kampaní:** `.claude/skills/`
+- **Šablóny bannerov:** `operations/bannery/sablony.html` (otvor v prehliadači), vyrába ich príkaz `/bannery`
 - **Skripty:** `scripts/`, testy `.venv/bin/python -m unittest discover -s tests`
 - **Licencia:** `LICENSE.md`. Nástroj nie je voľne šíriteľný; repozitár drž súkromný.
 

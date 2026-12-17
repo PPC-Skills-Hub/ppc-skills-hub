@@ -203,7 +203,7 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Č
 3. **Špecializované skilly:** `google-ads-search-campaigns` (na bežiacom účte pred návrhom `scripts/launch_check.py`),
    `-performance-max-campaigns`, `-standard-shopping-campaigns`, `-gdn-campaigns`, `-demand-gen-campaigns`,
    `-video-campaigns`, `-keyword-research`, `-rsa-copywriting` (texty pred odovzdaním skontroluje `scripts/rsa_lint.py`),
-   `-search-assets`, `-targeting-library`; obrázky pre PMax a Demand Gen z fotiek klienta príkaz `/bannery` (texty
+   `-search-assets`, `-targeting-library`; obrázky pre PMax a Demand Gen z fotiek klienta príkaz `/bannery` (šablóny na výber podľa čísla: `operations/bannery/sablony.html`; texty
    v obrázku najprv na schválenie). „Koľko dať / koľko stojí X konverzií“ pred spustením: router, Krok 2
    (`scripts/search_forecast.py`).
 4. **Naming** (`google-ads-naming-conventions`) **ako posledný krok**, keď je štruktúra hotová.

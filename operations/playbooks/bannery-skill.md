@@ -55,6 +55,10 @@ Manuál nie je prieskum značky. Persóny, konkurencia a tón textov sú v `brie
 
 ## Krok 2: sada bannerov
 
+**Najprv vzhľad podľa čísla.** Používateľovi (najmä novému) ukáž knižnicu `operations/bannery/sablony.html`: z popisu
+rozloženie jasné nie je. Odporuč jedno až dve čísla podľa fotiek (produkt na bielom → 3, silná fotka z prostredia → 4,
+služba a ľudia → 5, krátka ponuka → 2, výrazný nadpis → 1) a nechaj ho vybrať.
+
 Sada je súbor `clients/<klient>/brand/sady/<sada>.json` (vzor v `operations/bannery/`). Fotky ukladá človek do
 `clients/<klient>/creatives/zdroj/`.
 

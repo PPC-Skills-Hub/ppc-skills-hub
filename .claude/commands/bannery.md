@@ -12,7 +12,8 @@ Bannery z fotiek klienta pre $ARGUMENTS.
    Kartu `brand/brand-karta.html` ukáž na odsúhlasenie skôr, než vyrobíš prvú sadu.
 3. **Fotky:** pozri `clients/<klient>/creatives/zdroj/`. Ak je prázdny, povedz, aké fotky treba (pôvodná
    veľkosť, na šírku aj na výšku) a skonči; fotky ukladá človek.
-4. **Vzhľad a texty na schválenie:** ukáž knižnicu `operations/bannery/sablony.html` (vyberá sa číslom, napr. 3 alebo 2b) a ponúkni šablóny `blok` (logo na svetlej ploche, nadpis na farebnej ploche so
+4. **Vzhľad a texty na schválenie:** vždy najprv odporuč knižnicu šablón `operations/bannery/sablony.html` (daj klikateľný odkaz a ponúkni, že ju otvoríš v prehliadači; vyberá sa číslom, napr. 3 alebo 2b), povedz, ktoré číslo odporúčaš k týmto fotkám a prečo, a až potom
+   riešte texty. Keď sa používateľ pýta len na šablóny („aké máme šablóny bannerov?“), stačí tento odkaz a tabuľka čísel. Šablóny sú `blok` (logo na svetlej ploche, nadpis na farebnej ploche so
    šikmou hranou) a `panel` (jednofarebná plocha s logom, veľkým krátkym nadpisom, podnadpisom a tlačidlom), pri jednom konkrétnom produkte `produkt` (štítok, názov, parametre, cena), na silnú fotku z prostredia `karta` (fotka cez celý banner, texty v karte), na služby a ľudí `vrstvy` (fotka v ráme a prekrývajúce sa karty); pruh, nálepka a čistý orez sú jednoduchšie možnosti a aspoň jeden obrázok bez textu
    patrí do každej sady pre PMax. Tlačidlo (`tlacidlo`) len v nahrávaných banneroch (`kanal: gdn`), v obrázkoch pre
    PMax a Demand Gen nie. Predlož tabuľku bannerov (fotka, prekryv, nadpis, podnadpis, nálepka alebo tlačidlo, zdroj

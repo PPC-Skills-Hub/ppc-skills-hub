@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.62 (17. 12. 2026)
+
+- **Knižnicu šablón bannerov nájde aj nový kolega:** odkaz na `operations/bannery/sablony.html` je v `navod-tim.md`,
+  v `README.md`, v odpovedi na „čo vieš“, v skilloch na PMax, Demand Gen a obsahovú sieť a v routeri kampaní.
+  `/bannery` ju odporučí ako prvý krok a navrhne číslo šablóny podľa fotiek.
+
 ## 1.0.61 (17. 12. 2026)
 
 - **Bannery, nová šablóna `vrstvy` (číslo 5):** farebný podklad, fotka v zaoblenom ráme s logom a dve prekrývajúce sa
