@@ -182,6 +182,30 @@ kanála. Pri návrhu alebo revízii bidding stratégie načítaj
   primárne nepreberáme (`bidding-tactics.md`). Pin slova na 1. nadpis: statický pin
   nepomáha, relevantnosť dvíha DKI (nižšie).
 
+### B2B lead gen s prekrytým dopytom domácností
+
+Platí pre B2B služby, ktorých hlavné slová hľadajú aj domácnosti (solárne systémy, batériové úložiská, tepelné čerpadlá,
+okná…). Na SK je čisto firemný dopyt malý a negatívne slová domácnosti celé neodfiltrujú. Zdrojom sú agentúrne
+prípadové štúdie zo zahraničia; ich čísla nie sú benchmark.
+
+- **Všeobecné slová len ako malý samostatný test** s vlastným rozpočtom, jadro na slová s firemným zámerom (pre firmy,
+  priemyselný, na halu, do skladu, pre obce) v presnej a frázovej zhode. Keď všeobecná kampaň berie väčšinu útraty bez
+  kvalifikovaných dopytov, je to signál na jej stiahnutie, nie na ďalšie negatíva (pravidlo 10 % v negative-keyword
+  playbooku).
+- **Kvalifikácia na troch úrovniach:** slovo → text reklamy → formulár. V texte kladné vymedzenie („pre firmy,
+  priemysel a samosprávy“, „od 50 kWp na kľúč“ pri solárnych systémoch), nie záporná veta o domácnostiach. Prah veľkosti len s číslom
+  potvrdeným klientom.
+- **Formulár s 2–3 kvalifikačnými poľami** (firma, typ prevádzky, ročná spotreba alebo náklady, termín) a výzva na
+  konkrétny krok („Požiadajte o analýzu spotreby“). Je to podnet pre web klienta; kampaň ho nenahradí.
+- **Rýchlosť reakcie je súčasť výkonu:** firmy oslovujú viac dodávateľov naraz, zdroje odporúčajú ozvať sa do hodiny.
+  Sľub „do niekoľkých dní“ v texte alebo na stránke zvážiť s klientom.
+- **Merať hovory, nie len kliknutia na číslo:** v jednom SK prípade prišlo 60 % dopytov telefonicky. Rozšírenie
+  o hovor + konverzia hovorov z webu cez presmerované číslo Googlu (na SK dostupné); zdroj formulára v skrytých
+  poliach (`gclid`, `gbraid`, `wbraid`, UTM).
+- **Hodnotiť cenu za kvalifikovaný dopyt** z evidencie klienta (`lead_review.py`), nie CPL; dopyty porovnávať podľa
+  mesiaca príchodu. Cenotvorbu na konverzie a import z CRM riadi bidding playbook (prah 30 / 50), nie prah 15 z
+  pomocníka Google.
+
 ### Piny a DKI oproti relevantnosti reklamy
 
 Orientačne, z porovnania slov v pripnutých a nepripnutých nadpisoch naprieč účtami.

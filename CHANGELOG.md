@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.67 (17. 12. 2026)
+
+- **Taktiky Search, B2B lead gen s prekrytým dopytom domácností:** všeobecné slová len ako malý test, kvalifikácia
+  v slove, texte reklamy a formulári, rýchlosť reakcie na dopyt, meranie hovorov z webu a hodnotenie podľa ceny
+  za kvalifikovaný dopyt (`references/search-tactics.md`).
+
 ## 1.0.66 (17. 12. 2026)
 
 - **Bannery, vyrezaný produkt leží na čistej farbe:** bez svetla za produktom a bez pridaného tieňa, vo všetkých šablónach.
