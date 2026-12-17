@@ -128,8 +128,14 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
   sem nepatrí. Fotka ide cez celú plochu, pre 9:16 preto treba fotku na výšku, vysokú aspoň asi 1 300 px (inak kontrola
   hlási rozmazanie).
 
+- `vrstvy`: jednofarebný podklad, fotka v zaoblenom ráme s logom na plôške a dve prekrývajúce sa karty: `nadpis`
+  v primárnej farbe a menšia svetlá s `podnadpis` (výhoda, rozsah služieb). Na výšku sú karty nad fotkou a `tlacidlo` na jej
+  spodnej hrane, inak je fotka vľavo. Podklad je tmavý odtieň primárnej farby, pole `podklad` ho zmení. Hodí sa na služby,
+  ľudí a realizácie; produkt na bielom ide do rámu cez `rezim: vyrez`. Telefónne číslo do bannera nedávaj: v texte
+  reklamy ho Google zakazuje, pre obrázok výslovné pravidlo nemáme overené; na volania je asset volania.
+
 **Nahrávané bannery Obsahovej siete (`kanal: gdn`):** rozmery 300×600, 160×600, 300×250, 336×280, 970×250, 728×90
-a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok`, `panel`, `produkt` a `karta`. Tlačidlo v nich je bežné.
+a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok`, `panel`, `produkt`, `karta` a `vrstvy`. Tlačidlo v nich je bežné.
 V obrázkoch pre PMax a Demand Gen tlačidlo nedávaj (kontrola upozorní): Google ho k reklame pridáva sám a samostatné
 tlačidlá v obrázku zamieta. Do malého pásu sa tlačidlo nemusí zmestiť, skript ho vtedy vynechá a napíše to.
 

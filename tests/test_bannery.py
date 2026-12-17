@@ -275,6 +275,14 @@ class SpecCheck(unittest.TestCase):
         self.assertIn("CHYBA", severities(bm.check_spec(spec(rezim="contain"), BRAND, "99")))    # fotka cez celý banner
         self.assertTrue(any("stitok" in t for _, _, t in bm.check_spec(spec(stitok="Novinka"), BRAND, "99")))
 
+    def test_layers_template_and_phone_number(self):
+        b = {"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "vrstvy", "nadpis": "Čistý domov", "podklad": "primarna"}
+        spec = lambda **k: {"kanal": "gdn", "bannery": [dict(b, **k)]}
+        self.assertEqual(bm.check_spec(spec(), BRAND, ""), [])
+        hits = lambda text: [t for _, _, t in bm.check_spec(spec(podnadpis=text), BRAND, "") if "telefónne" in t]
+        self.assertTrue(hits("Volajte +421 900 123 456"))
+        self.assertFalse(hits("Od 1 290 € s DPH"))
+
     def test_library_shows_every_template_with_own_number(self):
         import banner_library as bl
         self.assertEqual({e["prekryv"] for e in bl.LIBRARY}, set(bm.OVERLAYS))                  # nová šablóna patrí aj sem

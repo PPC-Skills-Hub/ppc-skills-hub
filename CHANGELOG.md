@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.61 (17. 12. 2026)
+
+- **Bannery, nová šablóna `vrstvy` (číslo 5):** farebný podklad, fotka v zaoblenom ráme s logom a dve prekrývajúce sa
+  karty s nadpisom a podnadpisom. Hodí sa na služby, ľudí a realizácie; produkt na bielom ide do rámu vyrezaný.
+- **Kontrola textu bannera** upozorní na telefónne číslo: v texte reklamy ho Google zakazuje.
+
 ## 1.0.60 (17. 12. 2026)
 
 - **Bannery, nová šablóna `karta` (číslo 4):** fotka cez celý banner, logo na plôške a nadpis, podnadpis, cena

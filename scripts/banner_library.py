@@ -68,6 +68,13 @@ LIBRARY = [
      "extra": {"stred": [0.53, 0.62]},
      "variants": [("4a", "svetlá karta", {"farba": "pozadie"}, "scena", "farba: pozadie"),
                   ("4b", "bez ceny", {"cena": "", "cena_poznamka": ""}, "scena", "bez poľa cena")]},
+    {"cislo": 5, "prekryv": "vrstvy", "nazov": "Vrstvy", "podtitul": "farebný podklad a prekrývajúce sa karty",
+     "kedy": "Služby, ľudia, realizácie: fotka ostáva v ráme a ponuka je v dvoch kartách. Farba značky je najvýraznejšia zo "
+             "všetkých šablón.",
+     "polia": "nadpis, podnadpis, tlacidlo, podklad, farba",
+     "banner": {"nadpis": "Nadpis bannera", "podnadpis": "Podnadpis alebo jedna výhoda"}, "tlacidlo": True, "gdn": True,
+     "variants": [("5a", "svetlý podklad", {"podklad": "#e9ecf8"}, "scena", "podklad: farba"),
+                  ("5b", "produkt vyrezaný v ráme", {"rezim": "vyrez"}, "produkt", "rezim: vyrez")]},
     {"cislo": "P1", "prekryv": "pruh", "nazov": "Pruh", "podtitul": "farebný pruh s textom a logom",
      "kedy": "Jednoduchá možnosť, keď má fotka ostať takmer celá.",
      "polia": "nadpis, podnadpis, logo", "banner": TEXT},
