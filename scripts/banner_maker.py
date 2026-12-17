@@ -803,19 +803,16 @@ def split_shadow(src, solid):
 
 def product_on_tint(src, size, area_in, tint, banner=None):
     """Produkt na bielom pozadí celý do plochy area_in na farebnom podklade veľkosti size. Pri rezime contain sa biele
-    okraje odstrihnú a fotka sa vynásobí farbou podkladu; pri rezime vyrez sa produkt vyreže a dostane mäkký tieň.
+    okraje odstrihnú a fotka sa vynásobí farbou podkladu; pri rezime vyrez sa produkt vyreže. Tieň sa
+    nepridáva, ostáva len ten, ktorý je na fotke.
     Vracia (obrázok, mierka, text chyby alebo None)."""
-    from PIL import Image, ImageChops, ImageFilter
+    from PIL import Image, ImageChops
     size = tuple(round(v) for v in size)
     if banner and banner.get("rezim") == "vyrez":
         cut, share = cut_product(src, bool(banner.get("vyrez_diery")))
         target, scale = contain_box(cut.size, area_in)
         cut = cut.resize((target[2] - target[0], target[3] - target[1]), Image.LANCZOS)
         out = Image.new("RGBA", size, tuple(tint) + (255,))
-        blur = max(2, round(0.018 * min(cut.size)))
-        shade = Image.new("L", size, 0)
-        shade.paste(cut.getchannel("A").point(lambda v: round(v * 0.30)), (target[0], target[1] + blur))
-        out.paste((20, 25, 35, 255), (0, 0), shade.filter(ImageFilter.GaussianBlur(blur)))
         layer = Image.new("RGBA", size, (0, 0, 0, 0))
         layer.paste(cut, target[:2])
         out = Image.alpha_composite(out, layer)
@@ -2079,7 +2076,7 @@ def render_plagat(banner, fmt, brand, client, photo):
     nadpis, štítok s ponukou, poznámka pod ním (povinný text, napr. pri splátkach) a tlačidlo. Na výšku a vo štvorci sú
     texty hore na stred a produkt pod nimi, na šírku texty vľavo a produkt vpravo. Štítok a poznámka patria k sebe:
     vynechajú sa len spolu. Vracia (obrázok RGB, info) ako render."""
-    from PIL import Image, ImageDraw, ImageFilter
+    from PIL import Image, ImageDraw
     w, h = FORMATS[fmt]
     k = 2 if min(w, h) >= 600 else 4
     W, H = w * k, h * k
@@ -2104,7 +2101,7 @@ def render_plagat(banner, fmt, brand, client, photo):
     info = {"format": fmt, "template": "plagat", "boxes": [], "content_boxes": [], "text_px": [], "findings": [],
             "contrast": contrast(ink, base)}
     canvas = Image.new("RGBA", (W, H), hex_rgb(base) + (255,))
-    front = Image.new("RGBA", (W, H), (0, 0, 0, 0))         # texty a logo ležia nad produktom a jeho svetlom
+    front = Image.new("RGBA", (W, H), (0, 0, 0, 0))         # texty a logo ležia nad produktom
     draw = ImageDraw.Draw(front)
     src = photo.convert("RGB")
     bold_at, text_at = measurer(brand, client, "nadpis", PRODUCT_WEIGHT), measurer(brand, client, "text")
@@ -2112,22 +2109,11 @@ def render_plagat(banner, fmt, brand, client, photo):
     tag_pad = 1.3 if w < 200 else 1.9                       # okraje textu v štítku (násobok písma)
 
     def place_product(box):
-        """Vyrezaný produkt vpísaný do box, za ním jemné svetlo (tmavý produkt na tmavej farbe) a pod ním tieň."""
+        """Vyrezaný produkt vpísaný do box, na čistej farbe. Tieň sa nepridáva, ostáva len vyfotený."""
         cut, share = cut_product(src, bool(banner.get("vyrez_diery")))
         target, scale = contain_box(cut.size, box)
         size = (target[2] - target[0], target[3] - target[1])
         cut = cut.resize(size, Image.LANCZOS)
-        small = (max(1, W // 8), max(1, H // 8))            # svetlo aj tieň sú rozmazané, stačí ich kresliť zmenšené
-        glow = Image.new("L", small, 0)
-        gx, gy = 0.14 * size[0], 0.16 * size[1]
-        ImageDraw.Draw(glow).ellipse([v / 8 for v in (target[0] - gx, target[1] - gy, target[2] + gx, target[3] + gy)], fill=46)
-        glow = glow.filter(ImageFilter.GaussianBlur(0.22 * min(size) / 8)).resize((W, H), Image.BICUBIC)
-        canvas.paste((255, 255, 255, 255), (0, 0), glow)
-        blur = max(2, round(0.022 * min(size)))             # tieň kopíruje tvar produktu, posunutý nadol
-        shade = Image.new("L", (W, H), 0)
-        shade.paste(cut.getchannel("A").point(lambda v: round(v * 0.55)), (target[0], target[1] + round(1.1 * blur)))
-        shade = shade.filter(ImageFilter.GaussianBlur(blur))
-        canvas.paste((0, 0, 0, 255), (0, 0), shade)
         layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         layer.paste(cut, target[:2])
         canvas.alpha_composite(layer)

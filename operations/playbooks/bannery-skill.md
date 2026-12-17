@@ -116,8 +116,8 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
     alebo parametre, nakoniec tlačidlo) a napíše to; názov a cena s poznámkou ostávajú vždy. Názov drž do asi 25 znakov.
   - **Produkt na bielom:** `rezim: contain` odstrihne biele okraje a dá pod produkt jemný podklad v odtieni primárnej
     farby (`podklad` ho zmení). Biely produkt na ňom sfarbí tiež, tam použi `podklad: "#ffffff"`.
-  - **Vyrezanie** (`rezim: vyrez`, aj v šablóne `blok`): produkt sa vyreže z bieleho pozadia a položí na sýtejší podklad
-    s mäkkým tieňom. `vyrez_diery: true` vyreže aj uzavreté biele miesta (otvor v ráme); nedávaj ho, keď má produkt biely
+  - **Vyrezanie** (`rezim: vyrez`, aj v šablóne `blok`): produkt sa vyreže z bieleho pozadia a položí na sýtejší podklad.
+    Tieň sa nepridáva, ostáva len ten, ktorý je na fotke. `vyrez_diery: true` vyreže aj uzavreté biele miesta (otvor v ráme); nedávaj ho, keď má produkt biely
     displej alebo nápis. Tieň vyfotený pod produktom sa zmení na
     priehľadný. PNG s priehľadným pozadím sa použije tak, ako je, aj s bielym produktom; biely produkt na bielom pozadí ani
     fotka z prostredia sa vyrezať nedá, kontrola to ohlási. Okraje vždy pozri.
@@ -140,7 +140,7 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
   ľudí a realizácie; produkt na bielom ide do rámu cez `rezim: vyrez`. Telefónne číslo do bannera nedávaj: v texte
   reklamy ho Google zakazuje, pre obrázok výslovné pravidlo nemáme overené; na volania je asset volania.
 
-- `plagat`: jednofarebné pozadie (primárna farba, `podklad` ju zmení) a na ňom vyrezaný produkt s jemným svetlom a tieňom.
+- `plagat`: jednofarebné pozadie (primárna farba, `podklad` ju zmení) a na ňom vyrezaný produkt.
   Polia: `podnadpis` (názov produktu nad nadpisom), `nadpis`, `stitok` (ponuka), `poznamka` (povinný text k ponuke, napr.
   pri splátkach) a `tlacidlo`. Štítok a poznámka patria k sebe: keď sa do malého formátu nezmestia, vypadnú obe. Bez ceny;
   na cenu je `produkt`. Splátky, zľavu a podmienky píš len podľa klienta, povinný text nevynechávaj.

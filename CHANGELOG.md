@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.66 (17. 12. 2026)
+
+- **Bannery, vyrezaný produkt leží na čistej farbe:** bez svetla za produktom a bez pridaného tieňa, vo všetkých šablónach.
+  Tieň, ktorý je na fotke, ostáva ako priehľadný.
+
 ## 1.0.65 (17. 12. 2026)
 
 - **Bannery, nová šablóna `plagat` (číslo 6):** jednofarebné pozadie a na ňom vyrezaný produkt, názov, nadpis, štítok
