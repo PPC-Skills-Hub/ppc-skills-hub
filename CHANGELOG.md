@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.65 (17. 12. 2026)
+
+- **Bannery, nová šablóna `plagat` (číslo 6):** jednofarebné pozadie a na ňom vyrezaný produkt, názov, nadpis, štítok
+  s ponukou a povinná poznámka pod ním.
+- **Presnejšie vyrezanie produktu:** hladký okraj bez svetlého lemu aj na tmavom pozadí, vyfotený tieň sa zmení na
+  priehľadný a obrázok s priehľadným pozadím sa použije tak, ako je (aj biely produkt).
+
 ## 1.0.64 (17. 12. 2026)
 
 - **Knižnica šablón bannerov, nové usporiadanie:** menu vľavo, prehľad s pomôckou „Neviem, ktorú vybrať“ a pri každej

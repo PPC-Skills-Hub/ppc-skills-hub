@@ -7,8 +7,8 @@ Fotku klienta oreže do rozmerov Google Ads a pridá prekryv podľa brand manuá
 farebný pruh s textom a logom, nálepku s logom, len logo, nič, alebo šablónu: blok (logo na svetlej ploche, text
 a tlačidlo na farebnej ploche so šikmou hranou), panel (jednofarebná plocha s logom, veľkým nadpisom, podnadpisom
 a tlačidlom vo farbe akcentu) produkt (fotka produktu s logom, štítok, názov, parametre, cena a tlačidlo), karta (fotka cez celý banner, logo
-na plôške a texty v samostatnej karte) či vrstvy (farebný podklad, fotka v zaoblenom ráme a cez ňu prekrývajúce sa
-karty s nadpisom a podnadpisom). Šablóny volia rozloženie podľa pomeru strán. Obrázky negeneruje, len skladá; žiadna
+na plôške a texty v samostatnej karte), vrstvy (farebný podklad, fotka v zaoblenom ráme a cez ňu prekrývajúce sa
+karty s nadpisom a podnadpisom) či plagat (jednofarebné pozadie a vyrezaný produkt, nadpis, štítok s ponukou). Šablóny volia rozloženie podľa pomeru strán. Obrázky negeneruje, len skladá; žiadna
 platená služba. Účty nečíta ani nemení, nahratie do účtu je samostatný krok po schválení.
 
 Použitie:
@@ -22,9 +22,9 @@ Použitie:
         # ukážky prekryvov na neutrálnom podklade do brand/ukazky/ (pre brand kartu)
 
 Sada (JSON): {"kanal": "pmax" | "demand-gen" | "gdn", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
-"contain" | "vyrez" (len blok a produkt; "vyrez_diery": true vyreže aj uzavreté biele miesta), "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt" | "karta" | "vrstvy", "nadpis", "podnadpis", "nalepka",
+"contain" | "vyrez" (len blok a produkt; "vyrez_diery": true vyreže aj uzavreté biele miesta), "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt" | "karta" | "vrstvy" | "plagat", "nadpis", "podnadpis", "nalepka",
 "tlacidlo" (len šablóny), "tlacidlo_na_fotke": true, "plocha_hore": true, "web" (len panel),
-"stitok", "cena", "cena_povodna", "cena_poznamka", "stitok_farba", "podklad": farba z manuálu alebo "#rrggbb" (len produkt; ceny aj karta),
+"stitok", "cena", "cena_povodna", "cena_poznamka", "stitok_farba", "poznamka" (len plagat), "podklad": farba z manuálu alebo "#rrggbb" (len produkt; ceny aj karta),
 "farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
 "none", "logo_podklad": true, "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
 
@@ -94,12 +94,15 @@ BUTTON_WHITE_MIN = 2.9                  # šablóna panel: od tohto kontrastu m�
 PREPOSITIONS = ("na", "do", "od", "po", "zo", "ze", "so", "se", "vo", "ve", "ku", "ke", "za", "pre", "pro", "pri", "bez", "aj")
 CONTRAST_LARGE, LARGE_TEXT_PX = 3.0, 24  # WCAG AA pre veľký text
 JPEG_QUALITY = 92
-TEMPLATES = ("blok", "panel", "produkt", "karta", "vrstvy")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
+TEMPLATES = ("blok", "panel", "produkt", "karta", "vrstvy", "plagat")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
 PRODUCT_FIELDS = ("stitok", "cena", "cena_povodna", "cena_poznamka")      # polia s cenou: šablóny produkt a karta
 PRICE_TEMPLATES = ("produkt", "karta")
 PRODUCT_WEIGHT = 700                    # váha názvu a ceny, keď je písmo nadpisu variabilné (inak váha z manuálu)
 CUT_TINT = 0.30                         # to isté pri vyrezanom produkte (rezim vyrez)
 CUT_WHITE = 14                          # rozdiel od bielej (0–255), do ktorého je bod pozadie
+SHADOW_DARKEST = 130                    # tieň vo fotke končí v hrane tmavšej než toto (0–255)
+SHADOW_STEP = 44                        # väčší skok medzi susednými bodmi už nie je tieň, ale hrana
+SHADOW_MIN_PX = 5                       # kratší prechod je len vyhladený okraj produktu
 CUT_MIN_SHARE = 0.35                    # menší podiel produktu v jeho obdĺžniku = vyrezanie zobralo aj produkt
 PRODUCT_TINT = 0.10                     # podiel primárnej farby v podklade pod produktom (rezim contain)
 OVERLAYS = ("pruh", "nalepka", "logo", "ziadny") + TEMPLATES
@@ -236,7 +239,7 @@ def blok_layout(size):
 
 
 def banner_texts(b):
-    return [t for t in (b.get(k) for k in ("nadpis", "podnadpis", "nalepka", "tlacidlo") + PRODUCT_FIELDS) if t]
+    return [t for t in (b.get(k) for k in ("nadpis", "podnadpis", "nalepka", "tlacidlo", "poznamka") + PRODUCT_FIELDS) if t]
 
 
 def unverified_numbers(texts, facts):
@@ -311,8 +314,12 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
             out.append(("CHYBA", bid, f"prekryv {ov!r} nepoznám (známe: {', '.join(OVERLAYS)})"))
         if b.get("rezim", "cover") not in ("cover", "contain", "vyrez"):
             out.append(("CHYBA", bid, "rezim musí byť cover, contain alebo vyrez"))
-        if b.get("rezim") == "vyrez" and ov not in ("blok", "produkt", "vrstvy"):
-            out.append(("CHYBA", bid, "rezim vyrez vedia len šablóny blok, produkt a vrstvy"))
+        if b.get("rezim") == "vyrez" and ov not in ("blok", "produkt", "vrstvy", "plagat"):
+            out.append(("CHYBA", bid, "rezim vyrez vedia len šablóny blok, produkt, vrstvy a plagat"))
+        if ov == "plagat" and b.get("rezim", "vyrez") != "vyrez":
+            out.append(("CHYBA", bid, "šablóna plagat kladie na farbu vyrezaný produkt, rezim musí byť vyrez (alebo chýbať)"))
+        if b.get("poznamka") and ov != "plagat":
+            out.append(("POZOR", bid, "pole poznamka číta len šablóna plagat"))
         if ov == "karta" and b.get("rezim", "cover") != "cover":
             out.append(("CHYBA", bid, "šablóna karta má fotku cez celý banner, potrebuje fotku z prostredia a rezim cover"))
         if b.get("logo", "bottom-left") not in LOGO_POS:
@@ -334,10 +341,11 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
                 out.append(("POZOR", bid, f"pole {key} číta len šablóna panel"))
         if b.get("stitok_farba") and b["stitok_farba"] not in brand.get("farby", {}):
             out.append(("CHYBA", bid, f"stitok_farba {b['stitok_farba']!r} v brand.json nie je"))
-        if b.get("podklad") and ov not in ("blok", "produkt", "vrstvy"):
-            out.append(("POZOR", bid, "pole podklad čítajú len šablóny blok, produkt a vrstvy"))
+        if b.get("podklad") and ov not in ("blok", "produkt", "vrstvy", "plagat"):
+            out.append(("POZOR", bid, "pole podklad čítajú len šablóny blok, produkt, vrstvy a plagat"))
         for key in PRODUCT_FIELDS + ("stitok_farba",):
-            if b.get(key) and not (ov == "produkt" or ov == "karta" and key.startswith("cena")):
+            if b.get(key) and not (ov == "produkt" or ov == "karta" and key.startswith("cena")
+                                      or ov == "plagat" and key.startswith("stitok")):
                 out.append(("POZOR", bid, f"pole {key} číta len šablóna produkt" + (" (a karta)" if key.startswith("cena") else "")))
         if b.get("podklad") and not (b["podklad"] in brand.get("farby", {}) or norm_hex(b["podklad"])):
             out.append(("CHYBA", bid, f"podklad {b['podklad']!r} nie je farba z brand.json ani #rrggbb"))
@@ -534,6 +542,8 @@ def render(banner, fmt, brand, client, photo):
         return render_karta(banner, fmt, brand, client, photo)
     if overlay == "vrstvy":
         return render_vrstvy(banner, fmt, brand, client, photo)
+    if overlay == "plagat":
+        return render_plagat(banner, fmt, brand, client, photo)
     band, band_zone = band_px(fmt, size)
 
     # 1) fotka
@@ -690,11 +700,21 @@ def tint_rgb(banner, colors, paper, main):
 
 def cut_product(src, holes=False):
     """Vyreže produkt z bieleho pozadia: priehľadné je biele, ktoré súvisí s okrajom fotky. Biele miesta vnútri (displej,
-    nápis) ostávajú; holes=True vyreže aj uzavreté čisto biele miesta (napr. medzi rámom a koľajnicou).
+    nápis) ostávajú; holes=True vyreže aj uzavreté čisto biele miesta (napr. medzi rámom a koľajnicou). Okraj má
+    priehľadnosť dopočítanú z farby produktu, aby na tmavom pozadí nebol svetlý lem ani zuby; tieň vyfotený pod
+    produktom sa zmení na priehľadný tieň. Fotka, ktorá už priehľadné pozadie má, sa použije tak, ako je.
     Vracia (RGBA orezané na produkt, podiel produktu v jeho obdĺžniku)."""
-    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageMath
+    cache = src.info.get("cut_cache")                       # tá istá fotka sa kreslí do viacerých formátov
+    if cache is not None and holes in cache:
+        return cache[holes]
+    ready = src.info.get("cutout")
+    if ready is not None:
+        box = ready.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox() or (0, 0) + ready.size
+        return ready.crop(box), 1.0
     w, h = src.size
-    diff = ImageChops.difference(src, Image.new("RGB", src.size, (255, 255, 255))).convert("L")
+    white = Image.new("RGB", src.size, (255, 255, 255))
+    diff = ImageChops.difference(src, white).convert("L")
     mask = Image.new("L", (w + 2, h + 2), 0)                # okraj 1 px, aby sa pozadie zalialo celé z jedného bodu
     mask.paste(diff.point(lambda v: 255 if v > CUT_WHITE else 0), (1, 1))
     ImageDraw.floodfill(mask, (0, 0), 128)
@@ -706,13 +726,79 @@ def cut_product(src, holes=False):
                     ImageDraw.floodfill(mask, (x, y), 64)
                     found = mask.histogram()[64]
                     mask = mask.point(lambda v, to=128 if found >= small else 200: to if v == 64 else v)
-    alpha = mask.crop((1, 1, w + 1, h + 1)).point(lambda v: 0 if v == 128 else 255)
-    box = alpha.getbbox() or (0, 0, w, h)
-    share = alpha.crop(box).histogram()[255] / max(1, area(box))
-    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))      # bez bieleho lemu
-    out = src.convert("RGBA")
+    solid = mask.crop((1, 1, w + 1, h + 1)).point(lambda v: 0 if v == 128 else 255)
+    solid, shade = split_shadow(src, solid)
+    box = solid.getbbox() or (0, 0, w, h)
+    share = solid.crop(box).histogram()[255] / max(1, area(box))
+    # Okraj: bod je zmes produktu a bielej. Farba produktu = najtmavší sused, priehľadnosť = koľko z nej v bode je.
+    near = src.filter(ImageFilter.MinFilter(5))
+    ring = ImageChops.darker(solid.filter(ImageFilter.MaxFilter(3)), ImageChops.invert(solid).filter(ImageFilter.MaxFilter(5)))
+    edge = ImageMath.lambda_eval(
+        lambda a: a["convert"](a["min"]((255 - a["c"]) * 255 / a["max"](255 - a["n"], 1), 255), "L"),
+        c=src.convert("L"), n=near.convert("L"))
+    soft = solid.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
+    pale = near.convert("L").point(lambda v: 255 if v > 225 else 0)                 # svetlý produkt: okraj z bielej nevyčítaš
+    alpha = Image.composite(Image.composite(soft, edge, pale), solid, ring)
+    out = Image.composite(near, src, ring).convert("RGBA")
     out.putalpha(alpha)
-    return out.crop(box), share
+    if shade is not None:                                   # vyfotený tieň leží pod produktom
+        under = Image.new("RGBA", src.size, (0, 0, 0, 0))
+        under.putalpha(shade)
+        out = Image.alpha_composite(under, out)
+        box = ImageChops.lighter(solid, shade.point(lambda v: 255 if v > 6 else 0)).getbbox() or box
+    got = out.crop(box), share
+    if cache is not None:
+        cache[holes] = got
+    return got
+
+
+def split_shadow(src, solid):
+    """Oddelí tieň vyfotený pod produktom. V každom stĺpci ide zdola nahor: tieň je neutrálny, plynulo tmavne a končí
+    v tmavej hrane produktu; kde tak nekončí (svetlý produkt bez tieňa), nechá stĺpec bez zmeny.
+    Vracia (masku bez tieňa, priehľadnosť tieňa alebo None)."""
+    from PIL import Image, ImageFilter
+    box = solid.getbbox()
+    if not box:
+        return solid, None
+    limit = round(box[3] - 0.25 * (box[3] - box[1]))        # vyššie než spodná štvrtina produktu tieň nehľadaj
+    px, m = src.load(), solid.copy()
+    mp = m.load()
+    shade = Image.new("L", src.size, 0)
+    sp = shade.load()
+    ends = {}                                               # stĺpec → riadok, kde tieň končí a začína produkt
+    for x in range(box[0], box[2]):
+        y = box[3] - 1
+        while y > limit and mp[x, y] == 0:
+            y -= 1
+        run, last = [], 255
+        while y > limit:
+            c = px[x, y]
+            level = sum(c) // 3
+            if level < SHADOW_DARKEST:                      # dosiahol tmavú hranu: prejdené body boli tieň
+                if len(run) >= SHADOW_MIN_PX:
+                    for yy, value in run:
+                        mp[x, yy], sp[x, yy] = 0, 255 - value
+                    ends[x] = y
+                break
+            if max(c) - min(c) > 14 or last - level > SHADOW_STEP or level - last > 12:
+                break
+            run.append((y, level))
+            last = level
+            y -= 1
+    if not ends:
+        return solid, None
+    reach = round(0.03 * src.width)                         # kraje tieňa, kde tmavú hranu nevidno: podľa susedov
+    for x in range(box[0], box[2]):
+        close = min(ends, key=lambda known: abs(known - x)) if x not in ends else x
+        if x in ends or abs(close - x) > reach:
+            continue
+        for y in range(ends[close] + 1, box[3]):
+            c = px[x, y]
+            if mp[x, y] and min(c) >= SHADOW_DARKEST and max(c) - min(c) <= 14:
+                mp[x, y], sp[x, y] = 0, 255 - sum(c) // 3
+    opened = m.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))    # tenké zvyšky tieňa pri spodku
+    m.paste(opened.crop((0, limit, src.width, src.height)), (0, limit))
+    return m, shade.filter(ImageFilter.GaussianBlur(1.5))
 
 
 def product_on_tint(src, size, area_in, tint, banner=None):
@@ -733,8 +819,8 @@ def product_on_tint(src, size, area_in, tint, banner=None):
         layer = Image.new("RGBA", size, (0, 0, 0, 0))
         layer.paste(cut, target[:2])
         out = Image.alpha_composite(out, layer)
-        problem = ("rezim vyrez potrebuje fotku produktu na bielom pozadí, táto ju nemá. Použi rezim cover"
-                   if edge_diff(src, (255, 255, 255)) > EDGE_DIFF_WARN else
+        problem = ("rezim vyrez potrebuje fotku produktu na bielom alebo priehľadnom pozadí, táto ju nemá. Použi rezim cover"
+                   if "cutout" not in src.info and edge_diff(src, (255, 255, 255)) > EDGE_DIFF_WARN else
                    "vyrezanie ubralo veľkú časť produktu (biely alebo veľmi svetlý produkt): použi rezim contain alebo "
                    "fotku s priehľadným pozadím" if share < CUT_MIN_SHARE else None)
         return out.convert("RGB"), scale, problem
@@ -1988,6 +2074,240 @@ def render_vrstvy(banner, fmt, brand, client, photo):
     return out, info
 
 
+def render_plagat(banner, fmt, brand, client, photo):
+    """Šablóna plagát: jednofarebné pozadie, na ňom vyrezaný produkt a texty: podnadpis (názov produktu) nad nadpisom,
+    nadpis, štítok s ponukou, poznámka pod ním (povinný text, napr. pri splátkach) a tlačidlo. Na výšku a vo štvorci sú
+    texty hore na stred a produkt pod nimi, na šírku texty vľavo a produkt vpravo. Štítok a poznámka patria k sebe:
+    vynechajú sa len spolu. Vracia (obrázok RGB, info) ako render."""
+    from PIL import Image, ImageDraw, ImageFilter
+    w, h = FORMATS[fmt]
+    k = 2 if min(w, h) >= 600 else 4
+    W, H = w * k, h * k
+    short = min(W, H)
+    gdn = fmt in GDN_FORMATS
+    colors = brand["farby"]
+    paper = norm_hex(banner.get("pozadie") or colors.get("pozadie")) or "#ffffff"
+    text_col = norm_hex(colors.get("text")) or "#222222"
+    tint = banner.get("podklad") or banner.get("farba") or "primarna"
+    base = norm_hex(colors.get(tint, tint))
+    ink = text_on(base, text_col)[0]
+    accent = norm_hex(colors.get(banner.get("stitok_farba") or "akcent"))
+    tag_fill = accent if accent and contrast(accent, base) >= 1.5 else (paper if contrast(paper, base) >= 1.5 else text_col)
+    readable = lambda fill: "#ffffff" if contrast("#ffffff", fill) >= BUTTON_WHITE_MIN else text_on(fill, text_col)[0]
+    tag_ink = readable(tag_fill)
+    btn_fill = paper if contrast(paper, base) >= 1.5 else norm_hex(colors["primarna"])
+    btn_ink = base if contrast(base, btn_fill) >= CONTRAST_MIN else readable(btn_fill)
+    radius = float(brand.get("rohy", 0))
+    floor = (GDN_MIN_TEXT_PX if gdn else MIN_TEXT_SHARE * min(w, h) + 1) * k
+    cozy = (15 if gdn else 0.055 * min(w, h)) * k
+    sx0, sy0, sx1, sy1 = (v * k for v in safe_px(fmt, (w, h)))
+    info = {"format": fmt, "template": "plagat", "boxes": [], "content_boxes": [], "text_px": [], "findings": [],
+            "contrast": contrast(ink, base)}
+    canvas = Image.new("RGBA", (W, H), hex_rgb(base) + (255,))
+    front = Image.new("RGBA", (W, H), (0, 0, 0, 0))         # texty a logo ležia nad produktom a jeho svetlom
+    draw = ImageDraw.Draw(front)
+    src = photo.convert("RGB")
+    bold_at, text_at = measurer(brand, client, "nadpis", PRODUCT_WEIGHT), measurer(brand, client, "text")
+    edge = max(0.05 * short, sx0) if gdn else 0
+    tag_pad = 1.3 if w < 200 else 1.9                       # okraje textu v štítku (násobok písma)
+
+    def place_product(box):
+        """Vyrezaný produkt vpísaný do box, za ním jemné svetlo (tmavý produkt na tmavej farbe) a pod ním tieň."""
+        cut, share = cut_product(src, bool(banner.get("vyrez_diery")))
+        target, scale = contain_box(cut.size, box)
+        size = (target[2] - target[0], target[3] - target[1])
+        cut = cut.resize(size, Image.LANCZOS)
+        small = (max(1, W // 8), max(1, H // 8))            # svetlo aj tieň sú rozmazané, stačí ich kresliť zmenšené
+        glow = Image.new("L", small, 0)
+        gx, gy = 0.14 * size[0], 0.16 * size[1]
+        ImageDraw.Draw(glow).ellipse([v / 8 for v in (target[0] - gx, target[1] - gy, target[2] + gx, target[3] + gy)], fill=46)
+        glow = glow.filter(ImageFilter.GaussianBlur(0.22 * min(size) / 8)).resize((W, H), Image.BICUBIC)
+        canvas.paste((255, 255, 255, 255), (0, 0), glow)
+        blur = max(2, round(0.022 * min(size)))             # tieň kopíruje tvar produktu, posunutý nadol
+        shade = Image.new("L", (W, H), 0)
+        shade.paste(cut.getchannel("A").point(lambda v: round(v * 0.55)), (target[0], target[1] + round(1.1 * blur)))
+        shade = shade.filter(ImageFilter.GaussianBlur(blur))
+        canvas.paste((0, 0, 0, 255), (0, 0), shade)
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        layer.paste(cut, target[:2])
+        canvas.alpha_composite(layer)
+        info["scale"], info["photo_box"] = scale / k, (0, 0, w, h)
+        if "cutout" not in src.info and edge_diff(src, (255, 255, 255)) > EDGE_DIFF_WARN:
+            info["findings"].append(("CHYBA", "šablóna plagat potrebuje produkt na bielom alebo priehľadnom pozadí, táto fotka "
+                                              "ho nemá. Pre fotku z prostredia použi šablónu karta alebo vrstvy"))
+        elif share < CUT_MIN_SHARE:
+            info["findings"].append(("CHYBA", "vyrezanie ubralo veľkú časť produktu (biely alebo veľmi svetlý produkt): použi "
+                                              "fotku s priehľadným pozadím"))
+
+    def plan(px, bw, skip, head_lines):
+        """Prvky textu pri veľkosti nadpisu px: [(názov, výška, riadky, písmo, medzera pred ním)] alebo None."""
+        out = []
+        small = max(round(px * 0.44), round(floor))
+        if banner.get("podnadpis") and "podnadpis" not in skip:
+            lines = wrap_lines(banner["podnadpis"], bw, text_at(small), 1, PREPOSITIONS)
+            if not lines:
+                return None
+            out.append(("podnadpis", small * 1.25, lines, small, 0))
+        head = wrap_lines(banner["nadpis"], bw, bold_at(px), head_lines, PREPOSITIONS)
+        if not head:
+            return None
+        for width in range(int(bw * 0.96), int(bw * 0.5), -max(1, int(bw * 0.04))):     # vyrovnané riadky
+            even = wrap_lines(banner["nadpis"], width, bold_at(px), head_lines, PREPOSITIONS)
+            if not even or len(even) > len(head):
+                break
+            head = even
+        out.append(("nadpis", len(head) * px * 1.1, head, px, px * 0.18 if out else 0))
+        if banner.get("stitok") and "stitok" not in skip:
+            if bold_at(small)(banner["stitok"]) + tag_pad * small > bw:
+                return None
+            out.append(("stitok", small * 2.0, [banner["stitok"]], small, px * 0.42))
+            if banner.get("poznamka"):
+                tiny = max(round(px * 0.27), round(floor))
+                lines = wrap_lines(banner["poznamka"], bw, text_at(tiny), 2, PREPOSITIONS)
+                if not lines:
+                    return None
+                out.append(("poznamka", len(lines) * tiny * 1.25, lines, tiny, px * 0.22))
+        if banner.get("tlacidlo") and "tlacidlo" not in skip:
+            if bold_at(small)(banner["tlacidlo"]) + 2.4 * small > bw:
+                return None
+            out.append(("tlacidlo", small * 2.3, [banner["tlacidlo"]], small, px * 0.45))
+        return out
+
+    def texts(box, start, head_lines, center, middle=True):
+        """Texty do box; vráti spodok textu. Najprv celý obsah, potom bez podnadpisu a bez štítka s poznámkou."""
+        x0, y0, x1, y1 = box
+        bw, bh = x1 - x0, y1 - y0
+        got, gone = None, set()
+        for low in (cozy, floor):
+            for skip in (set(), {"podnadpis"}, {"podnadpis", "stitok"}, {"podnadpis", "stitok", "tlacidlo"}):
+                for px in range(int(start), int(min(low, start)) - 1, -1):
+                    items = plan(px, bw, skip, head_lines)
+                    if items and sum(i[1] + i[4] for i in items) <= bh:
+                        got, gone = items, {n for n in skip if banner.get(n)}
+                        break
+                if got:
+                    break
+            if got:
+                break
+        if not got:
+            info["findings"].append(("CHYBA", f"text „{banner['nadpis']}“ sa do šablóny plagat vo formáte {fmt} nezmestí, skráť ho"))
+            return y0
+        if gone:
+            names = {"podnadpis": "podnadpis", "stitok": "štítok" + (" s poznámkou" if banner.get("poznamka") else ""),
+                     "tlacidlo": "tlačidlo"}
+            info["findings"].append(("INFO", f"do formátu {fmt} sa čitateľne nezmestí: "
+                                             f"{', '.join(names[n] for n in names if n in gone)} (vynechané)"))
+        y = y0 + ((bh - sum(i[1] + i[4] for i in got)) / 2 if middle else 0)
+        mid = (x0 + x1) / 2
+        for name, height, lines, px, gap in got:
+            y += gap
+            if name in ("stitok", "tlacidlo"):
+                fill, tone = (tag_fill, tag_ink) if name == "stitok" else (btn_fill, btn_ink)
+                tw = bold_at(px)(lines[0]) + (tag_pad if name == "stitok" else 2.4) * px
+                x = mid - tw / 2 if center else x0
+                draw.rounded_rectangle((x, y, x + tw, y + height), radius=round(min(0.5, radius * 1.4) * height),
+                                       fill=hex_rgb(fill) + (255,))
+                draw.text((x + tw / 2, y + height / 2), lines[0], font=load_font(brand, client, "nadpis", px, PRODUCT_WEIGHT),
+                          fill=hex_rgb(tone) + (255,), anchor="mm")
+            else:
+                bold = name == "nadpis"
+                font = load_font(brand, client, "nadpis" if bold else "text", px, PRODUCT_WEIGHT if bold else None)
+                step = height / len(lines)
+                tw = max(font.getlength(t) for t in lines)
+                x = mid - tw / 2 if center else x0
+                for i, line in enumerate(lines):
+                    draw.text((mid if center else x0, y + (i + 0.5) * step), line, font=font, fill=hex_rgb(ink) + (255,),
+                              anchor="mm" if center else "lm")
+            info["content_boxes"].append((round(x), round(y), round(x + tw), round(y + height)))
+            info["text_px"].append(px / k)
+            y += height
+        return y
+
+    def place_logo(max_w, lh, x, y, align="left"):
+        """Logo priamo na farbe; keď na nej splýva, na svetlej plôške. x je ľavý okraj, stred alebo pravý okraj."""
+        if banner.get("logo") == "none":
+            return
+        logo = logo_image(brand, client, hex_rgb(base))
+        if logo is None:
+            info["findings"].append(("POZOR", "brand manuál nemá logo, banner je bez neho"))
+            return
+        ratio = logo.width / logo.height
+        compact = ratio < COMPACT_LOGO
+        if logo_lost(logo, hex_rgb(base)) >= LOGO_LOST_SHARE:
+            tall = lh * (COMPACT_LOGO_GROW if compact else 1)
+            side = 0.22 if compact else 0.55
+            full = min(tall * (ratio + 2 * side), max_w)
+            left = x - full / 2 if align == "center" else x - full if align == "right" else x
+            logo_pill(front, info, banner, brand, client, paper, paper, (max_w, lh, left, y, False))
+            return
+        lh = min(lh * (2 if compact else 1.35), max_w / ratio)
+        lw = lh * ratio
+        left = x - lw / 2 if align == "center" else x - lw if align == "right" else x
+        front.alpha_composite(logo.resize((round(lw), round(lh)), Image.LANCZOS), (round(left), round(y)))
+        info["logo_box"] = (round(left), round(y), round(left + lw), round(y + lh))
+
+    ratio = w / h
+    if ratio <= 1.05:                                       # štvorec a na výšku: texty hore, produkt dole
+        x0, x1 = (edge, W - edge) if gdn else (sx0, sx1)
+        lh = (0.034 if gdn else 0.042) * H if ratio < 0.9 else 0.052 * H
+        top = edge if gdn else max(sy0 * 0.55, BLOK_LOGO_TOP.get(fmt, BLOK_LOGO_TOP["default"]) * H)
+        place_logo(0.6 * (x1 - x0), lh, (x0 + x1) / 2, top, "center")
+        y0 = (info["logo_box"][3] + 0.75 * lh if info.get("logo_box") else top) + 0.02 * H
+        if not gdn:
+            y0 = max(y0, sy0)
+        share = {"square": 0.30, "portrait": 0.34, "vertical": 0.36}.get(fmt, 0.42)
+        bottom = texts((x0, y0, x1, y0 + share * H), (0.12 if gdn else 0.095 if fmt == "vertical" else 0.085) * W, 3, True, False)
+        m = 0.06 * W
+        place_product((m, bottom + 0.035 * H, W - m, (0.86 if w < 200 else 0.95) * H))
+    elif ratio <= 2.2:                                      # na šírku: texty vľavo, produkt vpravo
+        x0, split = (edge if gdn else sx0), 0.50 * W
+        top = edge if gdn else BLOK_LOGO_TOP["default"] * H
+        place_logo(0.36 * W, (0.07 if gdn else 0.065) * H, x0, top)
+        y0 = (info["logo_box"][3] if info.get("logo_box") else top) + 0.05 * H
+        texts((x0, y0, split, H - edge if gdn else sy1), 0.125 * short, 4, False)
+        place_product((split + 0.02 * W, 0.08 * H, W - 0.035 * W, H - 0.08 * H))
+    else:                                                   # pás: logo a texty vľavo, produkt vpravo
+        big = h >= 200
+        pad = 0.09 * H
+        if w < 600:                                         # 320×100: logo je malé nad produktom
+            texts((pad, pad, 0.60 * W, H - pad), 0.25 * H, 2, False)
+            place_product((0.63 * W, 0.08 * H, W - pad, H - 0.08 * H))
+            place_logo(0.2 * W, 0.12 * H, W - pad * 0.6, pad * 0.6, "right")
+        elif big:
+            place_logo(0.15 * W, 0.17 * H, pad * 1.4, 0.36 * H)
+            lx = (info["logo_box"][2] if info.get("logo_box") else pad) + 0.05 * W
+            texts((lx, pad * 0.8, 0.63 * W, H - pad * 0.8), 0.19 * H, 2, False)
+            place_product((0.65 * W, 0.07 * H, W - pad, H - 0.07 * H))
+        else:                                               # 728×90: logo | nadpis | produkt | tlačidlo
+            place_logo(0.17 * W, 0.26 * H, pad * 1.5, 0.28 * H)
+            lx = (info["logo_box"][2] if info.get("logo_box") else pad) + 0.045 * W
+            button = banner.get("tlacidlo")
+            right = W - pad * 1.5
+            if button:
+                px = max(round(0.15 * H), round(floor))
+                tw, th = bold_at(px)(button) + 2.4 * px, 2.3 * px
+                draw.rounded_rectangle((right - tw, (H - th) / 2, right, (H + th) / 2), radius=round(min(0.5, radius * 1.4) * th),
+                                       fill=hex_rgb(btn_fill) + (255,))
+                draw.text((right - tw / 2, H / 2), button, font=load_font(brand, client, "nadpis", px, PRODUCT_WEIGHT),
+                          fill=hex_rgb(btn_ink) + (255,), anchor="mm")
+                info["content_boxes"].append((round(right - tw), round((H - th) / 2), round(right), round((H + th) / 2)))
+                info["text_px"].append(px / k)
+                right -= tw + 0.02 * W
+            px0 = right - 1.5 * H
+            place_product((px0, 0.05 * H, right, H - 0.05 * H))
+            banner = {key: v for key, v in banner.items() if key != "tlacidlo"}
+            texts((lx, 0.06 * H, px0 - 0.015 * W, H - 0.06 * H), 0.30 * H, 2, False)
+
+    canvas.alpha_composite(front)
+    out = canvas.convert("RGB").resize((w, h), Image.LANCZOS)
+    scale_box = lambda b: tuple(round(v / k) for v in b)
+    info["content_boxes"] = [scale_box(b) for b in info["content_boxes"]]
+    if info.get("logo_box"):
+        info["logo_box"] = scale_box(info["logo_box"])
+    info["text_px"] = [round(v) for v in info["text_px"]]
+    return out, info
+
+
 def lint_render(info, size, file_bytes=None):
     """Nálezy k hotovému obrázku z čísel, ktoré vrátil render: [(závažnosť, text)]."""
     out = list(info.get("findings", []))
@@ -2095,6 +2415,9 @@ def load_photo(path, background="#ffffff"):
         flat = Image.new("RGBA", rgba.size, hex_rgb(background) + (255,))
         flat.alpha_composite(rgba)
         photo = flat
+        if rgba.getchannel("A").getextrema()[0] < 8:               # produkt už je vyrezaný, rezim vyrez ho použije
+            photo.info["cutout"] = rgba
+    photo.info["cut_cache"] = {}                                   # výrez sa počíta raz pre všetky formáty
     return photo
 
 

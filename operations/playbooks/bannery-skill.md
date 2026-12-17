@@ -56,7 +56,7 @@ Manuál nie je prieskum značky. Persóny, konkurencia a tón textov sú v `brie
 ## Krok 2: sada bannerov
 
 **Najprv vzhľad podľa čísla.** Používateľovi (najmä novému) ukáž knižnicu `operations/bannery/sablony.html`: z popisu
-rozloženie jasné nie je. Odporuč jedno až dve čísla podľa fotiek (produkt na bielom → 3, silná fotka z prostredia → 4,
+rozloženie jasné nie je. Odporuč jedno až dve čísla podľa fotiek (produkt na bielom s cenou → 3, bez ceny → 6, silná fotka z prostredia → 4,
 služba a ľudia → 5, krátka ponuka → 2, výrazný nadpis → 1) a nechaj ho vybrať.
 
 Sada je súbor `clients/<klient>/brand/sady/<sada>.json` (vzor v `operations/bannery/`). Fotky ukladá človek do
@@ -118,7 +118,9 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
     farby (`podklad` ho zmení). Biely produkt na ňom sfarbí tiež, tam použi `podklad: "#ffffff"`.
   - **Vyrezanie** (`rezim: vyrez`, aj v šablóne `blok`): produkt sa vyreže z bieleho pozadia a položí na sýtejší podklad
     s mäkkým tieňom. `vyrez_diery: true` vyreže aj uzavreté biele miesta (otvor v ráme); nedávaj ho, keď má produkt biely
-    displej alebo nápis. Nejde to pri bielom produkte ani pri fotke z prostredia, kontrola to ohlási. Okraje vždy pozri.
+    displej alebo nápis. Tieň vyfotený pod produktom sa zmení na
+    priehľadný. PNG s priehľadným pozadím sa použije tak, ako je, aj s bielym produktom; biely produkt na bielom pozadí ani
+    fotka z prostredia sa vyrezať nedá, kontrola to ohlási. Okraje vždy pozri.
   - **Štítok** je v akcentovej farbe manuálu, bez nej v primárnej; `stitok_farba` (názov farby z manuálu) to prebije.
   - **Logo** je vpravo hore, pri splývaní vľavo hore; pole `logo` to prebije.
   - **Cena** v obrázku sa sama nezmení: over ju v deň výroby vo feede alebo na webe a banner vypni, keď sa zmení alebo
@@ -138,8 +140,13 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
   ľudí a realizácie; produkt na bielom ide do rámu cez `rezim: vyrez`. Telefónne číslo do bannera nedávaj: v texte
   reklamy ho Google zakazuje, pre obrázok výslovné pravidlo nemáme overené; na volania je asset volania.
 
+- `plagat`: jednofarebné pozadie (primárna farba, `podklad` ju zmení) a na ňom vyrezaný produkt s jemným svetlom a tieňom.
+  Polia: `podnadpis` (názov produktu nad nadpisom), `nadpis`, `stitok` (ponuka), `poznamka` (povinný text k ponuke, napr.
+  pri splátkach) a `tlacidlo`. Štítok a poznámka patria k sebe: keď sa do malého formátu nezmestia, vypadnú obe. Bez ceny;
+  na cenu je `produkt`. Splátky, zľavu a podmienky píš len podľa klienta, povinný text nevynechávaj.
+
 **Nahrávané bannery Obsahovej siete (`kanal: gdn`):** rozmery 300×600, 160×600, 300×250, 336×280, 970×250, 728×90
-a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok`, `panel`, `produkt`, `karta` a `vrstvy`. Tlačidlo v nich je bežné.
+a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok`, `panel`, `produkt`, `karta`, `vrstvy` a `plagat`. Tlačidlo v nich je bežné.
 V obrázkoch pre PMax a Demand Gen tlačidlo nedávaj (kontrola upozorní): Google ho k reklame pridáva sám a samostatné
 tlačidlá v obrázku zamieta. Do malého pásu sa tlačidlo nemusí zmestiť, skript ho vtedy vynechá a napíše to.
 

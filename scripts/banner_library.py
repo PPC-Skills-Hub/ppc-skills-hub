@@ -40,7 +40,7 @@ ASSETS = ("square", "landscape", "portrait", "vertical")
 GDN = ("300x250", "300x600", "160x600", "970x250", "728x90", "320x100")
 LABEL = {"square": "Štvorec 1:1", "landscape": "Na šírku 1,91:1", "portrait": "Na výšku 4:5", "vertical": "Na výšku 9:16"}
 # „Akú fotku mám?“ na prehľade: fotka alebo ponuka → číslo šablóny
-CHOOSE = (("Produkt na bielom pozadí", 3), ("Silná fotka miesta alebo interiéru", 4), ("Človek, služba, realizácia", 5),
+CHOOSE = (("Produkt na bielom pozadí s cenou", 3), ("Produkt na bielom, bez ceny", 6), ("Silná fotka miesta alebo interiéru", 4), ("Človek, služba, realizácia", 5),
           ("Ponuka na dve-tri slová", 2), ("Nadpis má byť čo najvýraznejší", 1))
 TEXT = {"nadpis": "Nadpis bannera", "podnadpis": "Podnadpis s jednou výhodou"}
 PRODUCT = {"stitok": "Štítok", "nadpis": "Názov produktu", "podnadpis": "parameter 1 · parameter 2", "cena": "99 €",
@@ -77,6 +77,15 @@ LIBRARY = [
      "banner": {"nadpis": "Nadpis bannera", "podnadpis": "Podnadpis alebo jedna výhoda"}, "tlacidlo": True, "gdn": True,
      "variants": [("5a", "svetlý podklad", {"podklad": "#e9ecf8"}, "scena", "podklad: farba"),
                   ("5b", "produkt vyrezaný v ráme", {"rezim": "vyrez"}, "produkt", "rezim: vyrez")]},
+    {"cislo": 6, "obsah": "Logo, názov produktu, nadpis, štítok s ponukou, poznámka, tlačidlo (len v Obsahovej sieti)",
+     "prekryv": "plagat", "nazov": "Plagát", "podtitul": "jednofarebné pozadie a vyrezaný produkt",
+     "kedy": "Jeden produkt vo veľkom na farbe značky, bez ceny. Potrebuje fotku na bielom alebo priehľadnom pozadí.",
+     "polia": "podnadpis (názov produktu), nadpis, stitok, poznamka, tlacidlo, podklad, vyrez_diery",
+     "banner": {"podnadpis": "Názov produktu", "nadpis": "Nadpis bannera", "stitok": "Štítok s ponukou",
+                "poznamka": "Poznámka k ponuke"},
+     "tlacidlo": True, "gdn": True, "foto": "produkt",
+     "variants": [("6a", "svetlé pozadie", {"podklad": "#e9ecf8"}, "produkt", "podklad: farba"),
+                  ("6b", "len nadpis", {"podnadpis": "", "stitok": "", "poznamka": ""}, "produkt", "bez štítka a poznámky")]},
     {"cislo": "P1", "obsah": "Nadpis, podnadpis, logo", "prekryv": "pruh", "nazov": "Pruh", "podtitul": "farebný pruh s textom a logom",
      "kedy": "Jednoduchá možnosť, keď má fotka ostať takmer celá.",
      "polia": "nadpis, podnadpis, logo", "banner": TEXT},
@@ -187,9 +196,10 @@ p{margin:0}.muted{color:var(--muted)}.lead{font-size:16px;max-width:68ch}
 .pick .txt{padding:16px 18px 18px}
 .pick .name{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600;margin-bottom:6px}
 .small .shot{padding:14px}.small .txt{padding:12px 14px 14px}.small .name{font-size:15px;margin-bottom:2px}.small p{font-size:13px}
-.choose{background:var(--chip);border:1px solid #d8e3ff;border-radius:14px;padding:20px}
+.choose{grid-column:1/-1;background:var(--chip);border:1px solid #d8e3ff;border-radius:14px;padding:20px}
 .choose h3{margin:0 0 8px;font-size:17px}
 .choose a{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #d8e3ff;color:var(--ink);text-decoration:none;line-height:1.4}
+.rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:0 32px}
 .choose a:hover{color:var(--brand-d)}
 .head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:36px;align-items:start;margin-bottom:24px}
 .head .title{display:flex;align-items:center;gap:12px;margin-bottom:8px}.head h1{margin:0}
@@ -298,7 +308,7 @@ def page(brand, client, photos, title, note):
             f'<details><summary>Polia v sade</summary><p><code>prekryv: {e["prekryv"]}</code> a <code>{esc(e["polia"])}</code>.{how}</p></details></section>')
     rows = "".join(f'<a href="#s{n}"><span>{esc(what)}</span><span class="n">{n}</span></a>' for what, n in CHOOSE)
     overview = (f'<section class="view" id="prehlad"><h1>{esc(title)}</h1><p class="lead muted">{esc(note)}</p>'
-                f'<div class="cards">{"".join(cards[True])}<div class="choose"><h3>Neviem, ktorú vybrať</h3>{rows}</div></div>'
+                f'<div class="cards">{"".join(cards[True])}<div class="choose"><h3>Neviem, ktorú vybrať</h3><div class="rows">{rows}</div></div></div>'
                 f'<h2>Jednoduché prekryvy</h2><p class="muted">Keď má fotka hovoriť sama a stačí pridať málo. Len pre Performance Max a Demand Gen.</p>'
                 f'<div class="cards small">{"".join(cards[False])}</div></section>')
     return ('<!DOCTYPE html>\n<html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'

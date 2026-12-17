@@ -6,6 +6,7 @@ bez siete a bez súborov písem (šírka textu je v testoch náhradná funkcia):
 """
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -304,6 +305,37 @@ class SpecCheck(unittest.TestCase):
         self.assertEqual(cut.getpixel((60, 60))[3], 255)                                        # biele vnútri ostáva
         self.assertAlmostEqual(share, 1.0, places=2)
         self.assertEqual(bm.cut_product(im, holes=True)[0].getpixel((60, 60))[3], 0)
+
+    def test_cut_turns_photographed_shadow_into_transparent_one(self):
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", (200, 200), (255, 255, 255))
+        d = ImageDraw.Draw(im)
+        d.rectangle((40, 40, 159, 139), fill=(60, 60, 60))
+        for i in range(12):                                                                    # tieň slabne smerom nadol
+            v = 140 + i * 9
+            d.line((40, 140 + i, 159, 140 + i), fill=(v, v, v))
+        cut, _ = bm.cut_product(im)
+        r, g, b, a = cut.getpixel((60, 106))                                                   # šesť bodov pod produktom
+        self.assertTrue(0 < a < 160 and max(r, g, b) < 40, (r, g, b, a))
+        self.assertEqual(cut.getpixel((60, 50)), (60, 60, 60, 255))                            # produkt sa nezmenil
+
+    def test_photo_with_own_transparency_is_used_as_is(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            im = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
+            im.paste((250, 250, 250, 255), (20, 20, 80, 80))                                   # biely produkt
+            im.save(Path(tmp) / "a.png")
+            cut, share = bm.cut_product(bm.load_photo(Path(tmp) / "a.png").convert("RGB"))
+        self.assertEqual((cut.size, share), ((60, 60), 1.0))
+        self.assertEqual(cut.getpixel((30, 30)), (250, 250, 250, 255))
+
+    def test_poster_template_spec(self):
+        b = {"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "plagat", "nadpis": "Notebook", "stitok": "Novinka",
+             "poznamka": "Povinný text"}
+        spec = lambda **k: {"kanal": "gdn", "bannery": [dict(b, **k)]}
+        self.assertEqual(bm.check_spec(spec(), BRAND, ""), [])
+        self.assertIn("CHYBA", severities(bm.check_spec(spec(rezim="cover"), BRAND, "")))
+        self.assertTrue(any("poznamka" in t for _, _, t in bm.check_spec(spec(prekryv="blok"), BRAND, "")))
 
     def test_cut_mode_only_in_two_templates(self):
         b = {"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "panel", "nadpis": "N", "rezim": "vyrez"}
