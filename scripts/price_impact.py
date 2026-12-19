@@ -55,6 +55,7 @@ from statistics import median
 
 import price_history as ph
 
+EPS = 1e-9                     # tolerancia porovnania s prahom zmeny (desatinné ceny v binárnom zápise)
 STABLE = 0.02                  # cena sa v okne smie hýbať najviac o toľko (prepočet kurzu, zaokrúhlenie)
 MIN_CONV = 10                  # nákupov pred a po spolu, od ktorých sa skupina hodnotí
 CONTROL_CONV = 10              # nákupov porovnávacích produktov pred zmenou, inak sa berie vývoj ich klikov
@@ -94,6 +95,12 @@ def steady(series: dict[date, float], start: date, days: int, level: float) -> b
     return all(abs(v / level - 1) <= STABLE for v in vals)
 
 
+def changed(before: float, after: float, min_change: float) -> bool:
+    """Zmena ceny aspoň o `min_change`. Tolerancia EPS, lebo podiel desatinných cien vyjde tesne pod prah
+    (9,69 ÷ 10,20 − 1 = −0,04999…) a zľava presne na prahu by ticho vypadla."""
+    return abs(after / before - 1) >= min_change - EPS
+
+
 def kind_of(series: dict[date, float], day: date, before: float, after: float) -> str:
     """Začiatok alebo koniec akcie podľa návratu na tú istú cenu, inak trvalá zmena."""
     same = lambda a, b: abs(a / b - 1) <= STABLE                                                     # noqa: E731
@@ -113,7 +120,7 @@ def find_events(series: dict[date, float], window: int, min_change: float, last:
     out, skipped = [], Counter()
     for day in sorted(series):
         before, after = series.get(day - timedelta(days=1)), series[day]
-        if before is None or abs(after / before - 1) < min_change:
+        if before is None or not changed(before, after, min_change):
             continue
         pre = steady(series, day - timedelta(days=window), window, before)
         if pre is None:
@@ -132,7 +139,7 @@ def find_events(series: dict[date, float], window: int, min_change: float, last:
 def jumping(series: dict[date, float], min_change: float) -> dict | None:
     """Cena, ktorá sa aspoň JUMPS-krát prepla medzi tými istými dvomi úrovňami."""
     days = sorted(series)
-    moves = [(series[a], series[b]) for a, b in zip(days, days[1:]) if abs(series[b] / series[a] - 1) >= min_change]
+    moves = [(series[a], series[b]) for a, b in zip(days, days[1:]) if changed(series[a], series[b], min_change)]
     if len(moves) < JUMPS:
         return None
     low, high = min(moves[-1]), max(moves[-1])
@@ -286,15 +293,18 @@ def main() -> int:
         if j := jumping(s, limit):
             jumps.append({**j, "key": k, "clicks": sum(d["clicks"] for d in perf[k].values())})
     rated = []
+    controls: dict[date, list] = {}          # porovnávacie produkty závisia len od dňa zmeny, pri hromadnom precenení sa zdieľajú
     for e in events:
         pre_day, post_day = e["day"] - timedelta(days=w), e["day"]
         e["pre"], e["post"] = window_sum(perf[e["key"]], pre_day, w), window_sum(perf[e["key"]], post_day, w)
         if not ran_both(e["pre"], e["post"]):
             skipped["produkt v jednom z okien nemal kliky (sklad, kampaň)"] += 1
             continue
-        control = [(window_sum(perf[k], pre_day, w), window_sum(perf[k], post_day, w)) for k, s in active.items()
-                   if k != e["key"] and (lvl := s.get(pre_day)) and steady(s, pre_day, 2 * w, lvl)]
-        control = [c for c in control if ran_both(*c)]
+        if pre_day not in controls:
+            controls[pre_day] = [(k, window_sum(perf[k], pre_day, w), window_sum(perf[k], post_day, w)) for k, s in active.items()
+                                 if (lvl := s.get(pre_day)) and steady(s, pre_day, 2 * w, lvl)]
+            controls[pre_day] = [c for c in controls[pre_day] if ran_both(c[1], c[2])]
+        control = [c[1:] for c in controls[pre_day] if c[0] != e["key"]]
         e["ratio"] = ratios(add(c[0] for c in control), add(c[1] for c in control))
         if e["ratio"] is None:
             skipped["málo klikov na produkty bez zmeny ceny"] += 1

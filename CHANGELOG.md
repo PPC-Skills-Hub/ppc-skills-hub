@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.68 (19. 12. 2026)
+
+- **Kampaň pohľadom GA4, viac konverzných udalostí:** relácia s dvomi konverznými udalosťami sa ráta raz; predtým sa
+  relácie po udalostiach sčítali a miera konverzie mohla vyjsť nadsadená, aj nad 100 % (`scripts/ga4_campaign.py`).
+- **Kampaň pohľadom GA4, porovnanie so zvyškom webu aj v rezoch:** keď účet nemá inú kampaň na porovnanie, rezy
+  Zariadenia a Noví a vracajúci sa sa porovnajú so zvyškom webu ako súhrn (predtým prázdny stĺpec). Pri `--vs`
+  s kampaňou bez relácií poznámka hovorí pravý dôvod.
+- **Vplyv zmien cien, zmena presne na prahu:** zľava presne o 5 % (napr. 10,20 → 9,69) už z vyhodnotenia nevypadne;
+  predtým ju zaokrúhlenie desatinných čísel mohlo ticho vynechať. Pri hromadnom precenení je výpočet rýchlejší
+  (`scripts/price_impact.py`).
+
 ## 1.0.67 (17. 12. 2026)
 
 - **Taktiky Search, B2B lead gen s prekrytým dopytom domácností:** všeobecné slová len ako malý test, kvalifikácia

@@ -434,9 +434,11 @@ def ga4_realtime(property_id: str, dimensions: list[str], metrics: list[str], mi
 
 
 def ga4_report(property_id: str, start: str, end: str, dimensions: list[str], metrics: list[str],
-               equals: dict[str, str] | None = None, meta: dict | None = None) -> list[tuple]:
+               equals: dict[str, str] | None = None, meta: dict | None = None,
+               any_of: dict[str, list[str]] | None = None) -> list[tuple]:
     """GA4 Data API runReport (gcloud ADC, len čítanie) → riadky (hodnoty dimenzií…, hodnoty metrík…) ako text.
     `equals` = filter dimenzia → presná hodnota (napr. {"sessionSourceMedium": "google / cpc"}).
+    `any_of` = filter dimenzia → ktorákoľvek z hodnôt (napr. {"eventName": ["generate_lead", "phone_call"]}).
     `meta`: ak je zadaný, doplní sa doň metadata odpovede (currencyCode, timeZone)."""
     token = ga4_token()
     rows, offset, limit = [], 0, 100000
@@ -444,9 +446,10 @@ def ga4_report(property_id: str, start: str, end: str, dimensions: list[str], me
         body = {"dateRanges": [{"startDate": start, "endDate": end}],
                 "dimensions": [{"name": d} for d in dimensions], "metrics": [{"name": m} for m in metrics],
                 "limit": limit, "offset": offset}
-        if equals:
-            expressions = [{"filter": {"fieldName": k, "stringFilter": {"matchType": "EXACT", "value": v}}}
-                           for k, v in equals.items()]
+        expressions = [{"filter": {"fieldName": k, "stringFilter": {"matchType": "EXACT", "value": v}}}
+                       for k, v in (equals or {}).items()]
+        expressions += [{"filter": {"fieldName": k, "inListFilter": {"values": list(v)}}} for k, v in (any_of or {}).items()]
+        if expressions:
             body["dimensionFilter"] = expressions[0] if len(expressions) == 1 else {"andGroup": {"expressions": expressions}}
         req = urllib.request.Request(f"{GA4_DATA}/properties/{property_id}:runReport",
                                      data=json.dumps(body).encode(), headers={
@@ -465,7 +468,7 @@ def ga4_report(property_id: str, start: str, end: str, dimensions: list[str], me
         if meta is not None:
             meta.update(data.get("metadata", {}))
         for r in data.get("rows", []):
-            rows.append(tuple(v["value"] for v in r["dimensionValues"]) + tuple(v["value"] for v in r["metricValues"]))
+            rows.append(tuple(v["value"] for v in r.get("dimensionValues", [])) + tuple(v["value"] for v in r["metricValues"]))
         offset += limit
         if offset >= data.get("rowCount", 0):
             return rows

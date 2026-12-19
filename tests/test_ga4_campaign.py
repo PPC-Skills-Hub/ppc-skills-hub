@@ -58,6 +58,43 @@ class Lievik(unittest.TestCase):
         self.assertIsNone(g.worst_step(s))
 
 
+class Citanie(unittest.TestCase):
+    """Fiktívny report GA4: 10 relácií, 8 s udalosťou A, 7 s B, s aspoň jednou z nich 9."""
+
+    def report(self, dims, metrics, equals=None, any_of=None):
+        self.calls.append((tuple(dims), tuple(metrics), any_of))
+        if any_of:
+            return [("c1", "9")]
+        if "eventName" in dims:
+            return [("c1", "A", "8"), ("c1", "B", "7"), ("c1", "view_item", "6")]
+        return [("c1", "10", "5", "100")]
+
+    def setUp(self):
+        self.calls = []
+
+    def test_prekryv_udalosti_nerobi_mieru_nad_100(self):
+        r = g.load(self.report, ["sessionGoogleAdsCampaignId"], ["A", "B"])[("c1",)]
+        self.assertEqual(r["conv"], 9.0)                                  # nie 8 + 7
+        self.assertLessEqual(r["conv"], r["sessions"])
+        self.assertEqual(r["steps"]["view_item"], 6.0)
+        self.assertEqual(self.calls[-1][2], {"eventName": ["A", "B"]})
+
+    def test_jedna_udalost_bez_dalsieho_dotazu(self):
+        r = g.load(self.report, ["sessionGoogleAdsCampaignId"], ["A"])[("c1",)]
+        self.assertEqual(r["conv"], 8.0)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_referencia_rezu(self):
+        by_key = {("c1", "mobile"): row(100, 50, 5), ("c2", "mobile"): row(200, 90, 4), ("(not set)", "mobile"): row(1000, 600, 30),
+                  ("c2", "desktop"): row(50, 30, 2)}
+        base = g.reference(by_key, lambda i: i in ["c2"])
+        self.assertEqual((base[("mobile",)]["sessions"], base[("desktop",)]["conv"]), (200.0, 2.0))
+        # bez porovnávacej kampane: zvyšok webu mimo kampaní Google Ads, nie prázdna referencia
+        web = g.reference(by_key, lambda i: i not in {"c1", "c2"})
+        self.assertEqual((web[("mobile",)]["sessions"], web[("mobile",)]["conv"]), (1000.0, 30.0))
+        self.assertNotIn(("desktop",), web)
+
+
 class Vyber(unittest.TestCase):
     NAMES = {"1": "shop_vrata", "2": "s_vrata", "3": "pmax_reflektory", "4": "vrata"}
 

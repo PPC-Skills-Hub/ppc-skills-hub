@@ -181,7 +181,9 @@ def conv_events(events: dict[str, bool], metric: str | None, wanted: list[str]) 
 
 def load(report, dims: list[str], conv: list[str], equals: dict | None = None) -> dict[tuple, dict]:
     """Riadky GA4 podľa `dims`: relácie, zapojenie a relácie s udalosťami lievika a konverzie.
-    Konverzia = relácia, v ktorej udalosť nastala, aby dva nákupy v jednej relácii nerobili mieru nad 100 %."""
+    Konverzia = relácia, v ktorej udalosť nastala, aby dva nákupy v jednej relácii nerobili mieru nad 100 %.
+    Pri viacerých konverzných udalostiach sa relácie po udalostiach nesčítajú (relácia s dvomi by sa rátala dvakrát):
+    počet relácií s aspoň jednou z nich vráti samostatný dotaz bez členenia podľa udalosti."""
     out: dict[tuple, dict] = defaultdict(blank)
     for r in report(dims, BASE, equals):
         row, (s, e, t) = out[r[:len(dims)]], r[len(dims):]
@@ -194,9 +196,21 @@ def load(report, dims: list[str], conv: list[str], equals: dict | None = None) -
         if event in names:
             if event in dict(STEPS):
                 out[key]["steps"][event] += n
-            if event in conv:
+            if event in conv and len(conv) == 1:
                 out[key]["conv"] += n
+    if len(conv) > 1:
+        for r in report(dims, ["sessions"], equals, {"eventName": conv}):
+            out[r[:len(dims)]]["conv"] += float(r[-1])
     return out
+
+
+def reference(by_key: dict[tuple, dict], keep) -> dict[tuple, dict]:
+    """Porovnávacie riadky rezu: riadky (ID kampane, rez…) kampaní, ktoré prejdú `keep`, sčítané po reze."""
+    groups: dict[tuple, list] = defaultdict(list)
+    for k, v in by_key.items():
+        if keep(k[0]):
+            groups[k[1:]].append(v)
+    return {k: total(v) for k, v in groups.items()}
 
 
 # ---------- výpis ----------
@@ -227,8 +241,8 @@ def main() -> int:
         return 1
     start, end = args.end - timedelta(days=args.days - 1), args.end
     meta: dict = {}
-    report = lambda dims, metrics, equals=None: ga4_report(                                       # noqa: E731
-        prop, start.isoformat(), end.isoformat(), dims, metrics, equals, meta=meta)
+    report = lambda dims, metrics, equals=None, any_of=None: ga4_report(                          # noqa: E731
+        prop, start.isoformat(), end.isoformat(), dims, metrics, equals, meta=meta, any_of=any_of)
     num, pct, cell = ba.sk_num, ba.sk_pct, ba.cell
     share = lambda x, d=1: "—" if x is None else f"{num(x * 100, d)} %"                          # noqa: E731
     secs = lambda r: "—" if not r["sessions"] or not r["time"] else f"{num(r['time'] / r['sessions'])} s"          # noqa: E731
@@ -314,7 +328,10 @@ def main() -> int:
     base_name = names[ids["vs"]] if args.vs else "Ostatné kampane bez brandu"
     if not rest["sessions"]:
         base_ids, rest, base_name = [], other, "Zvyšok webu"
-        notes.append("Účet nemá inú nebrandovú kampaň, porovnáva sa so zvyškom webu (iné kanály, iný zámer).")
+        why = f"Kampaň „{names[ids['vs']]}“ nemá v GA4 relácie" if args.vs else "Účet nemá inú nebrandovú kampaň s reláciami v GA4"
+        notes.append(f"{why}, porovnáva sa so zvyškom webu (iné kanály, iný zámer).")
+    # rezy sa porovnávajú s tým istým základom ako súhrn: s vybranými kampaňami, inak so zvyškom webu mimo kampaní Google Ads
+    in_base = (lambda i: i in base_ids) if base_ids else (lambda i: i not in ads)
 
     print(f"**{names[cid]}** oproti: {base_name}\n")
     print("## 1. Profil\n")
@@ -351,11 +368,7 @@ def main() -> int:
 
     def split(title: str, dims: list[str], rename=lambda k: k, floor: int = MIN_SESSIONS, pages: bool = False) -> None:
         mine = {k: v for k, v in load(report, dims, conv, {"sessionGoogleAdsCampaignId": cid}).items()}
-        theirs: dict[tuple, list] = defaultdict(list)
-        if base_ids and not pages:
-            for k, v in load(report, ["sessionGoogleAdsCampaignId"] + dims, conv).items():
-                if k[0] in base_ids:
-                    theirs[k[1:]].append(v)
+        theirs = {} if pages else reference(load(report, ["sessionGoogleAdsCampaignId"] + dims, conv), in_base)
         print(f"\n## {title}\n")
         print(f"| | Podiel relácií | Zapojené | {label} | Miera | " + ("Oproti celej kampani |" if pages else f"Miera: {cell(base_name)} | Hodnotenie |"))
         print("|---|---:|---:|---:|---:|---" + ("|" if pages else ":|---|"))
@@ -363,7 +376,7 @@ def main() -> int:
         for k in order[:args.top]:
             r = mine[k]
             # stránka sa porovná so zvyškom tej istej kampane, zariadenie a návštevník s tým istým rezom inde
-            ref = total(v for j, v in mine.items() if j != k) if pages else total(theirs.get(k, []))
+            ref = total(v for j, v in mine.items() if j != k) if pages else theirs.get(k, blank())
             middle = "" if pages else f"{share(rate(ref['conv'], ref['sessions']), 2)} | "
             print(f"| {cell(rename(k[0]))} | {share(rate(r['sessions'], row['sessions']), 0)} | {share(rate(r['engaged'], r['sessions']), 0)} "
                   f"| {num(r['conv'])} | {share(rate(r['conv'], r['sessions']), 2)} | {middle}{verdict(r, ref, floor)} |")

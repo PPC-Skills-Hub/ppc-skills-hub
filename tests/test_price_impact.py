@@ -36,6 +36,17 @@ class VyberZmien(unittest.TestCase):
         self.assertEqual([(e["day"], e["kind"]) for e in found], [(D0 + timedelta(days=10), "zlacnenie")])
         self.assertFalse(skipped)
 
+    def test_zmena_presne_na_prahu(self):
+        # 9,69 ÷ 10,20 − 1 vyjde v binárnom zápise −0,04999…; zľava presne 5 % nesmie ticho vypadnúť
+        found, skipped = self.find(series((10.20, 7), (9.69, 7)))
+        self.assertEqual([e["kind"] for e in found], ["zlacnenie"])
+        self.assertFalse(skipped)
+        self.assertEqual(self.find(series((10.20, 7), (9.70, 7))), ([], pi.Counter()))      # 4,9 % je pod prahom
+        self.assertTrue(pi.changed(10.20, 9.69, 0.05) and pi.changed(9.69, 10.20, 0.05))
+        self.assertFalse(pi.changed(100, 95.01, 0.05))
+        jump = series((10.20, 3), (9.69, 3), (10.20, 3), (9.69, 3))
+        self.assertEqual(pi.jumping(jump, 0.05)["count"], 3)
+
     def test_prepocet_kurzu_nie_je_zmena(self):
         s = {D0 + timedelta(days=i): 100 + i % 2 for i in range(30)}
         self.assertEqual(self.find(s), ([], pi.Counter()))
