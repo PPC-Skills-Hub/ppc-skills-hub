@@ -236,3 +236,6 @@ konverzie** a **podľa času kliku**. Náš `weekly-check` to už rieši vynecha
 - **Čísla v texte over** `client_text_check.py --whole --numbers <výstup skriptu>`; platia aj pravidlá klientskych textov (`CLAUDE.md`).
 - **Tabuľka v e-maile** len jedna či dve a krátke; dlhšia analýza patrí do stránky alebo PDF. Koncept môže vzniknúť
   v Gmaile, odosiela vždy človek.
+- **Neuvádzať dátum ani predchádzajúci opačný krok** (zníženie dnes po nedávnom zvýšení), ak vyvolá otázku „prečo nie
+  skôr“; zmenu podať ako hotovú s dôvodom z dát. **Nesľubovať úpravy, ktoré závisia od iných** (správca webu), kým nie
+  sú dohodnuté.

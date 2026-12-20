@@ -7,6 +7,8 @@
   a v bráne B0 pred spustením (`rozbeh-kampane-skill.md`). API: režim pozorovanie výslovne v nastavení cielenia kampane.
 - **API, segmenty vo vyhľadávaní:** záujmy a nákupné úmysly cez API áno; podrobné demografické údaje a vlastné segmenty
   vyhľadávacia kampaň cez API neprijme, pridávajú sa ručne (`references/google-ads-api-updates.md`).
+- **Odpoveď na otázku klienta:** neuvádzať dátum ani predchádzajúci opačný krok, ak vyvolá otázku „prečo nie skôr“;
+  nesľubovať úpravy, ktoré závisia od iných (`references/operations-tactics.md`).
 
 ## 1.0.69 (20. 12. 2026)
 
