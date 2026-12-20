@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.70 (20. 12. 2026)
+
+- **Search, publiká v pozorovaní:** zoznamy návštevníkov (všetci, kľúčové stránky) na každú vyhľadávaciu kampaň, pri
+  e-shope aj lead gene, bez úprav ponúk; nový povinný riadok v návrhu kampane (skill Search, sekcia 9, bod 3b)
+  a v bráne B0 pred spustením (`rozbeh-kampane-skill.md`). API: režim pozorovanie výslovne v nastavení cielenia kampane.
+
 ## 1.0.69 (20. 12. 2026)
 
 - **Pripravenosť remarketingových zoznamov** (`scripts/audience_review.py`, sekcia 2, ⚠️): účet má len systémové zoznamy

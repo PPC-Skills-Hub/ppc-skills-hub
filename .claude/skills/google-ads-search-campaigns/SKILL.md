@@ -411,7 +411,9 @@ Pred návrhom úpravy ponuky over stratégiu kampane (`campaign.bidding_strategy
 
 Percentá sú orientačné východisko z praxe, nie čísla Googlu.
 
-**Implementácia:** RLSA segmenty pridaj v režime **Pozorovanie (Observation)** na existujúce ad groups alebo na kampaň. Nevytváraj pre ne separátne kampane — zbytočne trieštia dáta. Režim **Cielenie (Targeting)** použi len zámerne, keď má skupina bežať výhradne pre návštevníkov webu (informačné dopyty zo sekcie 1). Inak ním skupinu odrežeš od nových ľudí.
+**Implementácia:** zoznamy návštevníkov (všetci, kľúčové stránky) pridaj v režime **Pozorovanie (Observation)** na
+**každú** novú aj bežiacu vyhľadávaciu kampaň, pri e-shope aj lead gene; úpravu ponuky nastav až z dát o segmente.
+Pozorovanie nemení, kto reklamu uvidí, len dáva dáta a pri Smart Biddingu signál. RLSA segmenty pridaj na existujúce ad groups alebo na kampaň. Nevytváraj pre ne separátne kampane — zbytočne trieštia dáta. Režim **Cielenie (Targeting)** použi len zámerne, keď má skupina bežať výhradne pre návštevníkov webu (informačné dopyty zo sekcie 1). Inak ním skupinu odrežeš od nových ľudí.
 
 **Veľkosť zoznamu:** Google v Správcovi publík uvádza pre vyhľadávanie minimum 100 aktívnych používateľov za posledných 30 dní, starší článok o RLSA 1 000. Či zoznam vo vyhľadávaní naozaj beží, ukáže jeho veľkosť pre vyhľadávaciu sieť v Správcovi publík. Pri malých lokálnych účtoch si to over skôr, než RLSA sľúbiš klientovi.
 
@@ -514,7 +516,7 @@ Keď navrhuješ Search kampaň, odpoveď **musí mať vždy** túto štruktúru:
    a prečo; ak platené doplnenie neprebehlo, uveď, čo zostalo neoverené.
 2. **Architektúra kampaní a ad groups (Visual Tree)** — STAG štruktúra s príkladmi kľúčových slov v presnej/frázovej zhode.
 3. **Zoznam negatívnych kľúčových slov** — na mieru ušitý pre daný biznis, s úrovňou pri každej časti: ktoré existujúce zdieľané zoznamy účtu sa k novej kampani pripoja, čo ide na kampaň a čo na skupinu.
-3b. **Nastavenia kampane** — siete, lokalita „prítomnosť“ a **ciele konverzií kampane**: ktoré akcie, na úrovni účtu alebo kampane, a ich počítanie (nákup „každá“, dopyt „jedna“). Nová kampaň inak preberie predvolené ciele účtu aj s mäkkými akciami.
+3b. **Nastavenia kampane** — siete, lokalita „prítomnosť“ a **ciele konverzií kampane**: ktoré akcie, na úrovni účtu alebo kampane, a ich počítanie (nákup „každá“, dopyt „jedna“). Nová kampaň inak preberie predvolené ciele účtu aj s mäkkými akciami. **Publiká v pozorovaní:** ktoré zoznamy návštevníkov (sekcia 5) idú na kampaň, režim pozorovanie výslovne v nastavení cielenia kampane, bez úprav ponúk; zoznamy, ktoré ešte nie sú, založ podľa `novy-ucet-skill.md`, sekcia 4.
 4. **Kreatívny brief (RSA Ad Copy)** — 15 nadpisov a 4 popisy postavené na Hormozi frameworku, plus sada assetov podľa skillu `google-ads-search-assets`.
 5. **Technické nastavenia a bidding** — siete, lokalita, bidding stratégia, Consent Mode v2 upozornenie. Povinný riadok **AI Max: vypnutý alebo zapnutý, ktoré funkcie a prečo** (sekcia 3), pri ručnom založení aj čo v rozhraní vypnúť.
 6. **Ďalšie kroky / otázky na klienta** — schválenie návrhu, doplňujúce otázky k landing page. Pri e-shope
