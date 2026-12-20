@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.71 (21. 12. 2026)
+
+- **Diagnostika účtu, meranie hovorov** (`scripts/account_diagnostics.py`, kontrola 8): vypnuté prehľady hovorov pri
+  telefóne v reklame alebo akcii „Hovory z reklám“ (hovory sa nemerajú), telefón v reklame bez konverzie hovoru
+  a telefón meraný len ako klik na číslo (či niekto zavolal a ako dlho, účet nevie; primárny klik = bidding na kliky).
+  Akcie skutočných hovorov sa vypíšu s minimálnou dĺžkou hovoru.
+- **Diagnostika účtu, bidding na počet pri rôznych hodnotách** (kontrola 9): kampaň na Max. konverzie alebo tCPA,
+  v ktorej akcie s 5× a viac nižšou hodnotou na konverziu tvoria aspoň 20 % konverzií za 90 dní (pracovné prahy).
+  Mäkkú akciu vyradiť z biddingu, pri dvoch skutočných dopytoch vyradiť lacnejší alebo zvážiť Max. hodnotu.
+- **Audit** (`ppc-audit-skill.md`, 7.2): oba riadky v tabuľke kontrol započítaných akcií.
+
 ## 1.0.70 (20. 12. 2026)
 
 - **Search, publiká v pozorovaní:** zoznamy návštevníkov (všetci, kľúčové stránky) na každú vyhľadávaciu kampaň, pri

@@ -22,6 +22,13 @@ Diagnostika účtu: rýchla kontrola stavby účtu na jednom mieste (Google Ads)
       7. Neaktuálne texty bežiacich reklám: minulý rok alebo sezóna mimo obdobia v nadpisoch, popisoch a cestách
          RSA a v textoch skupín podkladov PMax (assety kontroluje asset_coverage.py, časť Kvalita assetov).
          Je to podnet na kontrolu textu, nie chyba: „Víťaz testu 2025“ môže byť zámer.
+      8. Meranie hovorov (ppc-audit-skill.md, 7.2): vypnuté prehľady hovorov pri telefóne v reklame alebo akcii
+         „Hovory z reklám“ (Google nedosadí číslo presmerovania, hovory sa nemerajú), telefón v reklame bez
+         konverzie hovoru a telefón z webu meraný len ako klik na číslo (či niekto zavolal a ako dlho, účet
+         nevie). Akcie skutočných hovorov sa vypíšu s minimálnou dĺžkou hovoru.
+      9. Bidding na počet konverzií pri akciách s rôznou hodnotou (7.2): kampaň na Max. konverzie alebo tCPA
+         počíta akciu za 1 € rovnako ako dopyt za 100 €. Nález, keď lacnejšie akcie (hodnota na konverziu
+         aspoň VALUE_SPREAD_RATIO× nižšia) dávajú aspoň LOW_VALUE_SHARE konverzií kampane za COUNT_DAYS dní.
 
     Navrchu je súhrn: kontrola, stav, počet nálezov a kam ísť ďalej. Kontrola, ktorá zlyhá (napr. výpadok API),
     ostatné nezastaví; v súhrne je „NEPREBEHLA“ a beh skončí kódom 2. Bez nálezu nie je to isté ako
@@ -50,6 +57,12 @@ OBMEDZENIA
     - Ponuku slova nad ponukou skupiny nekontroluje: pri automatických stratégiách ponuky ju Google neberie
       do úvahy a pri ručnej CPC je vyššia ponuka slova bežný zámer.
     - Kampane ukončených experimentov sa vynechávajú (experiment_type = BASE).
+    - Kontrola 8 číta nastavenie účtu a konverzných akcií, nie skutočné hovory: telefón z webu pozná podľa
+      kategórie akcie a názvu (tel, telefón, hovor, call). Hovory cez vlastný nástroj klienta bez uploadu do
+      Google Ads nevidí; tie over v briefe.
+    - Kontrola 9 berie hodnotu na konverziu z dát kampane (stĺpec Konverzie, teda akcie, na ktoré kampaň
+      bidduje), nie z nastavenia akcie. Prahy VALUE_SPREAD_RATIO, LOW_VALUE_SHARE a COUNT_MIN_CONV sú pracovné,
+      nie čísla Googlu.
 """
 from __future__ import annotations
 
@@ -67,6 +80,17 @@ BAD_APPROVAL = ("DISAPPROVED", "AREA_OF_INTEREST_ONLY")
 CONVERSION_LOOKBACK_DAYS = 365      # slovo s konverziou v tomto okne blokované negatívom = kritické (playbook 8.11)
 DUPLICATE_DAYS = 90                 # okno nákladov pri duplicitných slovách
 MATCH_SK = {"EXACT": "presná", "PHRASE": "frázová", "BROAD": "voľná"}
+
+# Kontrola 8: typy akcií, ktoré merajú skutočný hovor (s dĺžkou), a typy, ktoré merajú len klik na číslo.
+REAL_CALL_TYPES = {"AD_CALL", "WEBSITE_CALL", "UPLOAD_CALLS", "SMART_CAMPAIGN_TRACKED_CALLS"}
+CLICK_CALL_TYPES = {"CLICK_TO_CALL", "SMART_CAMPAIGN_AD_CLICKS_TO_CALL", "SMART_CAMPAIGN_MAP_CLICKS_TO_CALL"}
+PHONE_NAME = r"(?i)\btel(\.|ef|\b)|phone|\bcall|hovor|zavol"   # názov akcie, ktorá meria telefón
+# Kontrola 9 (pracovné prahy): bidding na počet ignoruje hodnotu akcií.
+COUNT_STRATEGIES = {"MAXIMIZE_CONVERSIONS", "TARGET_CPA"}
+COUNT_DAYS = 90
+VALUE_SPREAD_RATIO = 5.0      # lacnejšia akcia má hodnotu na konverziu aspoň 5× nižšiu než najdrahšia
+LOW_VALUE_SHARE = 0.2         # a lacnejšie akcie dávajú aspoň 20 % konverzií kampane
+COUNT_MIN_CONV = 5.0          # pod toľko konverzií za okno kampaň nehodnotíme
 
 
 # ---------- výpočty (bez API, testované v tests/test_account_diagnostics.py) ----------
@@ -133,6 +157,93 @@ def stale_text_findings(texts: list[dict], today: date) -> list[dict]:
             "reason": ", ".join(reasons), "where": t["where"], "count": 0})
         row["count"] += 1
     return sorted(found.values(), key=lambda r: (SEVERITIES.index(r["severity"]), r["campaign"], r["text"]))
+
+
+def is_phone_action(a: dict) -> bool:
+    """Akcia meria telefón: typ hovoru alebo kliku na číslo, kategória telefonát, alebo telefón v názve."""
+    import re
+    return (a["type"] in REAL_CALL_TYPES | CLICK_CALL_TYPES or a["category"] == "PHONE_CALL_LEAD"
+            or bool(re.search(PHONE_NAME, a["name"])))
+
+
+def is_real_call(a: dict) -> bool:
+    """Akcia meria skutočný hovor: hovor z reklamy či webu cez číslo Google, alebo upload hovorov z nástroja."""
+    return a["type"] in REAL_CALL_TYPES or (a["type"] == "UPLOAD_CLICKS" and a["category"] == "PHONE_CALL_LEAD")
+
+
+def call_findings(setting: dict, actions: list[dict], call_assets: list[str]) -> list[dict]:
+    """Nálezy merania hovorov. setting: {"reporting", "conversion_reporting"} z customer.call_reporting_setting;
+    actions: zapnuté konverzné akcie [{"name", "type", "category", "primary", "duration"}];
+    call_assets: call_conversion_reporting_state každého telefónu v reklame (assetu CALL)."""
+    out = []
+    phone = [a for a in actions if is_phone_action(a)]
+    real = [a for a in phone if is_real_call(a)]
+    clicks = [a for a in phone if not is_real_call(a)]
+    google_calls = [a for a in real if a["type"] in ("AD_CALL", "WEBSITE_CALL")]
+    if not setting["reporting"] and (call_assets or google_calls):
+        what = ", ".join(f"„{a['name']}“" + (" (primárna)" if a["primary"] else "") for a in google_calls)
+        out.append({"severity": "VYSOKÉ", "scope": "účet",
+                    "text": "prehľady hovorov (Nastavenia účtu → Prehľady hovorov) sú vypnuté, hoci účet má "
+                            + ("telefón v reklame" if call_assets else "akcie hovorov")
+                            + (f" a akcie {what}" if what and call_assets else (f" {what}" if what else ""))
+                            + ": Google nedosadí číslo presmerovania, hovory z reklám sa nemerajú a akcia nemá z "
+                              "čoho počítať. Zapni ich po schválení"})
+    if call_assets:
+        no_conv = (sum(1 for st in call_assets if st == "DISABLED")
+                   + (sum(1 for st in call_assets if st == "USE_ACCOUNT_LEVEL_CALL_CONVERSION_ACTION")
+                      if not setting["conversion_reporting"] else 0))
+        if not any(a["type"] == "AD_CALL" for a in real) or no_conv:
+            out.append({"severity": "STREDNÉ", "scope": "telefón v reklame",
+                        "text": (f"{no_conv} z {len(call_assets)} telefónov v reklame má vypnuté konverzie hovorov"
+                                 if no_conv else "telefón v reklame bez akcie „Hovory z reklám“ (AD_CALL)")
+                                + ": hovor z reklamy sa nezapočíta ako konverzia ani s minimálnou dĺžkou"})
+    if clicks and not any(a["type"] in ("WEBSITE_CALL", "UPLOAD_CALLS", "UPLOAD_CLICKS") for a in real):
+        primary = [a for a in clicks if a["primary"]]
+        names = ", ".join(f"„{a['name']}“" + (" (primárna)" if a["primary"] else "") for a in clicks[:4])
+        out.append({"severity": "STREDNÉ" if primary else "INFO", "scope": "klik na číslo",
+                    "text": f"telefón sa meria len ako klik na číslo ({names}): či niekto zavolal "
+                            "a ako dlho, účet nevie"
+                            + (". Kampane biddujú na kliky, nie na hovory" if primary else "")
+                            + ". Možnosti: hovory z webu cez číslo presmerovania Google (akcia „Hovory z webu“, "
+                              "minimálna dĺžka) alebo nástroj na sledovanie hovorov s uploadom do Google Ads; "
+                              "zadanie do analytics-workspace"})
+    return out
+
+
+def count_bidding_findings(campaigns: list[dict]) -> list[dict]:
+    """Kampane na počet konverzií (COUNT_STRATEGIES), ktoré počítajú akcie s veľmi rozdielnou hodnotou.
+    campaigns: [{"name", "strategy", "actions": [{"name", "category", "conv", "value"}]}] za COUNT_DAYS dní."""
+    from budget_advisor import SOFT_CATEGORIES
+    out = []
+    for c in campaigns:
+        acts = [a for a in c["actions"] if a["conv"] > 0]
+        total = sum(a["conv"] for a in acts)
+        if c["strategy"] not in COUNT_STRATEGIES or len(acts) < 2 or total < COUNT_MIN_CONV:
+            continue
+        vpc = {a["name"]: a["value"] / a["conv"] for a in acts}
+        top = max(vpc.values())
+        if top <= 0:
+            continue                                  # akcie bez hodnoty: nie je čo ignorovať
+        low = [a for a in acts if vpc[a["name"]] * VALUE_SPREAD_RATIO <= top]
+        share = sum(a["conv"] for a in low) / total
+        if not low or share < LOW_VALUE_SHARE:
+            continue
+        value_total = sum(a["value"] for a in acts)
+        value_share = sum(a["value"] for a in low) / value_total if value_total else 0.0
+        best = max(acts, key=lambda a: vpc[a["name"]])
+        soft = [a for a in low if a["category"] in SOFT_CATEGORIES]
+        pct = lambda x: f"{x * 100:.0f} %"
+        num = lambda x: f"{x:.2f}".replace(".", ",")
+        lows = ", ".join(f"„{a['name']}“ {num(vpc[a['name']])}" for a in low[:3])
+        strategy = "Max. konverzie" if c["strategy"] == "MAXIMIZE_CONVERSIONS" else "tCPA"
+        out.append({"severity": "STREDNÉ", "campaign": c["name"],
+                    "text": f"bidduje na počet konverzií ({strategy}), hoci akcie majú rôznu hodnotu: "
+                            f"„{best['name']}“ {num(vpc[best['name']])} na konverziu, lacnejšie {lows}. Lacnejšie "
+                            f"dávajú {pct(share)} konverzií a {pct(value_share)} hodnoty, stratégia ich váži rovnako"
+                            + (". Mäkká akcia: vyraď ju z biddingu (audit 7.1)" if soft else
+                               ". Vyraď lacnejšiu akciu z biddingu, alebo pri skutočných hodnotách zváž Max. hodnotu "
+                               "(bidding-strategy-selector, „Max. konverzie, alebo Max. hodnota“)")})
+    return out
 
 
 def summary_row(name: str, findings: list[str] | None, next_step: str, error: str = "") -> dict:
@@ -242,6 +353,49 @@ def fetch_settings(ga, customer_id: str, prefix: str | None) -> list[dict]:
                     "content_network": bool(c.network_settings.target_content_network),
                     "partners": bool(c.network_settings.target_partner_search_network)})
     return out
+
+
+def fetch_call_setup(ga, customer_id: str) -> tuple[dict, list[dict], list[str]]:
+    """Nastavenie hovorov účtu, zapnuté konverzné akcie a stav konverzií telefónov v reklame (assety CALL)."""
+    setting = {"reporting": False, "conversion_reporting": False}
+    for row in ga.search(customer_id=customer_id, query="""
+            SELECT customer.call_reporting_setting.call_reporting_enabled,
+                   customer.call_reporting_setting.call_conversion_reporting_enabled FROM customer"""):
+        s = row.customer.call_reporting_setting
+        setting = {"reporting": bool(s.call_reporting_enabled), "conversion_reporting": bool(s.call_conversion_reporting_enabled)}
+    actions = []
+    for row in ga.search(customer_id=customer_id, query="""
+            SELECT conversion_action.name, conversion_action.type, conversion_action.category,
+                   conversion_action.primary_for_goal, conversion_action.phone_call_duration_seconds
+            FROM conversion_action WHERE conversion_action.status = 'ENABLED'"""):
+        a = row.conversion_action
+        actions.append({"name": a.name, "type": a.type_.name, "category": a.category.name,
+                        "primary": bool(a.primary_for_goal), "duration": a.phone_call_duration_seconds})
+    assets = [row.asset.call_asset.call_conversion_reporting_state.name for row in ga.search(customer_id=customer_id, query="""
+            SELECT asset.type, asset.call_asset.call_conversion_reporting_state, campaign.status, campaign_asset.status
+            FROM campaign_asset
+            WHERE asset.type = 'CALL' AND campaign_asset.status = 'ENABLED' AND campaign.status = 'ENABLED'""")]
+    return setting, actions, assets
+
+
+def fetch_count_campaigns(ga, customer_id: str, prefix: str | None, today: date) -> list[dict]:
+    """Bežiace kampane so stratégiou a akciami, ktoré počítajú do stĺpca Konverzie, za COUNT_DAYS dní."""
+    start, end = (today - timedelta(days=COUNT_DAYS)).isoformat(), (today - timedelta(days=1)).isoformat()
+    camps: dict[int, dict] = {}
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.id, campaign.name, campaign.status, campaign.experiment_type,
+                   campaign.bidding_strategy_type, segments.conversion_action_name,
+                   segments.conversion_action_category, metrics.conversions, metrics.conversions_value
+            FROM campaign
+            WHERE {LIVE} AND segments.date BETWEEN '{start}' AND '{end}' AND metrics.conversions > 0"""):
+        if prefix and not row.campaign.name.startswith(prefix):
+            continue
+        c = camps.setdefault(row.campaign.id, {"name": row.campaign.name, "actions": [],
+                                               "strategy": row.campaign.bidding_strategy_type.name})
+        c["actions"].append({"name": row.segments.conversion_action_name,
+                             "category": row.segments.conversion_action_category.name,
+                             "conv": row.metrics.conversions, "value": row.metrics.conversions_value})
+    return list(camps.values())
 
 
 # ---------- kontroly: každá vráti (závažnosti nálezov, riadky markdownu) ----------
@@ -379,6 +533,31 @@ def check_texts(ga, customer_id, prefix, top, today):
     return [f["severity"] for f in found], lines
 
 
+def check_calls(ga, customer_id, top):
+    setting, actions, assets = fetch_call_setup(ga, customer_id)
+    found = call_findings(setting, actions, assets)
+    lines = [f"- **{f['severity']}** · {f['scope']}: {f['text']}" for f in found[:top]]
+    real = [a for a in actions if is_phone_action(a) and is_real_call(a)]
+    calls = ", ".join(f"„{a['name']}“ ({a['type']}, {'primárna' if a['primary'] else 'sekundárna'}, od {a['duration']} s)"
+                      for a in real[:6]) or "žiadna"
+    lines.append(f"\nPrehľady hovorov {'zapnuté' if setting['reporting'] else 'vypnuté'}; telefónov v reklame "
+                 f"{len(assets)}; akcie skutočných hovorov: {calls}. Minimálnu dĺžku hovoru porovnaj s tým, aký hovor "
+                 f"je pre klienta dopyt (brief); dvojité počítanie hovorov kontroluje audit 7.2.")
+    return [f["severity"] for f in found], lines
+
+
+def check_count_bidding(ga, customer_id, prefix, top, today):
+    campaigns = fetch_count_campaigns(ga, customer_id, prefix, today)
+    found = count_bidding_findings(campaigns)
+    lines = [f"- **{f['severity']}** · {f['campaign']}: {f['text']}" for f in found[:top]]
+    if len(found) > top:
+        lines.append(f"- … a ďalších {len(found) - top}")
+    n = sum(1 for c in campaigns if c["strategy"] in COUNT_STRATEGIES)
+    lines.append(f"\nKampaní na počet konverzií s konverziou za {COUNT_DAYS} dní: {n} z {len(campaigns)}. Hodnota na "
+                 f"konverziu je z dát kampane; prahy sú pracovné (hlavička skriptu).")
+    return [f["severity"] for f in found], lines
+
+
 # ---------- výpis ----------
 
 def main() -> int:
@@ -429,6 +608,10 @@ def main() -> int:
          lambda: check_settings(ga, customer_id, prefix, args.top)),
         ("7. Neaktuálne texty reklám", "over text; úprava cez `/ad-copy` alebo `/rsa-review`, po schválení",
          lambda: check_texts(ga, customer_id, prefix, args.top, today)),
+        ("8. Meranie hovorov", "audit 7.2; nastavenie účtu po schválení, meranie z webu zadanie do analytics-workspace",
+         lambda: check_calls(ga, customer_id, args.top)),
+        ("9. Bidding na počet pri rôznych hodnotách", "audit 7.1 a 7.2, `/bidding-strategy-selector`",
+         lambda: check_count_bidding(ga, customer_id, prefix, args.top, today)),
     ]
     summary, sections, failed = [], [], 0
     for name, next_step, run in checks:

@@ -324,6 +324,8 @@ WHERE conversion_action.status = 'ENABLED' AND conversion_action.include_in_conv
 |---|---|
 | Počítanie dopytov | dopytová akcia (telefonát, formulár, kontakt, rezervácia, ponuka, registrácia) s „každá“ (`MANY_PER_CLICK`): jeden človek sa ráta viackrát |
 | Dvojité počítanie | dve započítané akcie, ktoré môže spustiť ten istý dopyt: dva telefonáty (z reklamy aj z webu), formulár aj jeho ďakovná stránka, akcia z GA4 aj z tagu Google Ads. Rôzne typy dopytov (formulár, chat, telefonát) v poriadku sú. Vypíš akcie po kategóriách a dvojice na overenie (napr. dva formuláre a dva kontakty, telefonáty z reklám aj z máp) |
+| Meranie hovorov | účet s telefónom (v reklame alebo na webe) meria hovory zle: vypnuté prehľady hovorov pri telefóne v reklame alebo akcii „Hovory z reklám“ (číslo presmerovania sa nedosadí, hovory sa nemerajú), telefón v reklame bez konverzie hovoru, alebo telefón z webu len ako klik na číslo (`tel:` odkaz), takže účet nevie, či niekto zavolal a ako dlho. Klik ako primárna akcia znamená, že kampane biddujú na kliky. Oprava: prehľady hovorov v nastavení účtu (zmena v Ads po schválení), hovory z webu cez číslo presmerovania Google s minimálnou dĺžkou alebo nástroj na sledovanie hovorov s uploadom (zadanie do `~/analytics-workspace`). Minimálnu dĺžku porovnaj s tým, aký hovor je pre klienta dopyt. Vypíše `account_diagnostics.py`, kontrola 8 |
+| Bidding na počet pri rôznych hodnotách | kampaň na Max. konverzie alebo tCPA počíta akcie s veľmi rozdielnou hodnotou (formulár 100 €, klik na Mapy 1 €) a lacnejšie akcie tvoria podstatnú časť konverzií: pre stratégiu majú rovnakú váhu. Mäkkú akciu vyraď z biddingu (7.1); pri dvoch skutočných dopytoch vyraď lacnejší, alebo pri skutočných hodnotách zváž Max. hodnotu (`bidding-strategy-selector-skill.md`, „Max. konverzie, alebo Max. hodnota“). Vypíše `account_diagnostics.py`, kontrola 9 (prahy v hlavičke) |
 | Hodnoty pri biddingu na hodnotu | v účte s tROAS alebo Max. hodnotou započítaná akcia s pevnou hodnotou 0 alebo 1 (`always_use_default_value`): telefonát za 1 € ťahá ROAS dole, mäkká akcia za 1 je šum. Navrhni reálnu hodnotu od klienta alebo vyradenie z biddingu |
 | Atribúcia | započítaná akcia na poslednom kliku (`GOOGLE_ADS_LAST_CLICK`) namiesto modelu založeného na dátach. Nízka priorita |
 | Konverzné okno | `click_through_lookback_window_days` kratšie než predajný cyklus: aspoň 10 % konverzií akcie príde v poslednej tretine okna (oneskorenie z klikov spred 91–180 dní, od 30 konverzií). Konverzie po okne sa nerátajú vôbec, bidding ich nevidí. Vypíše hlavička `budget_advisor.py`; týka sa hlavne B2B lead genu. Predĺženie (najviac 90 dní) je zmena merania |
@@ -341,11 +343,12 @@ na plytvanie — rob ju pri každom audite, lebo nové kampane väčšinu z toho
 v `references/operations-tactics.md`.
 
 **Rýchly prechod jedným behom:** `python3 scripts/account_diagnostics.py --client <klient>` (účet mimo konfigurácie
-`--customer-id`). Vypíše súhrn a nálezy siedmich kontrol stavby účtu: kampane a skupiny, ktoré nemôžu zobrazovať,
+`--customer-id`). Vypíše súhrn a nálezy deviatich kontrol stavby účtu: kampane a skupiny, ktoré nemôžu zobrazovať,
 zamietnuté reklamy a assety, nefunkčné cieľové stránky reklám, skupín podkladov a assetov (otvára ich),
 negatíva blokujúce vlastné slová (8.11), to isté slovo vo viacerých kampaniach s rovnakou oblasťou, nastavenia
 polohy a obsahovej siete (8.1, 8.14) a texty bežiacich reklám RSA a PMax s minulým rokom alebo sezónou mimo obdobia
-(podnet na kontrolu textu, nie chyba). Spusti ho na začiatku tejto sekcie; body 8.1, 8.11 a 8.14 potom dopĺňaj
+(podnet na kontrolu textu, nie chyba), meranie hovorov a bidding na počet pri rôznych hodnotách akcií (oboje 7.2).
+Spusti ho na začiatku tejto sekcie; body 8.1, 8.11 a 8.14 potom dopĺňaj
 len o to, čo skript nerobí (skutočná poloha používateľov, úniky cez diakritiku a pokrytie zoznamov, náklady
 partnerov). Kontrola v stave „NEPREBEHLA“ nie je „bez nálezu“. Výkon skript nehodnotí.
 

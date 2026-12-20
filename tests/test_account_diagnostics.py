@@ -73,3 +73,77 @@ class Suhrn(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _action(name, type_="WEBPAGE", category="CONTACT", primary=True, duration=60):
+    return {"name": name, "type": type_, "category": category, "primary": primary, "duration": duration}
+
+
+ON = {"reporting": True, "conversion_reporting": True}
+OFF = {"reporting": False, "conversion_reporting": True}
+
+
+class MeranieHovorov(unittest.TestCase):
+    def test_vypnute_prehlady_pri_telefone_v_reklame(self):
+        found = ad.call_findings(OFF, [_action("Hovory z reklám", "AD_CALL", "PHONE_CALL_LEAD")],
+                                 ["USE_ACCOUNT_LEVEL_CALL_CONVERSION_ACTION"])
+        self.assertEqual([f["severity"] for f in found], ["VYSOKÉ"])
+
+    def test_len_klik_na_cislo_primarny_je_nalez(self):
+        found = ad.call_findings(ON, [_action("Hovory z reklám", "AD_CALL", "PHONE_CALL_LEAD"),
+                                      _action("Kliknutie na telefónne číslo")], ["UNSPECIFIED"])
+        self.assertEqual([(f["severity"], f["scope"]) for f in found], [("STREDNÉ", "klik na číslo")])
+
+    def test_sekundarny_klik_je_len_info(self):
+        found = ad.call_findings(ON, [_action("Calls from ads", "AD_CALL", "PHONE_CALL_LEAD"),
+                                      _action("Klik na tel", primary=False)], [])
+        self.assertEqual([f["severity"] for f in found], ["INFO"])
+
+    def test_hovory_z_webu_alebo_upload_nalez_nerobia(self):
+        for real in (_action("Hovory z webu", "WEBSITE_CALL", "PHONE_CALL_LEAD"),
+                     _action("CallTrack", "UPLOAD_CLICKS", "PHONE_CALL_LEAD")):
+            self.assertEqual(ad.call_findings(ON, [_action("Klik na telefón"), real], []), [])
+
+    def test_telefon_v_reklame_bez_konverzie_hovoru(self):
+        found = ad.call_findings(ON, [], ["UNSPECIFIED"])
+        self.assertEqual([f["scope"] for f in found], ["telefón v reklame"])
+        found = ad.call_findings({"reporting": True, "conversion_reporting": False},
+                                 [_action("Hovory z reklám", "AD_CALL", "PHONE_CALL_LEAD")],
+                                 ["USE_ACCOUNT_LEVEL_CALL_CONVERSION_ACTION", "DISABLED"])
+        self.assertIn("2 z 2", found[0]["text"])
+
+    def test_nazov_hotel_nie_je_telefon(self):
+        self.assertFalse(ad.is_phone_action(_action("Rezervácia hotela", category="BOOK_APPOINTMENT")))
+        self.assertTrue(ad.is_phone_action(_action("Tel. kontakt")))
+        self.assertEqual(ad.call_findings(OFF, [_action("Formulár", category="SUBMIT_LEAD_FORM")], []), [])
+
+
+def _camp(strategy, *actions):
+    return {"name": "kampaň", "strategy": strategy,
+            "actions": [{"name": n, "category": cat, "conv": c, "value": v} for n, cat, c, v in actions]}
+
+
+class BiddingNaPocet(unittest.TestCase):
+    def test_formular_a_mapy_rovnaka_vaha(self):
+        # príklad z podnetu: formulár 100 €, klik na Mapy 1 €, kampaň na Max. konverzie
+        found = ad.count_bidding_findings([_camp("MAXIMIZE_CONVERSIONS", ("Formulár", "SUBMIT_LEAD_FORM", 4, 400),
+                                                 ("Mapy", "GET_DIRECTIONS", 12, 12))])
+        self.assertEqual(len(found), 1)
+        self.assertIn("75 % konverzií", found[0]["text"])
+        self.assertIn("audit 7.1", found[0]["text"])          # mäkká akcia → vyradiť
+
+    def test_dva_dopyty_odkaz_na_vyber_strategie(self):
+        found = ad.count_bidding_findings([_camp("TARGET_CPA", ("Ponuka", "REQUEST_QUOTE", 5, 1000),
+                                                 ("Telefonát", "PHONE_CALL_LEAD", 5, 50))])
+        self.assertIn("Max. hodnotu", found[0]["text"])
+
+    def test_bez_nalezu(self):
+        cases = [
+            _camp("MAXIMIZE_CONVERSION_VALUE", ("Formulár", "SUBMIT_LEAD_FORM", 4, 400), ("Mapy", "GET_DIRECTIONS", 12, 12)),
+            _camp("MAXIMIZE_CONVERSIONS", ("Nákup", "PURCHASE", 30, 9000)),                       # jedna akcia
+            _camp("MAXIMIZE_CONVERSIONS", ("Formulár", "SUBMIT_LEAD_FORM", 6, 0), ("Telefón", "PHONE_CALL_LEAD", 6, 0)),
+            _camp("MAXIMIZE_CONVERSIONS", ("Formulár", "SUBMIT_LEAD_FORM", 2, 200), ("Mapy", "GET_DIRECTIONS", 2, 2)),  # málo
+            _camp("MAXIMIZE_CONVERSIONS", ("Formulár", "SUBMIT_LEAD_FORM", 20, 2000), ("Mapy", "GET_DIRECTIONS", 2, 2)),  # 9 %
+            _camp("MAXIMIZE_CONVERSIONS", ("Ponuka", "REQUEST_QUOTE", 5, 500), ("Telefonát", "PHONE_CALL_LEAD", 5, 300)),  # < 5×
+        ]
+        self.assertEqual(ad.count_bidding_findings(cases), [])
