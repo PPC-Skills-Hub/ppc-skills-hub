@@ -170,6 +170,13 @@ Pre konkrétne In-market segmenty s Category ID pre danú vertikálu použi skil
 5. Typ segmentu „ľudia, ktorí hľadali tieto výrazy“. Do názvu daj zdroj a dátum (`cs_dopyty-konv_2026-12`), aby sa dal
    po čase obnoviť.
 
+**Účet bez konverzných dopytov** (nový účet, lead gen s pár dopytmi): segment postav z kľúčových slov s jasným
+zámerom cieľového publika (pri B2B firemné výrazy: „pre firmy“, „priemyselný“, „na halu“) z kampaní a briefu,
+nie zo všeobecných slov, ktoré hľadajú aj domácnosti. Objem takých výrazov býva malý; Google segment rozšíri
+o podobných ľudí, čo je v Demand Gen žiadané. Druhý segment podľa problému, ktorý cieľovka rieši (napr. ceny energií
+pre firmy), testuj v samostatnej skupine. Vlastný segment cez API: `references/google-ads-api-updates.md` (nejde cez
+`GoogleAdsService.Mutate`).
+
 **Malý zoznam ako signál, nie ako skupina (naše odporúčanie, nie pravidlo Googlu):** zoznam, ktorý vie bežať
 (100+ aktívnych), ale má pod ~1 000 používateľov (`user_list.size_for_display`), daj radšej ako signál do akvizičnej
 skupiny. Vlastná remarketingová skupina nad takým zoznamom nazbiera konverzie na vyhodnotenie príliš pomaly.

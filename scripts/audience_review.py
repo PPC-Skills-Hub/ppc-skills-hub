@@ -12,7 +12,8 @@ Publiká, remarketingové zoznamy, Customer Match a demografia (Google Ads)
          remarketingového zoznamu v pozorovaní, úpravy ponúk, ktoré stratégia ignoruje, a test segmentov
          (ad_group_audience_view, campaign_audience_view) oproti vlastnej kampani.
       2. REMARKETINGOVÉ ZOZNAMY — či môžu bežať (100+ používateľov), či sa plnia, kde sú pripojené (aj ako
-         signál PMax a Demand Gen), čo je zatvorené, prázdne alebo nenájdené.
+         signál PMax a Demand Gen), čo je zatvorené, prázdne alebo nenájdené; či účet má okrem systémových
+         a všetkých návštevníkov vlastné zoznamy a zoznam s členstvom 60+ dní.
       3. CUSTOMER MATCH — veľkosť, miera zhody, ako dávno bol nahratý (z názvu), použitie.
       4. DEMOGRAFIA — vek, pohlavie, príjem, rodičia: pokrytie a neznámy podiel, prehľad za účet, test po
          kampaniach, vylúčené skupiny oproti zvyšku účtu, vylúčené „neznáme“, úpravy ponúk.
@@ -90,6 +91,10 @@ CM_STALE_DAYS = 180         # Customer Match starší ako pol roka: nahrať znov
 DEMO_FAIL_SHARE = 0.05      # kandidáti na vylúčenie nad 5 % nákladov účtu = ❌
 BID_ADJUST_MAX = 0.30       # úprava ponuky najviac ±30 %
 NO_SIZE_TYPES = {"SIMILAR", "LOOKALIKE"}
+MIN_LONG_LIFE = 60          # zoznam návštevníkov kratší než 60 dní nepokryje dlhšie rozhodovanie (B2B, drahší tovar)
+# Zoznamy, ktoré Google alebo prepojenie GA4 založí samo: nehovoria nič o tom, či má účet vlastné publiká.
+SYSTEM_LIST_PATTERNS = ("all visitors (adwords)", "adwords optimized list", "all converters", "all users of ",
+                        "purchasers of ", "(system-defined)")
 LIFE_FOREVER = 10000        # membership_life_span 10000 = členstvo nevyprší
 
 DIMENSIONS = {               # view, pole kritéria, neznáme hodnoty
@@ -159,6 +164,32 @@ def is_all_visitors(name: str) -> bool:
     n = name.lower()
     return any(s in n for s in ("all visitors", "all users", "všetci návštevníci", "všetci používatelia",
                                 "allvisitors", "general visitors"))
+
+
+def is_system_list(name: str) -> bool:
+    n = name.lower()
+    return any(s in n for s in SYSTEM_LIST_PATTERNS)
+
+
+def list_readiness(remarketing: list[dict]) -> list[str]:
+    """Pripravenosť zoznamov pred remarketingom, Demand Gen či PMax (⚠️, nie ❌).
+
+    1. Len systémové zoznamy a zoznamy všetkých návštevníkov: chýbajú kľúčové stránky (služby, kategórie)
+       a tí, čo nakúpili alebo poslali dopyt (na vylúčenie).
+    2. Žiadny použiteľný (otvorený, 100+) zoznam s členstvom aspoň MIN_LONG_LIFE dní.
+    Zoznamy sa plnia až odo dňa vzniku, preto ich treba založiť pred kampaňou, nie s ňou.
+    """
+    # audit to nehlásil, lebo sa plnili a mali 100+.
+    notes = []
+    if remarketing and all(is_system_list(u["name"]) or is_all_visitors(u["name"]) for u in remarketing):
+        notes.append("Účet má len systémové zoznamy a zoznamy všetkých návštevníkov: chýbajú návštevníci kľúčových "
+                     "stránok (služby, kategórie) a tí, čo nakúpili alebo poslali dopyt (na vylúčenie).")
+    usable = [u for u in remarketing if u.get("serve") and u.get("collecting")]
+    if usable and max(u["life"] for u in usable) < MIN_LONG_LIFE:
+        longest = max(u["life"] for u in usable)
+        notes.append(f"Najdlhší použiteľný zoznam návštevníkov má {longest} d. Pri dlhšom rozhodovaní (B2B, drahší "
+                     f"tovar) založ zoznamy na 90–180 d.")
+    return notes
 
 
 DATE_PATTERNS = (
@@ -457,6 +488,7 @@ def main() -> int:
                      and (u["uses"] or u["signals"])]
     allv_closed = [u for u in remarketing if is_all_visitors(u["name"]) and not u["collecting"]]
     none_serves = remarketing and not any(u["serve"] and u["collecting"] for u in remarketing)
+    readiness = list_readiness(remarketing)
     if "2" in failed:
         s2 = "unknown"
     elif args.policy == "sensitive":
@@ -466,7 +498,7 @@ def main() -> int:
     elif rm_fail:
         s2 = "fail"
     else:
-        s2 = "warn" if none_serves or allv_closed or rm_signal_empty or not_found else "pass"
+        s2 = "warn" if none_serves or allv_closed or rm_signal_empty or not_found or readiness else "pass"
 
     crm = [u for u in lists.values() if u["type"] == "CRM_BASED"]
     for u in crm:
@@ -731,6 +763,8 @@ def main() -> int:
         print("\n⚠️ Žiadny otvorený zoznam nemôže bežať.")
     if not_found:
         print(f"\n⚠️ Pripojené, ale v účte nenájdené (odstránené alebo nezdieľané): {', '.join(cell(n) for n in not_found)}.")
+    for note in readiness:
+        print(f"\n⚠️ {note}")
     print("\nTrvanie členstva porovnaj s dĺžkou nákupného cyklu klienta (informácia).")
 
     print("\n## 3. Customer Match\n")

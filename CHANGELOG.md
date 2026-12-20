@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.69 (20. 12. 2026)
+
+- **Pripravenosť remarketingových zoznamov** (`scripts/audience_review.py`, sekcia 2, ⚠️): účet má len systémové zoznamy
+  a zoznamy všetkých návštevníkov, alebo žiadny použiteľný zoznam s členstvom 60+ dní. Zoznamy sa plnia až odo dňa
+  vzniku, preto ich treba založiť pred remarketingom, Demand Gen či PMax. Rovnaká kontrola v `ppc-audit` 8.6 a v playbooku
+  publík; zoznam na vylúčenie tých, čo nakúpili či poslali dopyt, sa overuje ručne.
+- **Nový účet** (`novy-ucet-skill.md`, sekcia 4): členstvo zoznamov podľa dĺžky rozhodovania (90 a 180 dní pri B2B
+  a drahšom tovare) a návštevníci kľúčových stránok.
+- **Demand Gen:** vlastný segment pre účet bez konverzných dopytov (výrazy s jasným zámerom cieľovky).
+- **API:** zoznam s viacerými URL a vlastný segment cez `CustomAudienceService` (`references/google-ads-api-updates.md`).
+
 ## 1.0.68 (19. 12. 2026)
 
 - **Kampaň pohľadom GA4, viac konverzných udalostí:** relácia s dvomi konverznými udalosťami sa ráta raz; predtým sa

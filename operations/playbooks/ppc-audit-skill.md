@@ -502,7 +502,9 @@ WHERE ad_group_criterion.type IN ('USER_LIST', 'AUDIENCE') AND ad_group_criterio
 Remarketingová kampaň bez priradeného publika alebo so zapnutým `optimized_targeting_enabled` sa potichu mení
 na akvizíciu na studenú návštevnosť. Obe zistenia reportuj menovite po kampaniach.
 
-Veľkosť a plnenie zoznamov (aspoň 100 používateľov, prázdny otvorený zoznam = nefunkčný tag), publiká v Searchi
+Veľkosť a plnenie zoznamov (aspoň 100 používateľov, prázdny otvorený zoznam = nefunkčný tag), pripravenosť
+(len systémové zoznamy, žiadny použiteľný s členstvom 60+ dní; zoznam na vylúčenie tých, čo nakúpili či poslali
+dopyt, over ručne), publiká v Searchi
 (pozorovanie oproti cieleniu, e-shop bez remarketingu v pozorovaní), Customer Match a vylúčené vekové skupiny
 oproti zvyšku účtu: `python3 scripts/audience_review.py --client <klient>` (90 dní, `audience-review-skill.md`).
 Do auditu prevezmi skórekartu a akcie; demografické nálezy pri Smart Biddingu len na sledovanie (8.13).

@@ -54,8 +54,10 @@ Výsledok je v briefe, sekcia `Účet a prístupy`.
 ## 4. Publiká od prvého dňa
 
 Remarketingové zoznamy sa plnia až odo dňa, keď existujú. Založ ich hneď, aj keď ich prvé kampane nepoužijú:
-všetci návštevníci, pri e-shope návštevníci košíka a kupujúci, pri službách tí, čo dopyt odoslali. Použiť sa dajú
-až od 100 aktívnych používateľov za 30 dní. Customer Match len vtedy, keď klient zoznam zákazníkov má a smie ho
+všetci návštevníci, pri e-shope návštevníci košíka a kupujúci, pri službách tí, čo dopyt odoslali (ďakovná stránka,
+na vylúčenie). **Členstvo podľa dĺžky rozhodovania:** systémové zoznamy majú 30 dní, pri B2B a drahšom tovare založ
+aj 90 a 180 dní. Pri službách a viacerých sortimentoch pridaj **návštevníkov kľúčových stránok** (služby, kategórie),
+to je silnejší remarketing než všetci návštevníci. Použiť sa dajú až od 100 aktívnych používateľov za 30 dní. Customer Match len vtedy, keď klient zoznam zákazníkov má a smie ho
 použiť; nahráva klient alebo správca účtu. V citlivých kategóriách vlastné zoznamy nezakladaj vôbec
 (`audience-review-skill.md`, „Policy pred výkonom“).
 

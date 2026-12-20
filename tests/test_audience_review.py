@@ -79,6 +79,35 @@ class Lists(unittest.TestCase):
         self.assertFalse(ar.is_all_visitors("Pekárske produkty 180d"))
 
 
+class ListReadiness(unittest.TestCase):
+    @staticmethod
+    def ul(name, life=30, serve=True, collecting=True):
+        return {"name": name, "life": life, "serve": serve, "collecting": collecting}
+
+    def test_only_system_and_all_visitors_30d(self):
+        lists = [self.ul("Všetci návštevníci (30)"), self.ul("All visitors (AdWords)"),
+                 self.ul("AdWords optimized list"), self.ul("All Users of klimaservis.sk", life=540, serve=False),
+                 self.ul("All Converters", life=180, serve=False)]
+        notes = ar.list_readiness(lists)
+        self.assertEqual(len(notes), 2)
+        self.assertIn("len systémové", notes[0])
+        self.assertIn("30 d", notes[1])
+
+    def test_own_long_list_passes(self):
+        lists = [self.ul("All visitors (AdWords)"), self.ul("rmk_firemne-stranky_90d", life=90)]
+        self.assertEqual(ar.list_readiness(lists), [])
+
+    def test_long_list_that_cannot_serve_does_not_count(self):
+        # 540-dňový zoznam so 16 ľuďmi nebeží: dlhé členstvo nepomôže.
+        lists = [self.ul("Košík 30d"), self.ul("Návštevníci 180d", life=180, serve=False)]
+        notes = ar.list_readiness(lists)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Najdlhší použiteľný", notes[0])
+
+    def test_no_lists_no_readiness_note(self):
+        self.assertEqual(ar.list_readiness([]), [])
+
+
 class CustomerMatchDate(unittest.TestCase):
     def test_formats(self):
         self.assertEqual(ar.date_from_name("Zákazníci Svetloshop.sk k 27.10.2025"), (date(2025, 10, 27), True))

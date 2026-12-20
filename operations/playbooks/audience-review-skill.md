@@ -85,6 +85,12 @@ nie na okamžitú zmenu výkonu; navrhni ho ako nízku prioritu.
 - **Použitie:** pripojenie ku kampani alebo skupine (pozitívne, vylúčené) a signály PMax a Demand Gen. Prázdny
   zoznam v signáli nič nedodá (⚠️).
 - **Nenájdený zoznam:** pripojený, ale účet ho nevracia (odstránený alebo nezdieľaný).
+- **Pripravenosť pred remarketingom, Demand Gen a PMax (⚠️):** účet má len systémové zoznamy a zoznamy všetkých
+  návštevníkov, alebo žiadny použiteľný zoznam nemá členstvo aspoň 60 dní. Zoznamy sa plnia až odo dňa vzniku, preto
+  ich navrhni pred kampaňou: kľúčové stránky (služby, kategórie), 90 a 180 dní pri dlhšom rozhodovaní, a zoznam tých,
+  čo nakúpili alebo poslali dopyt, na vylúčenie. Či taký zoznam na vylúčenie existuje, skript nevie (meno ani pravidlo
+  to spoľahlivo neprezradí): over ho ručne. „All Converters“ ho nenahradí, ráta všetky konverzie vrátane klikov na
+  kontakt. Systémové zoznamy, ktoré sa plnia a majú 100+, audit inak ako problém nehlási.
 - **Trvanie členstva** porovnaj s nákupným cyklom z briefu (informácia).
 
 | Výsledok | Kedy |
