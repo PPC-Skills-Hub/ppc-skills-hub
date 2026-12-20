@@ -34,11 +34,14 @@ Výsledok je v briefe, sekcia `Účet a prístupy`.
    v predvolených cieľoch účtu: nová kampaň ich preberie a optimalizuje na ne.
 3. **Dvojité počítanie:** jedna cesta dopytu = jedna započítaná akcia (nie formulár aj jeho ďakovná stránka,
    nie telefonát z reklamy aj z webu). Kontroly: `ppc-audit-skill.md`, 7.2.
-4. **Consent Mode v2 a Enhanced Conversions** (CLAUDE.md, „Consent Mode v2 a tracking“), automatické označovanie
+4. **Telefón** (keď ho klient používa ako cestu dopytu): prehľady hovorov zapnuté, akcia „Hovory z reklám“
+   s minimálnou dĺžkou hovoru a hovory z webu cez číslo presmerovania Google (alebo nástroj na sledovanie hovorov
+   s uploadom). Klik na číslo len ako sekundárny: hovor nie je (`references/operations-tactics.md`, „Meranie hovorov“).
+5. **Consent Mode v2 a Enhanced Conversions** (CLAUDE.md, „Consent Mode v2 a tracking“), automatické označovanie
    zapnuté, GA4 prepojené s účtom.
-5. **Skúška pred spustením:** testovací nákup alebo dopyt a overenie, že akcia konverziu zaznamenala (stav akcie
+6. **Skúška pred spustením:** testovací nákup alebo dopyt a overenie, že akcia konverziu zaznamenala (stav akcie
    v rozhraní). Na novom účte to nahrádza kontrolu „meranie zaznamenáva za 30 dní“.
-6. Nasadenie tagov cez GTM je samostatná úloha (`CLAUDE.md`, „Údaje o klientovi, rozpočet a meranie“); tu sa zapisuje stav.
+7. Nasadenie tagov cez GTM je samostatná úloha (`CLAUDE.md`, „Údaje o klientovi, rozpočet a meranie“); tu sa zapisuje stav.
 
 ## 3. Nastavenia účtu
 

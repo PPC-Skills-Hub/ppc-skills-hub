@@ -118,7 +118,7 @@ Hlavička sa vyberá z pevného zoznamu a cez API sa posiela presne v jazyku kam
 
 ### Telefonát, formulár, promo, cena
 
-- **Telefonát:** jedno skutočné číslo, zapísané všade rovnako. Rozvrh obmedz na hodiny, keď niekto zdvihne, inak platíš za hovory do odkazovej schránky. Over, že hovory z reklám má účet ako konverznú akciu, že sa nezdvojujú s telefonátom z webu a že sa počítajú „jedna“ (`operations/playbooks/ppc-audit-skill.md`, 7.2).
+- **Telefonát:** jedno skutočné číslo, zapísané všade rovnako. Rozvrh obmedz na hodiny, keď niekto zdvihne, inak platíš za hovory do odkazovej schránky. Over, že účet má zapnuté prehľady hovorov (inak sa hovory z reklám nemerajú), akciu „Hovory z reklám“ s minimálnou dĺžkou hovoru, že sa nezdvojujú s telefonátom z webu a že sa počítajú „jedna“ (`operations/playbooks/ppc-audit-skill.md`, 7.2; `account_diagnostics.py`, kontrola 8). Telefonát z webu meraný len ako klik na číslo nie je hovor (`references/operations-tactics.md`, „Meranie hovorov“).
 - **Formulár:** lead z neho nikdy neuvidí web. Navrhuj ho len pri klientoch, ktorí leady spracúvajú hneď, a dohodni, kam budú chodiť.
 - **Promo:** nevymýšľaj naliehavosť. Použi len pri akcii, ktorá je aj na webe, a po jej skončení asset vypni.
   **Každé promo dostane koncový dátum** v deň konca akcie (nie neskôr) a termín odpojenia do `operations/terminy.csv`

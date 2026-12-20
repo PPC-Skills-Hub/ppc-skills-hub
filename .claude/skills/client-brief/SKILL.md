@@ -100,7 +100,7 @@ spolu s tým, čo platí dovtedy.
    a zisk naraz na jednej kampani riadiť nejde (bidding playbook), preto chceme jednu odpoveď.
 8. **Existujúce kampane** — beží niečo v Google Ads alebo Meta Ads? Aký je výkon a čo fungovalo či nefungovalo?
 9. **Konkurenti** — 2–3 hlavní konkurenti (URL).
-10. **Tracking** — Consent Mode v2, Enhanced Conversions, GA4, GTM, CRM (podrobne v sekcii 1c).
+10. **Tracking** — Consent Mode v2, Enhanced Conversions, GA4, GTM, CRM, ako sa meria telefón (podrobne v sekcii 1c).
 11. **Špecifiká** — obmedzenia, sezónnosť, citlivá vertikála (YMYL, zdravotníctvo, financie), požiadavky na
     spracovanie dát.
 12. **Priority a organizácia** — ktoré kategórie alebo služby chce klient tlačiť a čo neinzerovať? Kedy sa má
@@ -361,6 +361,9 @@ toho dátumu.
 - **Google Merchant Center:** [MC ID, napr. 123456789 / nie / N/A] — ID potrebuje `/feed-audit`; napojenie cez Merchant API viď CLAUDE.md
 - **CRM:** [HubSpot / Pipedrive / iné / nie]
 - **Offline Conversion Tracking:** [áno / nie]
+- **Meranie hovorov:** [hovory z reklám od X s / hovory z webu cez číslo presmerovania Google od X s / nástroj na
+  sledovanie hovorov s uploadom / len klik na číslo (nedostatočné) / telefón nepoužívajú] — klik na číslo nie je
+  hovor (`references/operations-tactics.md`, „Meranie hovorov“; kontrola `account_diagnostics.py`, kontrola 8)
 - **GTM:** [áno / nie] · **ID kontajnera:** [GTM-XXXXXXX]
 - **Auto-tagging:** [zapnutý / vypnutý]
 - **UTM (účtový Final URL Suffix + `{_campaign}`):** [nastavené YYYY-MM-DD / nie]. Štandard viď skill `google-ads-naming-conventions` sekcia 3, nástroj `scripts/utm_setup.py`.

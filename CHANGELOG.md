@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.72 (21. 12. 2026)
+
+- **Meranie hovorov ako štandard:** telefón sa meria ako hovor s minimálnou dĺžkou, nie ako klik na číslo. Klik na
+  `tel:` odkaz meria ťuknutie (nemusí nasledovať hovor), opísané číslo sa nezapočíta vôbec. Vysvetlenie DNI, možnosti
+  Googlu (prehľady hovorov, hovory z reklám, hovory z webu cez číslo presmerovania, dostupné aj pre SK, CZ, HU),
+  nástroje na sledovanie hovorov a postup prechodu (`references/operations-tactics.md`, „Meranie hovorov“).
+- Pravidlo je v CLAUDE.md (štandardy merania), v briefe (riadok „Meranie hovorov“ v bloku Tracking), v založení
+  nového účtu (`novy-ucet-skill.md`, sekcia 2), v bráne B0 pred spustením kampane, v skilloch Search, PMax a assetov.
+
 ## 1.0.71 (21. 12. 2026)
 
 - **Diagnostika účtu, meranie hovorov** (`scripts/account_diagnostics.py`, kontrola 8): vypnuté prehľady hovorov pri

@@ -130,6 +130,30 @@ dňoch hlásiť prepady a skoky, ktoré sú sezónne, nie poruchy.
   stav merania sa kontroluje ručne v audite, krok 7.
 - Nastavenie oboch je práca v GTM, nie v Ads.
 
+#### Meranie hovorov: klik na číslo nie je hovor (Google, 12/2026)
+
+- **Klik na `tel:` odkaz meria ťuknutie, nie hovor.** Na mobile sa otvorí vytáčanie a človek nemusí zavolať, na
+  počítači sa otvorí aplikácia a často sa zavrie; počíta sa aj omyl a hovor, ktorý nikto nezdvihol. Hovor z opísaného
+  čísla sa naopak nezapočíta vôbec. Klik ako primárna akcia učí bidding privádzať ťukajúcich, nie volajúcich.
+- **DNI (Dynamic Number Insertion):** skript na webe zobrazí návštevníkovi namiesto čísla firmy sledovacie číslo
+  a hovor presmeruje na skutočné. Systém vie, z ktorej návštevy a kampane hovor prišiel, či ho niekto zdvihol
+  a ako dlho trval. Bez DNI (alebo čísla presmerovania v reklame) účet dĺžku ani uskutočnenie hovoru nevie.
+- **Google, zadarmo** (čísla presmerovania sú aj pre SK, CZ a HU, pomocník 2382961, overené 21. 12. 2026):
+  - *Hovory z reklám:* zapnuté prehľady hovorov (Nastavenia účtu → Prehľady hovorov) + akcia „Hovory z reklám“
+    s minimálnou dĺžkou hovoru. Bez prehľadov hovorov sa číslo presmerovania nedosadí a hovory sa nemerajú.
+  - *Hovory z webu:* akcia „Hovory na číslo na webe“ (typ `WEBSITE_CALL`); tag cez GTM vymení číslo na webe za číslo
+    presmerovania pre návštevníkov z kliku na reklamu, hovor sa počíta až 60 dní po kliku od minimálnej dĺžky
+    (pomocník 6095883). Číslo v akcii musí zodpovedať formátu na webe; v GTM národný formát bez „+“. Sleduje len
+    návštevy z Google Ads. Klient môže pri niektorých hovoroch vidieť ako volajúceho číslo Google.
+  - *Podrobnosti hovorov* (začiatok, dĺžka, prijatý či zmeškaný, predvoľba) sú v Ads a v API (`call_view`), len pri
+    hovoroch cez čísla presmerovania.
+- **Nástroj na sledovanie hovorov (platený):** DNI pre všetky kanály naraz, často nahrávky a hodnotenie hovoru;
+  hovory sa do Ads nahrávajú ako offline konverzie (počítať možno len kvalitné). Keď klient porovnáva kanály.
+- **Minimálna dĺžka** = aký hovor je pre klienta dopyt (brief, „Kvalifikovaný dopyt“); predvolene u nás 60 s.
+- **Postup:** hovory merané, klik na číslo len sekundárny na porovnanie; po mesiaci porovnať kliky s hovormi
+  a rozhodnúť, čo je primárne. Kontrola v účte: `account_diagnostics.py`, kontrola 8, a audit 7.2. Tag na webe je
+  zadanie do `~/analytics-workspace`, prehľady hovorov sú zmena v Ads po schválení.
+
 #### Štruktúra klientského reportu
 
 - **KPI karty MoM:** náklady, hodnota konverzií, ROAS, počet konverzií, CPA, priemerná hodnota objednávky — každá so

@@ -501,6 +501,7 @@ Over, že klient má správne implementovaný Google Consent Mode v2 a Enhanced 
 - **AI Max bez mantinelov** → zachytáva irelevantné dopyty, ukazuje reklamy na blog/kontakt stránkach.
 - **Nekontrolovanie Search Terms reportu** → platíš za dopyty, o ktorých nevieš. Kontroluj týždenne.
 - **Chýbajúci Consent Mode v2** → Smart Bidding nemá dáta, Broad Match nefunguje, CPA vyletí.
+- **Telefón meraný len ako klik na číslo** → účet nevie, či niekto zavolal a ako dlho, a primárny klik učí bidding privádzať ťukajúcich. Meraj hovory z reklám aj z webu s minimálnou dĺžkou (`references/operations-tactics.md`, „Meranie hovorov“).
 - **Search kampaň pre e-com bez riešenia súbehu s PMax** → pri phrase/broad KW rozhoduje Ad Rank a Search môže strácať impresie. Brand vylúč z PMax, kľúčové dopyty drž v exact match (ten má prednosť pred PMax).
 - **Žiadne RLSA pri e-commerce** → ignoruješ najziskovejšie publikum (cart abandoners, product page viewers). Vždy pridaj ako Observation. Úprava ponuky má zmysel len mimo Smart Biddingu (sekcia 5).
 - **Prekryv Search a PMax hlásený ako kanibalizácia** → o zobrazení pri frázovej a voľnej zhode rozhoduje Ad Rank, prednosť má len presné slovo zhodné s dopytom ([Google Ads Help](https://support.google.com/google-ads/answer/14179631)). Súbeh zmeraj (`/search-structure`), neodhaduj.
