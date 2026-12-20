@@ -37,6 +37,7 @@ Výsledok je v briefe, sekcia `Účet a prístupy`.
 4. **Telefón** (keď ho klient používa ako cestu dopytu): prehľady hovorov zapnuté, akcia „Hovory z reklám“
    s minimálnou dĺžkou hovoru a hovory z webu cez číslo presmerovania Google (alebo nástroj na sledovanie hovorov
    s uploadom). Klik na číslo len ako sekundárny: hovor nie je (`references/operations-tactics.md`, „Meranie hovorov“).
+   Keď to u klienta nejde (web bez GTM, vlastné číslo, ústredňa), dôvod a náhradu zapíš do briefu.
 5. **Consent Mode v2 a Enhanced Conversions** (CLAUDE.md, „Consent Mode v2 a tracking“), automatické označovanie
    zapnuté, GA4 prepojené s účtom.
 6. **Skúška pred spustením:** testovací nákup alebo dopyt a overenie, že akcia konverziu zaznamenala (stav akcie

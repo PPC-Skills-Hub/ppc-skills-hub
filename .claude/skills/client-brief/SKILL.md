@@ -362,8 +362,9 @@ toho dátumu.
 - **CRM:** [HubSpot / Pipedrive / iné / nie]
 - **Offline Conversion Tracking:** [áno / nie]
 - **Meranie hovorov:** [hovory z reklám od X s / hovory z webu cez číslo presmerovania Google od X s / nástroj na
-  sledovanie hovorov s uploadom / len klik na číslo (nedostatočné) / telefón nepoužívajú] — klik na číslo nie je
-  hovor (`references/operations-tactics.md`, „Meranie hovorov“; kontrola `account_diagnostics.py`, kontrola 8)
+  sledovanie hovorov s uploadom / len klik na číslo (nedostatočné) / nedá sa nastaviť: <dôvod>; náhrada: <čo> /
+  telefón nepoužívajú] — klik na číslo nie je hovor; nie každý klient meranie umožní, preto pri „nedá sa“ vždy dôvod
+  a náhradu (`references/operations-tactics.md`, „Meranie hovorov“; kontrola `account_diagnostics.py`, kontrola 8)
 - **GTM:** [áno / nie] · **ID kontajnera:** [GTM-XXXXXXX]
 - **Auto-tagging:** [zapnutý / vypnutý]
 - **UTM (účtový Final URL Suffix + `{_campaign}`):** [nastavené YYYY-MM-DD / nie]. Štandard viď skill `google-ads-naming-conventions` sekcia 3, nástroj `scripts/utm_setup.py`.

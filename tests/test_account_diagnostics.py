@@ -147,3 +147,17 @@ class BiddingNaPocet(unittest.TestCase):
             _camp("MAXIMIZE_CONVERSIONS", ("Ponuka", "REQUEST_QUOTE", 5, 500), ("Telefonát", "PHONE_CALL_LEAD", 5, 300)),  # < 5×
         ]
         self.assertEqual(ad.count_bidding_findings(cases), [])
+
+
+class VynimkaHovorov(unittest.TestCase):
+    def test_vynimka_z_briefu(self):
+        md = "## Tracking\n- **Meranie hovorov:** nedá sa nastaviť: web bez GTM; náhrada: výpis z ústredne mesačne\n"
+        self.assertTrue(ad.brief_call_exception(md).startswith("nedá sa"))
+        found = ad.apply_call_exception([{"severity": "VYSOKÉ", "scope": "účet", "text": "x"}], ad.brief_call_exception(md))
+        self.assertEqual(found[0]["severity"], "INFO")
+        self.assertIn("výnimka z briefu", found[0]["text"])
+
+    def test_sablona_ani_merane_hovory_nie_su_vynimka(self):
+        self.assertEqual(ad.brief_call_exception("- **Meranie hovorov:** [hovory z reklám od X s / nedá sa nastaviť: <dôvod>]"), "")
+        self.assertEqual(ad.brief_call_exception("- **Meranie hovorov:** hovory z reklám od 60 s"), "")
+        self.assertEqual(ad.brief_call_exception("bez riadku"), "")

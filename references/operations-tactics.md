@@ -153,6 +153,19 @@ dňoch hlásiť prepady a skoky, ktoré sú sezónne, nie poruchy.
 - **Postup:** hovory merané, klik na číslo len sekundárny na porovnanie; po mesiaci porovnať kliky s hovormi
   a rozhodnúť, čo je primárne. Kontrola v účte: `account_diagnostics.py`, kontrola 8, a audit 7.2. Tag na webe je
   zadanie do `~/analytics-workspace`, prehľady hovorov sú zmena v Ads po schválení.
+- **Nie každý klient to umožní.** Časté dôvody:
+  - web bez prístupu ku kódu či GTM (šablónová platforma, cudzí dodávateľ webu): hovory z webu nejdú, hovory
+    z reklám áno (nastavenie v Ads);
+  - klient nechce v reklame ani na webe iné než vlastné číslo, alebo potrebuje vidieť číslo volajúceho (Google
+    uvádza, že pri niektorých hovoroch sa ako volajúci zobrazí číslo Google);
+  - ústredňa s hlásením pred spojením („early media“): podľa Googlu nie je kompatibilná, hlási zmeškané hovory;
+  - telefón v reklamách v obsahovej sieti čísla presmerovania nepodporuje; trh mimo zoznamu krajín Googlu;
+  - na platený nástroj nie je rozpočet.
+- **Keď to nejde:** dôvod a náhradu zapíš do briefu (riadok „Meranie hovorov“, napr. „nedá sa nastaviť: web bez
+  GTM; náhrada: …“). Diagnostika potom nálezy merania hovorov uvedie len ako informáciu. Náhrada podľa toho, čo
+  klient dodá: počet hovorov z ústredne alebo od operátora mesačne (porovnať s klikmi na číslo), telefonáty
+  v evidencii dopytov (`/lead-review`, kanál telefón). Či klik na číslo zostane primárny ako náhradný signál
+  (nafúknutý, ale jediný), je vedomé rozhodnutie toho, kto schvaľuje zmeny; zapíš ho do briefu.
 
 #### Štruktúra klientského reportu
 

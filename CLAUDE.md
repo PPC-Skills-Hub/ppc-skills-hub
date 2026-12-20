@@ -168,8 +168,8 @@ Tieto pravidlá platia pre všetky PPC skilly a kampane, pokiaľ kontext explici
 - Pred spustením akejkoľvek konverznej kampane **vždy over**, že klient má implementovaný Google Consent Mode v2 (vrátane `wait_for_update` parametra) a Enhanced Conversions.
 - Pri Wix, Shopify a podobných platformách over implementáciu cez Tag Assistant — default cookie bannery väčšinou nestačia.
 - Bez Consent Mode v2 kampane na SK/EÚ trhu nebudú mať dosť dát pre smart bidding optimalizáciu.
-- **Telefón sa meria ako hovor, nie ako klik na číslo:** prehľady hovorov, minimálna dĺžka,
-  hovory z webu cez číslo presmerovania; klik len sekundárny (`references/operations-tactics.md`, „Meranie hovorov“).
+- **Telefón sa meria ako hovor, nie ako klik na číslo**, kde to klient umožní; inak dôvod a náhradu do briefu.
+  Postup a dôvody: `references/operations-tactics.md`, „Meranie hovorov“.
 
 ### Objemy dát a smart bidding
 - SK trh má výrazne menšie objemy ako DACH alebo EN trhy.

@@ -25,7 +25,8 @@ Diagnostika účtu: rýchla kontrola stavby účtu na jednom mieste (Google Ads)
       8. Meranie hovorov (ppc-audit-skill.md, 7.2): vypnuté prehľady hovorov pri telefóne v reklame alebo akcii
          „Hovory z reklám“ (Google nedosadí číslo presmerovania, hovory sa nemerajú), telefón v reklame bez
          konverzie hovoru a telefón z webu meraný len ako klik na číslo (či niekto zavolal a ako dlho, účet
-         nevie). Akcie skutočných hovorov sa vypíšu s minimálnou dĺžkou hovoru.
+         nevie). Akcie skutočných hovorov sa vypíšu s minimálnou dĺžkou hovoru. Keď brief klienta v riadku
+         „Meranie hovorov“ uvádza, že sa to nedá nastaviť (dôvod a náhrada), nálezy sa znížia na INFO s výnimkou.
       9. Bidding na počet konverzií pri akciách s rôznou hodnotou (7.2): kampaň na Max. konverzie alebo tCPA
          počíta akciu za 1 € rovnako ako dopyt za 100 €. Nález, keď lacnejšie akcie (hodnota na konverziu
          aspoň VALUE_SPREAD_RATIO× nižšia) dávajú aspoň LOW_VALUE_SHARE konverzií kampane za COUNT_DAYS dní.
@@ -86,6 +87,7 @@ REAL_CALL_TYPES = {"AD_CALL", "WEBSITE_CALL", "UPLOAD_CALLS", "SMART_CAMPAIGN_TR
 CLICK_CALL_TYPES = {"CLICK_TO_CALL", "SMART_CAMPAIGN_AD_CLICKS_TO_CALL", "SMART_CAMPAIGN_MAP_CLICKS_TO_CALL"}
 PHONE_NAME = r"(?i)\btel(\.|ef|\b)|phone|\bcall|hovor|zavol"   # názov akcie, ktorá meria telefón
 # Kontrola 9 (pracovné prahy): bidding na počet ignoruje hodnotu akcií.
+CALL_EXCEPTION = r"neda sa|nejde|vynimk"   # riadok briefu „Meranie hovorov“ hlási, že meranie u klienta nejde
 COUNT_STRATEGIES = {"MAXIMIZE_CONVERSIONS", "TARGET_CPA"}
 COUNT_DAYS = 90
 VALUE_SPREAD_RATIO = 5.0      # lacnejšia akcia má hodnotu na konverziu aspoň 5× nižšiu než najdrahšia
@@ -208,6 +210,28 @@ def call_findings(setting: dict, actions: list[dict], call_assets: list[str]) ->
                               "minimálna dĺžka) alebo nástroj na sledovanie hovorov s uploadom do Google Ads; "
                               "zadanie do analytics-workspace"})
     return out
+
+
+def brief_call_exception(md: str) -> str:
+    """Text riadku „Meranie hovorov“ z briefu, keď hovorí, že meranie u klienta nejde; inak prázdny reťazec.
+    Prázdnu šablónu (hranaté zátvorky) za výnimku nepovažuje."""
+    import re
+    import unicodedata
+    for line in md.splitlines():
+        if "**Meranie hovorov:**" not in line:
+            continue
+        value = line.split("**Meranie hovorov:**", 1)[1].strip()
+        folded = "".join(c for c in unicodedata.normalize("NFD", value.lower()) if unicodedata.category(c) != "Mn")
+        if value and not value.startswith("[") and re.search(CALL_EXCEPTION, folded):
+            return value
+    return ""
+
+
+def apply_call_exception(found: list[dict], exception: str) -> list[dict]:
+    """Pri výnimke z briefu zníži nálezy merania hovorov na INFO a pripíše dôvod."""
+    if not exception:
+        return found
+    return [dict(f, severity="INFO", text=f"{f['text']} · výnimka z briefu: {exception}") for f in found]
 
 
 def count_bidding_findings(campaigns: list[dict]) -> list[dict]:
@@ -533,16 +557,20 @@ def check_texts(ga, customer_id, prefix, top, today):
     return [f["severity"] for f in found], lines
 
 
-def check_calls(ga, customer_id, top):
+def check_calls(ga, customer_id, top, client_key=None):
+    from pathlib import Path
     setting, actions, assets = fetch_call_setup(ga, customer_id)
-    found = call_findings(setting, actions, assets)
+    brief = Path(__file__).resolve().parent.parent / "clients" / str(client_key) / "brief.md"
+    exception = brief_call_exception(brief.read_text(encoding="utf-8")) if client_key and brief.exists() else ""
+    found = apply_call_exception(call_findings(setting, actions, assets), exception)
     lines = [f"- **{f['severity']}** · {f['scope']}: {f['text']}" for f in found[:top]]
     real = [a for a in actions if is_phone_action(a) and is_real_call(a)]
     calls = ", ".join(f"„{a['name']}“ ({a['type']}, {'primárna' if a['primary'] else 'sekundárna'}, od {a['duration']} s)"
                       for a in real[:6]) or "žiadna"
     lines.append(f"\nPrehľady hovorov {'zapnuté' if setting['reporting'] else 'vypnuté'}; telefónov v reklame "
                  f"{len(assets)}; akcie skutočných hovorov: {calls}. Minimálnu dĺžku hovoru porovnaj s tým, aký hovor "
-                 f"je pre klienta dopyt (brief); dvojité počítanie hovorov kontroluje audit 7.2.")
+                 f"je pre klienta dopyt (brief); dvojité počítanie hovorov kontroluje audit 7.2. Keď meranie u klienta "
+                 f"nejde, dôvod a náhradu zapíš do briefu, riadok „Meranie hovorov“ (`references/operations-tactics.md`).")
     return [f["severity"] for f in found], lines
 
 
@@ -609,7 +637,7 @@ def main() -> int:
         ("7. Neaktuálne texty reklám", "over text; úprava cez `/ad-copy` alebo `/rsa-review`, po schválení",
          lambda: check_texts(ga, customer_id, prefix, args.top, today)),
         ("8. Meranie hovorov", "audit 7.2; nastavenie účtu po schválení, meranie z webu zadanie do analytics-workspace",
-         lambda: check_calls(ga, customer_id, args.top)),
+         lambda: check_calls(ga, customer_id, args.top, args.client)),
         ("9. Bidding na počet pri rôznych hodnotách", "audit 7.1 a 7.2, `/bidding-strategy-selector`",
          lambda: check_count_bidding(ga, customer_id, prefix, args.top, today)),
     ]

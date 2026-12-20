@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.73 (21. 12. 2026)
+
+- **Meranie hovorov, keď sa nedá nastaviť:** nie každý klient ho umožní (web bez prístupu ku GTM, vlastné číslo,
+  ústredňa s hlásením pred spojením, telefón v obsahovej sieti, rozpočet na platený nástroj). Vtedy dôvod a náhrada
+  do briefu, riadok „Meranie hovorov“ (napr. počet hovorov z ústredne mesačne, telefonáty v evidencii dopytov);
+  či klik na číslo zostane primárny ako náhradný signál, je vedomé rozhodnutie (`references/operations-tactics.md`).
+- **Diagnostika účtu, kontrola 8** číta túto výnimku z briefu a nálezy merania hovorov zníži na informáciu s dôvodom.
+- Brána B0, nový účet, brief a skilly Search, PMax a assetov počítajú s výnimkou z briefu.
+
 ## 1.0.72 (21. 12. 2026)
 
 - **Meranie hovorov ako štandard:** telefón sa meria ako hovor s minimálnou dĺžkou, nie ako klik na číslo. Klik na
