@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.74 (21. 12. 2026)
+
+- **Grantové účty neziskových organizácií (Google Ad Grants):** nový destilát `references/ad-grants-tactics.md`
+  s podmienkami programu overenými na oficiálnych stránkach Googlu 21. 12. 2026: rozpočet 10 000 USD mesačne
+  (329 USD denne za celý účet), povolené typy kampaní (Search, Performance Max), povinný konverzný Smart Bidding,
+  CTR 5 % na úrovni účtu, Quality Score, jednoslovné a všeobecné slová, štruktúra, meranie konverzií, zásady webu,
+  oprávnené právne formy v SK, CZ a HU a postup aktivácie. Zvlášť je uvedené, čo sa overiť nepodarilo, kde sa
+  pravidlá programu rozchádzajú s našimi štandardmi (bidding bez dát, štruktúra, rozpočet v briefe) a otázky na
+  klienta. Vlastný playbook pre grantové účty zatiaľ nie je.
+
 ## 1.0.73 (21. 12. 2026)
 
 - **Meranie hovorov, keď sa nedá nastaviť:** nie každý klient ho umožní (web bez prístupu ku GTM, vlastné číslo,

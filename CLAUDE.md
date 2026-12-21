@@ -225,6 +225,7 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Č
   API skriptom, pri chybe na neznámom poli a pri aktualizácii `google-ads`; `gaql-dotazy.md` = ukážky kódu a dotazov.
   `ai-data-bezpecnost-tactics.md` pri osobných údajoch (Customer Match, CRM, kontakty, GA4 s identifikátormi), DPA či
   spracovaní v EÚ a pri zakladaní klientskeho priečinka.
+  `ad-grants-tactics.md` pri grantovom účte neziskovky (Google Ad Grants): podmienky programu, pred radou over znova.
 
 **Výstupné cesty:** návrhy kampaní `clients/[klient]/campaigns/[YYYY-MM]-[kanal]-[tema].md`, schválené RSA
 `clients/[klient]/ads/`, operatívne reporty `clients/[klient]/reports/`.
