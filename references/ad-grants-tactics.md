@@ -84,8 +84,7 @@ rozpor pri práci na klientovi oznám, do playbookov sa zatiaľ nepremietol.
 - **Štruktúra:** STAG s jednou skupinou na kampaň pravidlo poruší; každá kampaň aspoň 2 skupiny a účet aspoň 2 odkazy
   na podstránky.
 - **Denná kontrola a diagnostika** CTR účtu, Quality Score 1–2 ani počet konverzií za mesiac nestrážia. Do vzniku
-  kontroly to treba sledovať ručne podľa časti „Kontrola súladu a využitie grantu“ alebo vlastným monitorom
-  (`/vlastny-monitor`).
+  kontroly to treba pri weekly checku pustiť ručne (`scripts/ad_grants_check.py`).
 - **Mena:** výstupy skriptov budú v mene účtu; pri reportingu v eurách to over a uveď.
 - **Brief:** zapíš, že ide o grantový účet, dátum založenia účtu (pravidlá sa líšia pre účty spred 1. 1. 2018
   a 22. 4. 2019), kto je vlastníkom účtu Google for Nonprofits a či organizácia popri grante platí aj bežnú reklamu.
@@ -94,7 +93,10 @@ rozpor pri práci na klientovi oznám, do playbookov sa zatiaľ nepremietol.
 
 Postup na bežiacom grantovom účte: najprv súlad, potom CTR, až nakoniec viac útraty. Dotazy sú overené čítaním
 živého grantového účtu (API v26). Prahy označené „pracovný“ nie sú pravidlá Googlu, len východisko na úsudok.
-Skript na to zatiaľ nie je; kontrola sa robí dotazmi nižšie.
+
+**Skript:** `python3 scripts/ad_grants_check.py --customer-id <ID> --brand "<brandové slová>" [--created YYYY-MM-DD]
+[--allow "<diagnózy>"]`. Len číta; vypíše sedem kontrol, plán opravy CTR, strop 2 USD a využitie grantu. Dátum
+založenia účtu a vyplnenie dotazníka API nevidí, opýtaj sa klienta.
 
 ### Okná
 

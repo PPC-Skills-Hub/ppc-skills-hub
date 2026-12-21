@@ -320,6 +320,7 @@ a povedz to jednou vetou; pri rozpore má prednosť playbook a brief klienta.
 | kvalita dopytov lead-gen klienta | lead-review | `lead_review.py` |
 | čo nám chýba oproti konkurencii — **platené, po potvrdení** | competitor-gap | `competitor_gap.py` |
 | do ktorej krajiny expandovať — **SERP platený, po potvrdení** | market-expansion | `market_expansion.py` |
+| grantový účet neziskovky (Ad Grants): súlad, CTR, využitie grantu | `references/ad-grants-tactics.md` | `ad_grants_check.py` |
 | odpoveď na otázku klienta e-mailom | `references/operations-tactics.md`, „Odpoveď na otázku klienta“ | |
 
 - **Nejasné zadanie najprv spresni** podľa skillu `zadanie`, aj bez príkazu `/zadanie`: čo sa dá, zisti

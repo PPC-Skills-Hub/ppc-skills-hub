@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.76 (21. 12. 2026)
+
+- **Kontrola grantového účtu** (`scripts/ad_grants_check.py`, len číta): sedem kontrol súladu s pravidlami programu
+  Google Ad Grants so stavom v poriadku / riziko / porušenie / neoverené (CTR účtu po mesiacoch, Quality Score 1–2,
+  jednoslovné a príliš všeobecné slová, skupiny na kampaň, odkazy na podstránky, poloha, bidding, konverzie,
+  dotazník), plán opravy CTR s prepočtom po každom kroku (slovo s konverziou sa kvôli CTR nepozastavuje), slová
+  nad stropom 2 USD, kandidáti na Max. konverzie a využitie grantu. Brandové slová cez `--brand`, uznané diagnózy
+  cez `--allow`, dátum založenia účtu cez `--created`.
+- Rozcestník v CLAUDE.md má riadok pre grantový účet; destilát `references/ad-grants-tactics.md` odkazuje na skript.
+
 ## 1.0.75 (21. 12. 2026)
 
 - **Grantové účty, pracovný postup** (`references/ad-grants-tactics.md`, „Kontrola súladu a využitie grantu“):
