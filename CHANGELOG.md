@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.75 (21. 12. 2026)
+
+- **Grantové účty, pracovný postup** (`references/ad-grants-tactics.md`, „Kontrola súladu a využitie grantu“):
+  sedem kontrol súladu so zdrojmi v API (CTR po mesiacoch, slová, štruktúra, poloha, bidding, konverzie, dotazník),
+  oprava CTR po krokoch s prepočtom (slovo s konverziou sa kvôli CTR nepozastavuje), strop 2 USD a kandidáti na
+  konverzný bidding, plán využitia grantu. Pracovné prahy sú označené, nie sú to pravidlá Googlu.
+
 ## 1.0.74 (21. 12. 2026)
 
 - **Grantové účty neziskových organizácií (Google Ad Grants):** nový destilát `references/ad-grants-tactics.md`

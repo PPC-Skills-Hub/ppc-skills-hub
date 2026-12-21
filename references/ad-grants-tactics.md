@@ -84,10 +84,75 @@ rozpor pri práci na klientovi oznám, do playbookov sa zatiaľ nepremietol.
 - **Štruktúra:** STAG s jednou skupinou na kampaň pravidlo poruší; každá kampaň aspoň 2 skupiny a účet aspoň 2 odkazy
   na podstránky.
 - **Denná kontrola a diagnostika** CTR účtu, Quality Score 1–2 ani počet konverzií za mesiac nestrážia. Do vzniku
-  kontroly to treba sledovať ručne (weekly check) alebo vlastným monitorom (`/vlastny-monitor`).
+  kontroly to treba sledovať ručne podľa časti „Kontrola súladu a využitie grantu“ alebo vlastným monitorom
+  (`/vlastny-monitor`).
 - **Mena:** výstupy skriptov budú v mene účtu; pri reportingu v eurách to over a uveď.
 - **Brief:** zapíš, že ide o grantový účet, dátum založenia účtu (pravidlá sa líšia pre účty spred 1. 1. 2018
   a 22. 4. 2019), kto je vlastníkom účtu Google for Nonprofits a či organizácia popri grante platí aj bežnú reklamu.
+
+## Kontrola súladu a využitie grantu (pracovný postup, 21. 12. 2026)
+
+Postup na bežiacom grantovom účte: najprv súlad, potom CTR, až nakoniec viac útraty. Dotazy sú overené čítaním
+živého grantového účtu (API v26). Prahy označené „pracovný“ nie sú pravidlá Googlu, len východisko na úsudok.
+Skript na to zatiaľ nie je; kontrola sa robí dotazmi nižšie.
+
+### Okná
+
+- CTR: po kalendárnych mesiacoch, posledné 3 celé mesiace a prebiehajúci mesiac.
+- Slová a dopyty: prebiehajúci mesiac; keď z neho ubehlo menej ako 7 dní, posledných 30 dní (a povedz to).
+- Konverzie, rozpočet a podiel zobrazení: posledný celý mesiac.
+- Čo sa nedalo prečítať, je **neoverené**, nie v poriadku.
+
+### Sedem kontrol
+
+| # | Kontrola | Zdroj v API | Vyhodnotenie |
+|---|---|---|---|
+| 1 | CTR účtu po mesiacoch | `campaign` so `segments.month`, bez kampaní typu `SMART` | dva celé mesiace po sebe pod 5 % = porušenie; posledný celý alebo prebiehajúci mesiac pod 5 % = riziko; účet mladší ako 90 dní sa neposudzuje |
+| 2 | Slová | `ad_group_criterion` (`quality_info.quality_score`, `post_click_quality_score`) + `keyword_view` | QS 1–2 a jednoslovné mimo výnimiek = porušenie; slovo s podpriemernou vstupnou stránkou a CTR pod 5 % = na posúdenie ako príliš všeobecné (pracovný) |
+| 3 | Štruktúra | `ad_group`, `campaign_asset` a `customer_asset` s `field_type = 'SITELINK'` | kampaň Search s menej ako 2 zapnutými skupinami = porušenie; menej ako 2 rôzne odkazy na podstránky = porušenie (odkazy kampane nahrádzajú účtové) |
+| 4 | Poloha | `campaign_criterion` typu `LOCATION` a `PROXIMITY`, `campaign.geo_target_type_setting` | kampaň bez kladného cielenia polohy = porušenie; „prítomnosť alebo záujem“ pri lokálnej službe = upozornenie |
+| 5 | Bidding | `campaign.bidding_strategy_type` | iné než `MAXIMIZE_CONVERSIONS`, `MAXIMIZE_CONVERSION_VALUE`, `TARGET_CPA`, `TARGET_ROAS` = porušenie pri účte od 22. 4. 2019, upozornenie pri neznámom dátume založenia (Max. kliknutia sú v API `TARGET_SPEND`) |
+| 6 | Konverzie | `conversion_action` (`include_in_conversions_metric`, `category`, `counting_type`), `customer` so `segments.conversion_action_name` | žiadna konverzia započítanej akcie za posledný celý mesiac = porušenie; započítaná akcia typu návšteva stránky či čas na webe = upozornenie; konverzie od 50 % klikov = upozornenie (pracovný); dopyt či registrácia počítaná „každá“ = upozornenie |
+| 7 | Dotazník programu | API ho nevidí | opýtať sa klienta alebo pozrieť e-mail od Googlu |
+
+Pri dotazoch na kampane pridaj `campaign.experiment_type = 'BASE'` (CLAUDE.md, pasce GAQL). Slovo je jednoslovné,
+keď jeho text nemá medzeru; skratky veľkými písmenami daj potvrdiť. Dve reklamy na skupinu aktuálne pravidlá
+nevyžadujú, nehlás to ako porušenie.
+
+### Oprava CTR
+
+Počíta sa na slovách prebiehajúceho mesiaca, lebo ten Google posúdi najbližšie. Cieľ **5,5 %** (pracovný, rezerva
+nad prahom). Po každom kroku prepočítaj CTR účtu:
+
+1. Pozastav slová, ktoré porušujú pravidlá (QS 1–2, jednoslovné).
+2. Ak to nestačí: slová s CTR pod 5 % a bez konverzie zoraď podľa záťaže = zobrazenia × (cieľ − CTR slova) a pozastavuj
+   od najväčšej, kým účet nedosiahne cieľ.
+3. **Slovo s konverziou kvôli CTR nepozastavuj.** Zúž mu zhodu, doplň vylučujúce slová alebo zlepši reklamu.
+   Pozastaviť ho môže len porušenie pravidla z kroku 1; vtedy navrhni náhradu.
+4. Vylučujúce slová z dopytov: dopyt so 100 a viac zobrazeniami, CTR pod 2 % a bez konverzie (pracovný), okrem
+   dopytov, ktoré menujú vlastnú službu organizácie (tie sú problém reklamy, nie dopytu). Platí aj naša 90-dňová
+   poistka negatív.
+5. Uveď cenu: koľko klikov a konverzií pozastavené slová v mesiaci priniesli.
+
+### Strop 2 USD a prechod na konverzný bidding
+
+Kampaň na Max. kliknutia, ktorá v poslednom celom mesiaci stratila viac ako 30 % podielu zobrazení pre hodnotenie
+a mala konverzie (pracovný), je kandidát na Max. konverzie: strop 2 USD ju v aukcii drží dole. Pri kampaniach na
+konverznom biddingu ukáž, aký podiel konverzií priniesli slová s priemernou CPC nad 2 USD; to je časť výkonu, ktorú
+by Max. kliknutia nekúpili. Priemer nad 2 USD neznamená, že každý klik bol drahší.
+
+### Využitie grantu
+
+Nevyčerpaný grant sa neprenáša. Poradie: najprv súlad a CTR, potom útrata.
+
+1. Rezerva = 10 000 USD − útrata posledného celého mesiaca; súčet denných rozpočtov porovnaj s 329 USD.
+2. Kampaň obmedzená rozpočtom (strata podielu pre rozpočet nad 10 % a aspoň 1 konverzia, pracovný): horný odhad
+   útraty navyše = náklady × (strata pre rozpočet ÷ podiel zobrazení), pri rovnakej cene za klik.
+3. Prechod na Max. konverzie pri kandidátoch z predošlej časti (bez odhadu útraty).
+4. Nové slová z dopytov: dopyt z dvoch a viac slov, ktorý ešte nie je slovom, s CTR od 5 % a aspoň 1 konverziou.
+
+Na účte s nízkou útratou (stovky USD z 10 000) nebýva brzdou rozpočet, ale úzky zoznam slov a strop 2 USD; vtedy
+je hlavnou pákou meranie konverzií a prechod na konverzný bidding, nie rozpočty.
 
 ## Otázky na potenciálneho klienta
 
