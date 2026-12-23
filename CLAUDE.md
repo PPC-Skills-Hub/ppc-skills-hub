@@ -438,7 +438,7 @@ prístupy a domény, stav účtu a zmeny od klienta či automatiky. **Typy nále
 - **Sledované účty a prahy:** `operations/daily-check-config.json` (účet sa pridáva a odoberá tu, skript sa nemení). Novému
   účtu doplň `metric` (`value` e-shop, `conv` lead gen); e-shopu `margin`, `value_vat`, `merchant_id` a keď ho klient povie,
   `returns`; webu v GA4 `ga4_property`. Voliteľné: `target_age` (z briefu), `skip_checks`, `conv_shift_pair` (len dvojica
-  potvrdená používateľom), `allowed_domains`, `allowed_managers`, `domains`, `price_merchant_ids`. Čo pole robí a kto ho číta:
+  potvrdená používateľom), `allowed_domains`, `allowed_managers`, `domains`, `price_merchant_ids`, `holidays` (sviatky navyše). Čo pole robí a kto ho číta:
   `_comment` v konfigurácii.
 - **Vlastné monitory** (`/vlastny-monitor`, `operations/custom-monitors.json`) sa zapínajú až po skúšobnom behu
   (`scripts/custom_monitors.py test <id> --backtest 30`) a súhlase používateľa.

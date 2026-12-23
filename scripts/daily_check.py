@@ -1631,6 +1631,66 @@ DERIVED_KINDS = {"MEASUREMENT_CHANGE": "CONV_DROP", "GA4_ZERO": "CONV_DROP", "GA
                  "URL_DOMAIN_UNAVAILABLE": "URL_DOMAIN", "STATUS_UNAVAILABLE": "CAMPAIGN_BLOCKED"}
 
 
+# --- Sviatky: pokles útraty alebo konverzií v sviatočný deň nie je porucha, nález má dostať poznámku.
+# Kalendár je zámerne úzky: dni, keď sa na SK, CZ aj HU trhu takmer nenakupuje a klesá aj útrata (Vianoce, prelom
+# roka, Veľká noc). Štátne sviatky jednotlivých krajín a iné dni klienta dopĺňa pole `holidays` účtu v konfigurácii
+# ("MM-DD" každý rok alebo "YYYY-MM-DD" raz). Poznámka nález nevypína ani neznižuje jeho stupeň.
+HOLIDAYS_FIXED = {(12, 24): "Štedrý deň", (12, 25): "1. sviatok vianočný", (12, 26): "2. sviatok vianočný",
+                  (12, 31): "Silvester", (1, 1): "Nový rok"}
+HOLIDAY_DAY_KINDS = {"SPEND_DROP", "ZERO_SPEND", "GA4_ZERO"}    # nález za jeden deň (target_day)
+HOLIDAY_WINDOW_KINDS = {"CONV_DROP"}                             # nález za posledných 7 dní
+HOLIDAY_WINDOW_DAYS = 7
+
+
+def easter_sunday(year: int) -> date:
+    """Veľkonočná nedeľa (gregoriánsky kalendár, anonymný algoritmus)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    j, k = c // 4, c % 4
+    m = (a + 11 * h) // 319
+    r = (2 * e + 2 * j - k - h + m + 32) % 7
+    month = (h - m + r + 90) // 25
+    return date(year, month, (h - m + r + month + 19) % 32)
+
+
+def holiday_name(day: date, extra: list[str] | None = None) -> str | None:
+    """Názov sviatku v daný deň, inak None. `extra` = pole `holidays` účtu."""
+    if (day.month, day.day) in HOLIDAYS_FIXED:
+        return HOLIDAYS_FIXED[(day.month, day.day)]
+    easter = easter_sunday(day.year)
+    for offset, name in ((-2, "Veľký piatok"), (0, "Veľkonočná nedeľa"), (1, "Veľkonočný pondelok")):
+        if day == easter + timedelta(days=offset):
+            return name
+    for item in extra or []:
+        if str(item) in (day.isoformat(), day.strftime("%m-%d")):
+            return "sviatok z konfigurácie účtu"
+    return None
+
+
+def holiday_notes(alerts: list[Alert], target_day: date, account: dict) -> list[Alert]:
+    """K nálezom o poklese útraty a konverzií pripíše, že v hodnotenom dni alebo okne bol sviatok."""
+    extra = account.get("holidays", [])
+    day_name = holiday_name(target_day, extra)
+    window = [(d, holiday_name(d, extra)) for d in
+              (target_day - timedelta(days=i) for i in range(HOLIDAY_WINDOW_DAYS))]
+    in_window = [(d, n) for d, n in window if n]
+    for a in alerts:
+        kind = a.kind.upper()
+        if kind in HOLIDAY_DAY_KINDS and day_name:
+            a.message += (f" **Sviatok:** {target_day.day}. {target_day.month}. je {day_name}; pokles v tento deň "
+                          f"býva sviatočný, nie porucha. Over ďalší pracovný deň, či sa útrata a nákupy vrátili.")
+            a.short += " (sviatok)"
+        elif kind in HOLIDAY_WINDOW_KINDS and in_window:
+            days = ", ".join(f"{d.day}. {d.month}." for d, _ in sorted(in_window))
+            a.message += (f" **Sviatok:** v posledných {HOLIDAY_WINDOW_DAYS} dňoch sú sviatočné dni ({days}); "
+                          f"pokles konverzií pri držiacej útrate býva sviatočný útlm nákupov. Over meranie skúšobným "
+                          f"nákupom len vtedy, keď pokles trvá aj po sviatkoch.")
+            a.short += " (sviatok)"
+    return alerts
+
+
 def skip_checks(alerts: list[Alert], account: dict) -> list[Alert]:
     """Vyradí typy nálezov, ktoré účet v konfigurácii vypína (`skip_checks`, napr. CONV_DROP pri awareness
     účte bez konverzného cieľa). Typ sa porovnáva bez ohľadu na veľkosť písmen; odvodený typ (DERIVED_KINDS)
@@ -2280,7 +2340,7 @@ def check_account(account: dict, thresholds: dict, target_day: date,
                             f"{(str(exc) or '').splitlines()[0][:160]}. Over `python3 scripts/custom_monitors.py "
                             f"validate`.", "monitory zlyhali"))
 
-    alerts = skip_checks(alerts, account)
+    alerts = holiday_notes(skip_checks(alerts, account), target_day, account)
     alerts.sort(key=lambda a: SEVERITY_ORDER.get(a.severity, 9))
     summary = {
         "currency": currency,

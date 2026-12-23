@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.77 (23. 12. 2026)
+
+- **Sviatky v dennej kontrole** (`scripts/daily_check.py`): nález o prepade útraty (`SPEND_DROP`, `ZERO_SPEND`)
+  a nule nákupov v GA4 (`GA4_ZERO`) za sviatočný deň a nález o poklese konverzií (`CONV_DROP`) so sviatkom
+  v posledných 7 dňoch dostane poznámku o sviatku. Skript pozná Vianoce, Silvester, Nový rok a Veľkú noc; ďalšie
+  dni dopĺňa voliteľné pole `holidays` účtu v `operations/daily-check-config.json` (`"MM-DD"` každý rok,
+  `"YYYY-MM-DD"` raz). Stupeň nálezu ani e-mail sa nemení: sviatok nález vysvetľuje, nevypína ho.
+
 ## 1.0.76 (21. 12. 2026)
 
 - **Kontrola grantového účtu** (`scripts/ad_grants_check.py`, len číta): sedem kontrol súladu s pravidlami programu
