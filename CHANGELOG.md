@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.78 (23. 12. 2026)
+
+- **Sviatky v dennej kontrole, stupeň nálezu:** kritický pokles konverzií (`CONV_DROP`) so sviatkom v posledných
+  7 dňoch klesá na STREDNÉ, e-mail sa preň neposiela. Nulová útrata celého účtu ostáva kritická aj vo sviatok.
+
 ## 1.0.77 (23. 12. 2026)
 
 - **Sviatky v dennej kontrole** (`scripts/daily_check.py`): nález o prepade útraty (`SPEND_DROP`, `ZERO_SPEND`)

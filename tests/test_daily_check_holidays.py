@@ -53,9 +53,19 @@ class HolidayNotesTest(unittest.TestCase):
     def test_conv_drop_looks_back_seven_days(self):
         a = dc.holiday_notes([alert("CONV_DROP", "KRITICKÉ")], date(2026, 12, 30), {})[0]   # okno 24.–30. 12.
         self.assertIn("24. 12., 25. 12., 26. 12.", a.message)
-        self.assertEqual(a.severity, "KRITICKÉ")
+        self.assertEqual(a.severity, "STREDNÉ")          # KRITICKÉ so sviatkom v okne klesá, e-mail nejde
+        self.assertIn("znížený", a.message)
         b = dc.holiday_notes([alert("CONV_DROP")], date(2027, 1, 8), {})[0]                 # okno 2.–8. 1.
         self.assertEqual(b.message, "Text nálezu.")
+
+    def test_conv_drop_outside_holidays_stays_critical(self):
+        a = dc.holiday_notes([alert("CONV_DROP", "KRITICKÉ")], date(2027, 1, 8), {})[0]
+        self.assertEqual(a.severity, "KRITICKÉ")
+
+    def test_zero_spend_on_holiday_stays_critical(self):
+        a = dc.holiday_notes([alert("ZERO_SPEND", "KRITICKÉ")], date(2026, 12, 25), {})[0]
+        self.assertEqual(a.severity, "KRITICKÉ")
+        self.assertIn("Sviatok", a.message)
 
     def test_other_kinds_untouched(self):
         a = dc.holiday_notes([alert("BUDGET_LIMITED")], date(2026, 12, 25), {})[0]

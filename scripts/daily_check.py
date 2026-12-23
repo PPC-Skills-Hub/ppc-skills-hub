@@ -1634,7 +1634,9 @@ DERIVED_KINDS = {"MEASUREMENT_CHANGE": "CONV_DROP", "GA4_ZERO": "CONV_DROP", "GA
 # --- Sviatky: pokles útraty alebo konverzií v sviatočný deň nie je porucha, nález má dostať poznámku.
 # Kalendár je zámerne úzky: dni, keď sa na SK, CZ aj HU trhu takmer nenakupuje a klesá aj útrata (Vianoce, prelom
 # roka, Veľká noc). Štátne sviatky jednotlivých krajín a iné dni klienta dopĺňa pole `holidays` účtu v konfigurácii
-# ("MM-DD" každý rok alebo "YYYY-MM-DD" raz). Poznámka nález nevypína ani neznižuje jeho stupeň.
+# ("MM-DD" každý rok alebo "YYYY-MM-DD" raz). Poznámka nález nevypína. Stupeň sa mení len pri CONV_DROP: KRITICKÉ so
+# sviatkom v okne klesá na STREDNÉ (bez e-mailu), lebo týždeň so sviatkami sa s bežným týždňom porovnať nedá.
+# Nulová útrata celého účtu (ZERO_SPEND) ostáva KRITICKÁ aj vo sviatok: nulu sviatok nevysvetlí.
 HOLIDAYS_FIXED = {(12, 24): "Štedrý deň", (12, 25): "1. sviatok vianočný", (12, 26): "2. sviatok vianočný",
                   (12, 31): "Silvester", (1, 1): "Nový rok"}
 HOLIDAY_DAY_KINDS = {"SPEND_DROP", "ZERO_SPEND", "GA4_ZERO"}    # nález za jeden deň (target_day)
@@ -1670,7 +1672,8 @@ def holiday_name(day: date, extra: list[str] | None = None) -> str | None:
 
 
 def holiday_notes(alerts: list[Alert], target_day: date, account: dict) -> list[Alert]:
-    """K nálezom o poklese útraty a konverzií pripíše, že v hodnotenom dni alebo okne bol sviatok."""
+    """K nálezom o poklese útraty a konverzií pripíše, že v hodnotenom dni alebo okne bol sviatok. KRITICKÝ
+    CONV_DROP so sviatkom v okne zníži na STREDNÉ."""
     extra = account.get("holidays", [])
     day_name = holiday_name(target_day, extra)
     window = [(d, holiday_name(d, extra)) for d in
@@ -1688,6 +1691,9 @@ def holiday_notes(alerts: list[Alert], target_day: date, account: dict) -> list[
                           f"pokles konverzií pri držiacej útrate býva sviatočný útlm nákupov. Over meranie skúšobným "
                           f"nákupom len vtedy, keď pokles trvá aj po sviatkoch.")
             a.short += " (sviatok)"
+            if a.severity == "KRITICKÉ":
+                a.severity = "STREDNÉ"
+                a.message += " Stupeň je preto znížený z KRITICKÉHO na STREDNÉ."
     return alerts
 
 
