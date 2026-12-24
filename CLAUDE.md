@@ -148,7 +148,7 @@ Každý klient (resp. účet/trh) má **vlastný priečinok** `clients/<nazov_kl
 - `campaigns/` návrhy kampaní, `ads/` schválené RSA texty, `reports/` audity a analýzy (`YYYY-MM-DD_klient_typ.md`).
 - `creatives/` — obrázky a videá od klienta po kanáloch (`search-image/`, `gdn/`, `demand-gen/`, `pmax/`, `video/`); ukladá ich
   používateľ, Claude ich nahráva do účtu. Súbory lowercase bez diakritiky s prefixom pomeru strán: `landscape-*` (1,91:1),
-  `square-*` (1:1), `logo-*` (1:1 alebo 4:1), `portrait-*` (9:16). Bez prefixu over pomer strán pred nahratím.
+  `square-*` (1:1), `logo-*` (1:1 alebo 4:1), `portrait-4x5-*` (4:5), `portrait-9x16-*` (9:16). Bez prefixu over pomer strán pred nahratím.
 - `brand/` — brand manuál pre bannery (verzuje sa); zakladá ho `/bannery`, detail v `operations/playbooks/bannery-skill.md`.
 - `inputs/` — **vstupné podklady** (exporty z účtu, slová, feed, reporty predchodcu, zmluvy, rozpočty, mediaplány, zápisy,
   screenshoty). Claude tu len číta, nič negeneruje. Pomenovanie `YYYY-MM[-DD]_zdroj-tema.ext`; exporty Štatistík aukcií

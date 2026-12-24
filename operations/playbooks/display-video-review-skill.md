@@ -198,8 +198,8 @@ V pláne rozbehu sa kontroluje pri B1 a B2.
    ciele a jedno číslo by to skrylo. „Nehodnotené“ nie je „v poriadku“.
 3. **Zoznam vylúčení** na vloženie s tabuľkou dôvodov, zoznam na sledovanie, chvost a súhrn po type.
 4. **Najväčšie opravy** (najviac 5, podľa peňazí za okno): čo urobiť, koľko peňazí, dôkaz (sekcia a čísla) a kto to
-   urobí: zápis po schválení (`scripts/ads_write.py`), alebo v rozhraní (partneri videa, kanály Demand Gen, priorita
-   kanálov). Rozpočet, ponuky a stratégiu len odporuč a odkáž na `/bidding-strategy-selector`.
+   urobí: zápis po schválení (`scripts/ads_write.py`; kanály skupín Demand Gen `scripts/ads_ops.py dg-kanaly`), alebo
+   v rozhraní (partneri videa, priorita kanálov). Rozpočet, ponuky a stratégiu len odporuč a odkáž na `/bidding-strategy-selector`.
 5. **Detail po sekciách**, potom čo sa nedalo skontrolovať a prečo.
 
 Zmeny v účte (vylúčenia, pozastavenie reklamy či skupiny, vypnutie obsahovej siete v Searchi) navrhni a zapisuj až

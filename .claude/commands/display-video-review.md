@@ -19,7 +19,8 @@ Keď poznáš účet:
    a výstup vylož podľa playbooku. Pri video kampaniach aj `references/video-tactics.md`, pri Demand Gen
    `references/demand-gen-tactics.md`, pri Displayi `references/gdn-tactics.md` (možnosti, nie pravidlá).
 4. Zoznam vylúčení, pozastavenie slabých reklám a vypnutie obsahovej siete v Searchi navrhni s číslami zo skriptu.
-   Zapisuj až po schválení cez `scripts/ads_write.py`. Partneri videa a kanály Demand Gen sa menia v rozhraní.
+   Zapisuj až po schválení cez `scripts/ads_write.py`; kanály skupín Demand Gen cez `scripts/ads_ops.py dg-kanaly`
+   (náhľad, potom `--apply`). Partneri videa a priorita kanálov sa menia v rozhraní.
 
 Výstup ulož do `clients/<klient>/reports/YYYY-MM-DD_<klient>_display-video-review.md` (priečinok vytvor, ak
 neexistuje). Nakoniec stručne zapíš kľúčové zistenia navrch do `clients/<klient>/log.md` s odkazom na report.

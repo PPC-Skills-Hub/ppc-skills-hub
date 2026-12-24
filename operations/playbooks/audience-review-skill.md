@@ -170,9 +170,9 @@ až tretinu nákladov).
    zoznamu). Akcie bez nákladov (pridať zoznam do pozorovania) idú na koniec. Položka na sledovanie: „znova o štvrťrok“.
 4. **Detail po sekciách** a čo sa nedalo skontrolovať.
 
-Zápisy: vylúčenie vekovej skupiny alebo pohlavia na skupinách a pridanie zoznamu do pozorovania (len zoznam so 100+
-v Searchi a skupina v režime pozorovania; úprava ponuky len pri Ručnej CPC a Max. kliknutiach) až po schválení, po
-zápise over spätným čítaním. Zrušenie vylúčenia, segmenty Googlu, vlastné segmenty a nahratie Customer Match sa
-robia v rozhraní. Rozpočet, stratégia a cieľ sú mimo rozsahu (`/bidding-strategy-selector`).
+Zápisy: vylúčenie vekovej skupiny alebo pohlavia na skupinách a pridanie zoznamu alebo segmentu Googlu do pozorovania
+(`scripts/ads_ops.py publika`; zoznam len so 100+ v Searchi a skupina v režime pozorovania; úprava ponuky len pri
+Ručnej CPC a Max. kliknutiach) až po schválení, po zápise over spätným čítaním. Zrušenie vylúčenia, vlastné segmenty
+a nahratie Customer Match sa robia v rozhraní. Rozpočet, stratégia a cieľ sú mimo rozsahu (`/bidding-strategy-selector`).
 
 Rytmus: raz za štvrťrok, segmenty potrebujú 90 dní dát. Mená osôb v názvoch skupín do reportu nepreberaj.

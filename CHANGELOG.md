@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.85 (24. 12. 2026)
+
+- **Zjednotené pokyny, ktoré si odporovali:** kanály skupín Demand Gen mení `scripts/ads_ops.py dg-kanaly`, nie
+  rozhranie (playbook a príkaz `/display-video-review`); segmenty Googlu do pozorovania pridáva
+  `scripts/ads_ops.py publika` (playbook kontroly publík); výstup auditu feedu uvádza ako miesto opravy doplnkový
+  feed v Google Sheets, Mergado len keď Sheets nestačí.
+- **Predpony súborov kreatívy** v `CLAUDE.md` sedia so skladačom bannerov: `portrait-4x5-*` (4:5)
+  a `portrait-9x16-*` (9:16).
+
 ## 1.0.84 (24. 12. 2026)
 
 - **Hranica veľkosti CLAUDE.md 60 kB** (predtým 50 kB, `tests/test_claude_md_size.py`): ďalšie krátenie by už bralo

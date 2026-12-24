@@ -368,7 +368,8 @@ MC <ID> | Ads <ID> | obdobie výkonu <N> dní | mena <XXX>
 ## P1 – tento týždeň
 ## P2 – tento mesiac / príležitosti
 Pri každej položke: čo, koľko produktov (z toho na sklade), dopad (stratené kliky za týždeň a odkedy z B2, inak
-náklady/zobrazenia), čo ukázala vzorka stránok (B3), kde to opraviť (Mergado / e-shop / MC nastavenia), kto to robí
+náklady/zobrazenia), čo ukázala vzorka stránok (B3), kde to opraviť (doplnkový feed v Google Sheets / e-shop /
+MC nastavenia; Mergado len keď Sheets technicky nestačí), kto to robí
 (vývojár e-shopu, feed, MC) a ako overíme opravu (B4).
 
 ## Titulky – návrhy prepisov (pred → po)
