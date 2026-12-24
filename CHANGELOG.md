@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.83 (24. 12. 2026)
+
+- **Kratší CLAUDE.md** (o 1 kB): detail, ktorý je v konfigurácii a hlavičkách skriptov, nahradil odkaz (voliteľné
+  polia účtu v dennej kontrole, e-mail a spúšťač, výklad skriptov nad archívom zmien, zoznam skillov). Riadok
+  o monitore slov bol dvakrát, ostal v rozcestníku. Pravidlá sa nezmenili.
+
 ## 1.0.82 (24. 12. 2026)
 
 - **Konverzačné atribúty do doplnkového feedu** (`scripts/feed_conversational.py`, len číta): pripraví CSV pre

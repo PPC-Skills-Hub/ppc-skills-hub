@@ -203,12 +203,10 @@ Hierarchia skillov v `.claude/skills/` na návrh nových Google Ads kampaní. Č
 1. **Vždy najprv brief** — `clients/[klient]/brief.md` načítaj ako kontext. Ak chýba, spusti `client-brief` pred akýmkoľvek
    PPC workflow.
 2. **Potom router** `google-ads-campaign-planner` — rozhodne, ktorý špecializovaný skill použiť, prípadne ich skombinuje.
-3. **Špecializované skilly:** `google-ads-search-campaigns` (na bežiacom účte pred návrhom `scripts/launch_check.py`),
-   `-performance-max-campaigns`, `-standard-shopping-campaigns`, `-gdn-campaigns`, `-demand-gen-campaigns`,
-   `-video-campaigns`, `-keyword-research`, `-rsa-copywriting` (texty pred odovzdaním skontroluje `scripts/rsa_lint.py`),
-   `-search-assets`, `-targeting-library`; obrázky pre PMax a Demand Gen z fotiek klienta príkaz `/bannery` (šablóny na výber podľa čísla: `operations/bannery/sablony.html`; texty
-   v obrázku najprv na schválenie). „Koľko dať / koľko stojí X konverzií“ pred spustením: router, Krok 2
-   (`scripts/search_forecast.py`).
+3. **Špecializované skilly** podľa routera (zoznam v `.claude/skills/`). Search na bežiacom účte: pred návrhom
+   `scripts/launch_check.py`; RSA texty pred odovzdaním `scripts/rsa_lint.py`; obrázky pre PMax a Demand Gen z fotiek
+   klienta `/bannery` (šablóny podľa čísla `operations/bannery/sablony.html`, texty v obrázku najprv na schválenie).
+   „Koľko dať / koľko stojí X konverzií“ pred spustením: router, Krok 2 (`scripts/search_forecast.py`).
 4. **Naming** (`google-ads-naming-conventions`) **ako posledný krok**, keď je štruktúra hotová.
 5. **Plán rozbehu** (`operations/playbooks/rozbeh-kampane-skill.md`) uzatvára každý návrh: brány po spustení podľa dát
    s náhradným dátumom (overenie po 2 dňoch, prvý týždeň, prechod na cieľ pri 30 / 50 konverziách, inak vyhodnotenie po
@@ -439,22 +437,20 @@ prístupy a domény, stav účtu a zmeny od klienta či automatiky. **Typy nále
 - **Stav behu** ÚPLNÝ / ČIASTOČNÝ / NEÚSPEŠNÝ (exit 0 / 2 / 1): účty v sekcii „nepodarilo sa skontrolovať“ **nemajú nálezy,
   no to neznamená, že sú v poriadku** — povedz to používateľovi.
 - **Sledované účty a prahy:** `operations/daily-check-config.json` (účet sa pridáva a odoberá tu, skript sa nemení). Novému
-  účtu doplň `metric` (`value` e-shop, `conv` lead gen); e-shopu `margin`, `value_vat`, `merchant_id` a keď ho klient povie,
-  `returns`; webu v GA4 `ga4_property`. Voliteľné: `target_age` (z briefu), `skip_checks`, `conv_shift_pair` (len dvojica
-  potvrdená používateľom), `allowed_domains`, `allowed_managers`, `domains`, `price_merchant_ids`, `holidays` (sviatky navyše). Čo pole robí a kto ho číta:
-  `_comment` v konfigurácii.
+  účtu doplň `metric` (`value` e-shop, `conv` lead gen), e-shopu `margin`, `value_vat`, `merchant_id`, webu v GA4
+  `ga4_property`. Voliteľné polia a čo robia: `_comment` v konfigurácii (`conv_shift_pair` len dvojica potvrdená používateľom).
 - **Vlastné monitory** (`/vlastny-monitor`, `operations/custom-monitors.json`) sa zapínajú až po skúšobnom behu
   (`scripts/custom_monitors.py test <id> --backtest 30`) a súhlase používateľa.
 - **Výstup:** `operations/daily-check/YYYY-MM-DD.md` + `latest.md`, pri nálezoch kópia do
   `clients/<klient>/reports/dailycheck/YYYY-MM-DD.md` (číta ich `weekly-check`). Neverzionujú sa. Sekcia „Termíny“ je zo
   `scripts/terminy.py`.
-- **E-mail** pri KRITICKOM náleze alebo NEÚSPEŠNOM behu na adresy z bloku `email` v konfigurácii (Gmail, heslo aplikácie
-  v `~/.zshrc`; `--test-email`, vypnutie `--no-email`). Bez prihlasovacích údajov kontrola beží ďalej bez e-mailu.
+- **E-mail** pri KRITICKOM náleze alebo NEÚSPEŠNOM behu (blok `email` v konfigurácii; `--test-email`, `--no-email`). Bez
+  prihlasovacích údajov kontrola beží ďalej bez e-mailu.
 - **Ručne:** `python3 scripts/daily_check.py [--client <klient>] [--date YYYY-MM-DD] [--no-notify]` alebo `/denna-kontrola`
   (aj keď automatika neprebehla, aj na Windows). Ručné a historické behy idú do `operations/daily-check/manual/` a spoločný
   `latest.md` ani existujúci denný report klienta neprepíšu.
-- **Spúšťač:** `operations/launchd/` (plist + wrapper; pokusy, DarkWake a strážca sú opísané tam). Po zmene plist ho skopíruj
-  do `~/Library/LaunchAgents/` a znova načítaj (návod v plist). Beží len na `automation_host` („Práca s kolegom“).
+- **Spúšťač:** `operations/launchd/` (plist + wrapper); po zmene plist ho znova načítaj podľa návodu v ňom. Beží len na
+  `automation_host` („Práca s kolegom“).
 
 ## Termíny rozbehnutých vecí
 
@@ -493,16 +489,12 @@ stratégia, stav, siete, cielenie polohy, názov) od všetkých autorov, aj auto
   a odkaz do `brief.md`. Pýtať sa netreba, používateľovi to oznám v zhrnutí (bez konektora Google Drive v session o
   založenie požiadaj používateľa); prvý beh doplní celú históriu. Ak nevieš, kam Sheet patrí, alebo by ho videl aj
   niekto mimo vašej organizácie, Sheet nezakladaj a opýtaj sa.
-- **Skripty nad archívom** (len čítajú; kedy ktorý, hovorí rozcestník „Voľná otázka na účet“, detail ich hlavičky):
-  `change_history.py` (zmeny spred archívu z exportu rozhrania), `change_impact.py`, `budget_advisor.py`,
-  `budget_pacing.py`, `shift_suspects.py`. Pri výklade:
-  - `change_impact.py`: **„v pásme“ je pri malých objemoch častý a plnohodnotný výsledok**, nie zlyhanie; „ZMENA MERANIA“
-    a „JEDEN DEŇ“ = konverzie medzi oknami porovnať nejde. Termíny „vyhodnotiť po 14 / 30 dňoch“ vyhodnocuj ním
-    (`--change` pre zmeny mimo archívu).
-  - `budget_advisor.py`, `budget_pacing.py`: mesačný rozpočet a cieľ ber z briefu. Verdikt je podklad, nie pokyn: zmenu
-    merania nevidí (pozri log klienta) a pri lead gene ráta počet konverzií, nie kvalitu. Prahy sú konštanty skriptov;
-    keď sa zmení playbook, zmeň aj ich.
-  - `shift_suspects.py`: podozrivá zmena pred zlomom nie je dôkaz príčiny.
+- **Skripty nad archívom** (len čítajú; kedy ktorý, hovorí rozcestník „Voľná otázka na účet“, značky výstupu ich hlavičky):
+  `change_history.py`, `change_impact.py`, `budget_advisor.py`, `budget_pacing.py`, `shift_suspects.py`. Pri výklade:
+  **„v pásme“ je pri malých objemoch častý a plnohodnotný výsledok**, nie zlyhanie; termíny „vyhodnotiť po 14 / 30 dňoch“
+  vyhodnocuj `change_impact.py` (`--change` pre zmeny mimo archívu); mesačný rozpočet a cieľ ber z briefu; verdikt je podklad,
+  nie pokyn (zmenu merania nevidí, pri lead gene ráta počet, nie kvalitu); podozrivá zmena pred zlomom nie je dôkaz príčiny.
+  Prahy sú konštanty skriptov; keď sa zmení playbook, zmeň aj ich.
 
 ## História cien produktov
 
@@ -524,8 +516,6 @@ a prehľad `operations/keyword-monitor/latest.md` sa verzujú, commitni ich.
   (podklad `keyword_monitor.py themes --client <klient>`) a oznám to používateľovi. Témy meň s rozmyslom, staršie reporty ostanú
   v pôvodnom členení.
 - **„Čo je nové“:** keď je prehľad z tohto mesiaca, prečítaj ho spolu s dennou kontrolou a povedz, kde sa trh hýbe.
-- **„Klesá trh, alebo účet?“** → `/keyword-monitor` alebo `keyword_monitor.py report` (riadok „Trh spolu bez značky“ a trend
-  témy); **„čo nám v účte chýba?“** → `keyword_monitor.py gap`, nie zoznam nápadov z Keyword Plannera.
 - Skript len číta; Keyword Planner má prísny limit volaní.
 
 ## Výstupy a reporty
