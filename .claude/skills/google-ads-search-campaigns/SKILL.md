@@ -328,7 +328,7 @@ vypnúť. Pri zakladaní cez API stav nastav výslovne a over spätným čítan�
 ### Ochranné mantinely pre AI Max
 
 - **Brand mimo non-brand kampane:** v AI Max nastav **vylúčenie brandu** (brand list na úrovni kampane; zahrnutie brandov ide aj na reklamnú skupinu), prípadne frázové negatívum so značkou. Negatívum v presnej zhode prepustí značku s ďalším slovom. Nech si brand chráni Brand kampaň.
-- **Vylúčenia URL** v nastavení AI Max → rozšírenie finálnej URL (vyžaduje zapnuté prispôsobenie textu): kontakt, blog, vypredane, obchodne-podmienky, kosik, prihlasenie. Povolené stránky sa dajú zúžiť page feedom na reklamnej skupine (kritérium `webpage`, URL alebo vlastný štítok). Zdroj: [Google Ads Help](https://support.google.com/google-ads/answer/15910187?hl=en).
+- **Vylúčenia URL** v nastavení AI Max → rozšírenie finálnej URL (vyžaduje zapnuté prispôsobenie textu): kontakt, blog, vypredane, obchodne-podmienky, kosik, prihlasenie. Povolené stránky sa dajú zúžiť page feedom na reklamnej skupine (kritérium `webpage`, URL alebo vlastný štítok); zoznam stránok založí a pripojí `scripts/ads_ops.py page-feed`, štítok na bežnej skupine Google prijme až pri zapnutom rozšírení URL. Zdroj: [Google Ads Help](https://support.google.com/google-ads/answer/15910187?hl=en).
 - Pravidelne kontroluj Search Terms — AI Max má tendenciu zachytávať irelevantné dopyty ak nemá mantinely. V bežiacom účte stav, zdroj dopytu, konkurentov, partnerov a kombinácie ukáže `/ai-max`, podiel v celom účte `/search-structure`.
 - **Partneri a pravidlá textov:** pri partneroch nad ~8 % zobrazení s výrazne horšou mierou konverzie ich vypni pre kampaň. Pri prísnych pravidlách znenia nastav `text_guidelines` skôr, než zapneš texty.
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.81 (24. 12. 2026)
+
+- **AI Max ako hotová operácia** (`scripts/ads_ops.py ai-max`): `--on` zapne len rozširovanie dopytov a texty aj
+  rozšírenie URL nastaví výslovne na vypnuté, ďalšie kroky sú `--texts on` a `--url-expansion on` (bez textov ho
+  operácia odmietne), `--off` vypne AI Max a v tej istej požiadavke odhlási texty aj URL, `--group-off` / `--group-on`
+  vyjme alebo vráti skupinu. Nástroj AI Max ostáva vo vývoji; zápis je overený náhľadom, naostro ešte nebežal.
+- **Zoznam stránok** (`scripts/ads_ops.py page-feed`): založí alebo doplní page feed so štítkami, pripojí ho ku
+  kampani a skupine povolí len stránky s daným štítkom. Na bežnej skupine to Google prijme len pri AI Max so zapnutým
+  rozšírením URL; operácia to overí vopred. Novú DSA kampaň nezakladá: Google ich tvorbu v januári 2027 končí.
+- Playbook AI Max (krok 2), poznámky k API a skill Search odkazujú na nové operácie.
+
 ## 1.0.80 (24. 12. 2026)
 
 - **Dátumový štítok na zmenenej kampani** (`scripts/ads_write.py`): po každom overenom zápise (z fronty zmien aj zo

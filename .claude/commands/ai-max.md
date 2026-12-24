@@ -14,4 +14,5 @@ AI Max pre klienta $ARGUMENTS (klient alebo ID účtu, voliteľne otázka).
    použi ich metriku, vo výstupe povedz, že nástroj je vo vývoji.
 5. **Výstup** do `clients/<klient>/reports/YYYY-MM-DD_<klient>_ai-max.md`, hlavné zistenia navrch do `clients/<klient>/log.md`.
 
-Len čítanie. Zapnutie, vypnutie a zmeny nastavení navrhni a počkaj na schválenie (pravidlá CLAUDE.md).
+Len čítanie. Zapnutie, vypnutie a zmeny nastavení navrhni a počkaj na schválenie (pravidlá CLAUDE.md). Schválenú zmenu zapíš
+operáciou `scripts/ads_ops.py ai-max` (po častiach, playbook krok 2), zoznam stránok `ads_ops.py page-feed`; najprv náhľad.

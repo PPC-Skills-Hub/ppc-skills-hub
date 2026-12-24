@@ -103,6 +103,32 @@ class Zadanie(unittest.TestCase):
         with self.assertRaises(ops.Stop):
             ops.dg_channels(on_all, ["tiktok"], [])
 
+    def test_stranka_so_stitkami(self):
+        self.assertEqual(ops.parse_page("https://e.sk/kosacky|kosacky, zahrada,kosacky"),
+                         ("https://e.sk/kosacky", ["kosacky", "zahrada"]))
+        self.assertEqual(ops.parse_page("https://e.sk/"), ("https://e.sk/", []))
+        for bad in ("e.sk/kosacky", "https://e.sk/a|" + "x" * 81, "https://e.sk/a|jeden;dva"):
+            with self.assertRaises(ops.Stop):
+                ops.parse_page(bad)
+
+    def test_ai_max_po_castiach(self):
+        T, U, IN, OUT = ops.TEXTS, ops.URL_EXPANSION, "OPTED_IN", "OPTED_OUT"
+        # zapnutie dá len rozširovanie dopytov; texty a URL výslovne vypnuté, aj keď ich kampaň mala z rozhrania zapnuté
+        self.assertEqual(ops.automation_plan([(T, IN), (U, IN)], False, True, None, None), (True, [(T, OUT), (U, OUT)]))
+        self.assertEqual(ops.automation_plan([], False, True, None, None), (True, [(T, OUT), (U, OUT)]))
+        # ďalší krok: texty; rozšírenie URL ostáva
+        self.assertEqual(ops.automation_plan([(T, OUT), (U, OUT)], True, None, True, None), (True, [(T, IN), (U, OUT)]))
+        # vypnutie odhlási oboje v tej istej požiadavke a iné typy automatiky nechá
+        self.assertEqual(ops.automation_plan([("GENERATE_IMAGE_EXTRACTION", IN), (T, IN), (U, IN)], True, False, None, None),
+                         (False, [("GENERATE_IMAGE_EXTRACTION", IN), (T, OUT), (U, OUT)]))
+        # vypnutie textov stiahne aj rozšírenie URL
+        self.assertEqual(ops.automation_plan([(T, IN), (U, IN)], True, None, False, None), (True, [(T, OUT), (U, OUT)]))
+        for args in (([], True, None, None, True),            # URL bez textov
+                     ([], False, None, True, None),           # texty bez AI Max
+                     ([(T, IN)], True, False, True, None)):   # vypnúť a zároveň zapnúť texty
+            with self.assertRaises(ops.Stop):
+                ops.automation_plan(*args)
+
     def test_rezim_publik_necha_ostatne_rozmery(self):
         self.assertEqual(ops.restrictions_with_audience([("KEYWORD", False), ("AUDIENCE", False)], True),
                          [("KEYWORD", False), ("AUDIENCE", True)])
@@ -215,6 +241,80 @@ class Operacie(unittest.TestCase):
         self.assertEqual(ops.main(base + ["--replace"]), 0)
         kinds = [(d["resource"], d["kind"]) for d in self.sent()]
         self.assertEqual(kinds, [("campaign_criterion", "remove")] + [("campaign_criterion", "create")] * 5)
+
+    def search_campaign(self, enabled=False, settings=(), bidding="MAXIMIZE_CONVERSIONS", cid=1):
+        e = REAL.enums
+        return NS(campaign=NS(id=cid, resource_name=f"customers/123/campaigns/{cid}", name="Search",
+                              status=e.CampaignStatusEnum.ENABLED,
+                              advertising_channel_type=e.AdvertisingChannelTypeEnum.SEARCH,
+                              bidding_strategy_type=e.BiddingStrategyTypeEnum[bidding],
+                              ai_max_setting=NS(enable_ai_max=enabled),
+                              targeting_setting=NS(target_restrictions=[]),
+                              asset_automation_settings=[NS(asset_automation_type=e.AssetAutomationTypeEnum[t],
+                                                            asset_automation_status=e.AssetAutomationStatusEnum[s])
+                                                         for t, s in settings]))
+
+    def test_ai_max_zapnutie_posle_texty_a_url_vyslovne_vypnute(self):
+        self.rows["campaign"] = [self.search_campaign()]
+        self.assertEqual(ops.main(["ai-max", "--client", "novostav", "--campaign-id", "1", "--on"]), 0)
+        fields = self.sent()[0]["fields"]
+        self.assertIs(fields["ai_max_setting.enable_ai_max"], True)
+        e = REAL.enums
+        self.assertEqual(fields["asset_automation_settings"], [
+            {"asset_automation_type": e.AssetAutomationTypeEnum.TEXT_ASSET_AUTOMATION.value,
+             "asset_automation_status": e.AssetAutomationStatusEnum.OPTED_OUT.value},
+            {"asset_automation_type": e.AssetAutomationTypeEnum.FINAL_URL_EXPANSION_TEXT_ASSET_AUTOMATION.value,
+             "asset_automation_status": e.AssetAutomationStatusEnum.OPTED_OUT.value}])
+
+    def test_ai_max_vynatie_skupiny_nemeni_kampan(self):
+        self.rows["campaign"] = [self.search_campaign(enabled=True)]
+        self.rows["ad_group"] = [NS(campaign=NS(id=1, name="Search"), ad_group=NS(
+            id=7, resource_name="customers/123/adGroups/7", name="Skupina",
+            ai_max_ad_group_setting=NS(disable_search_term_matching=False)))]
+        ops.main(["ai-max", "--client", "novostav", "--campaign-id", "1", "--group-off", "7"])
+        sent = self.sent()
+        self.assertEqual([(d["resource"], d["fields"]) for d in sent],
+                         [("ad_group", {"ai_max_ad_group_setting.disable_search_term_matching": True})])
+
+    def test_ai_max_len_search_a_uz_nastavene(self):
+        self.rows["campaign"] = [self.campaign("1", "GDN", "DISPLAY")]
+        self.rows["campaign"][0].campaign.bidding_strategy_type = REAL.enums.BiddingStrategyTypeEnum.MANUAL_CPC
+        self.rows["campaign"][0].campaign.ai_max_setting = NS(enable_ai_max=False)
+        self.rows["campaign"][0].campaign.asset_automation_settings = []
+        self.assertEqual(ops.main(["ai-max", "--client", "novostav", "--campaign-id", "1", "--on"]), 1)
+        self.rows["campaign"] = [self.search_campaign(enabled=True, settings=[(ops.TEXTS, "OPTED_OUT")])]
+        self.assertEqual(ops.main(["ai-max", "--client", "novostav", "--campaign-id", "1", "--texts", "off"]), 0)
+        self.assertEqual(self.ads.requests, [])                                  # nič na zápis
+
+    def test_page_feed_novy_zoznam_stranky_a_kampan(self):
+        self.rows["campaign"] = [self.campaign()]
+        ops.main(["page-feed", "--client", "novostav", "--name", "Kategórie", "--campaign-id", "1",
+                  "--page", "https://e.sk/kosacky|kosacky", "--page", "https://e.sk/pily"])
+        sent = self.sent()
+        self.assertEqual([d["resource"] for d in sent],
+                         ["asset_set", "asset", "asset_set_asset", "asset", "asset_set_asset", "campaign_asset_set"])
+        self.assertEqual(sent[0]["fields"]["type_"], "PAGE_FEED")
+        self.assertEqual(sent[1]["fields"]["page_feed_asset.labels"], ["kosacky"])
+        self.assertNotIn("page_feed_asset.labels", sent[3]["fields"])
+
+    def test_page_feed_stitok_na_beznej_skupine_len_s_rozsirenim_url(self):
+        e = REAL.enums
+        self.rows["asset_set"] = [NS(asset_set=NS(resource_name="customers/123/assetSets/5"))]
+        self.rows["asset_set_asset"] = [NS(asset=NS(page_feed_asset=NS(page_url="https://e.sk/kosacky", labels=["kosacky"])))]
+        group = NS(id=7, resource_name="customers/123/adGroups/7", name="Skupina", status=e.AdGroupStatusEnum.ENABLED,
+                   type_=e.AdGroupTypeEnum.SEARCH_STANDARD, targeting_setting=NS(target_restrictions=[]))
+        row = self.search_campaign(enabled=True, settings=[(ops.TEXTS, "OPTED_IN"), (ops.URL_EXPANSION, "OPTED_OUT")])
+        row.ad_group = group
+        self.rows["ad_group"] = [row]
+        argv = ["page-feed", "--client", "novostav", "--name", "Kategórie", "--ad-group-id", "7", "--label", "kosacky"]
+        self.assertEqual(ops.main(argv), 1)                                      # rozšírenie URL vypnuté
+        self.assertEqual(self.ads.requests, [])
+        row.campaign.asset_automation_settings[1].asset_automation_status = e.AssetAutomationStatusEnum.OPTED_IN
+        self.assertEqual(ops.main(argv), 0)
+        sent = self.sent()
+        self.assertEqual(sent[0]["resource"], "ad_group_criterion")
+        self.assertEqual(sent[0]["fields"]["webpage.conditions"][0]["argument"], "kosacky")
+        self.assertEqual(ops.main(argv[:-1] + ["neznamy"]), 1)                   # štítok, ktorý zoznam nemá
 
     def test_dg_kanaly_posle_vsetkych_sest(self):
         e = REAL.enums

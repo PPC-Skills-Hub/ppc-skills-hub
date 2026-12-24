@@ -20,6 +20,10 @@ Hotové operácie zápisu do Google Ads (nad scripts/ads_write.py)
       uryvky         štruktúrovaný úryvok (hlavička + hodnoty) pre účet, kampaň alebo skupinu
       rozvrh         rozvrh reklám kampane (dni a hodiny); --replace nahradí existujúci, --clear ho zruší
       dg-kanaly      kanály skupín Demand Gen (YouTube In-feed, In-stream, Shorts, Discover, Gmail, Display)
+      page-feed      zoznam stránok so štítkami (page feed): založí ho alebo doplní, pripojí ku kampani a na skupine
+                     vie povoliť len stránky s daným štítkom (pre AI Max a dobiehajúce DSA)
+      ai-max         AI Max vyhľadávacej kampane po častiach: rozširovanie dopytov (--on / --off), prispôsobenie
+                     textu (--texts), rozšírenie URL (--url-expansion) a vyňatie skupiny (--group-off / --group-on)
 
     Bežná operatíva (rozpočet, cieľ, stav, vylučujúce slová) ostáva vo fronte `pending_changes.py`. Čo tu nie je
     (nová kampaň, texty reklám, strom produktov, konverzné akcie), sa píše ako doteraz samostatným skriptom nad
@@ -38,6 +42,13 @@ POUŽITIE
     python3 scripts/ads_ops.py uryvky --client <klient> --campaign-id 111 --header Typy --value Kosačky --value Píly --value Krovinorezy
     python3 scripts/ads_ops.py rozvrh --client <klient> --campaign-id 111 --days po-pi --from 7:00 --to 20:00 [--replace]
     python3 scripts/ads_ops.py dg-kanaly --client <klient> --campaign-id 444 --off shorts --off display
+    python3 scripts/ads_ops.py page-feed --client <klient> --name "Kategórie" --file stranky.txt --campaign-id 111
+        # riadok súboru alebo --page: „https://e.sk/kosacky|kosacky,zahrada“ (adresa|štítky)
+    python3 scripts/ads_ops.py page-feed --client <klient> --name "Kategórie" --ad-group-id 333 --label kosacky
+    python3 scripts/ads_ops.py ai-max --client <klient> --campaign-id 111 --on          # len rozširovanie dopytov
+    python3 scripts/ads_ops.py ai-max --client <klient> --campaign-id 111 --texts on    # ďalší krok, až keď prvý obstojí
+    python3 scripts/ads_ops.py ai-max --client <klient> --campaign-id 111 --group-off 333
+    python3 scripts/ads_ops.py ai-max --client <klient> --campaign-id 111 --off
 
     Spoločné: --client (klient z operations/daily-check-config.json), pri účte mimo konfigurácie navyše
     --customer-id a --login-customer-id; --why dôvod do logu; --apply zapíše; --no-label bez dátumového štítku.
@@ -58,6 +69,17 @@ OBMEDZENIA
       rozvrhu (jediné odstránenie v tomto skripte), preto ich zadaj len po schválení.
     - dg-kanaly: posiela sa vždy všetkých šesť kanálov skupiny. Skupina, ktorá kanály nemá vybrané (beží na
       všetkých), sa číta ako všetko zapnuté. Aspoň jeden kanál musí ostať zapnutý.
+
+    - page-feed: nová DSA kampaň sa tu nezakladá. Google tvorbu DSA v januári 2027 končí a zvyšné vo februári
+      2027 prevedie sám (skill google-ads-search-campaigns, sekcia 3). Zoznam stránok ostáva užitočný pre AI Max.
+      Adresa, ktorá v zozname už je, sa preskočí aj s inými štítkami (štítky existujúcej stránky sa nemenia).
+      Povolenie stránok podľa štítku (--ad-group-id, --label) Google na bežnej skupine prijme len v kampani
+      s AI Max a zapnutým rozšírením URL; operácia to overí vopred. Dynamická skupina (DSA) ho prijme vždy.
+    - ai-max: nástroj AI Max je VO VÝVOJI (operations/playbooks/ai-max-skill.md). Operácia stráži poradie a väzby
+      funkcií (texty len so zapnutým AI Max, rozšírenie URL len s textami, vypnutie odhlási oboje v tej istej
+      požiadavke), nie to, či AI Max kampani pomôže: pripravenosť ukáže `ai_max_review.py`. Zapnutie nastaví texty
+      a rozšírenie URL výslovne na vypnuté, kým ich nezadáš. Vylúčenie brandu (brand list), vylúčenia URL a pravidlá
+      textov operácia nenastavuje; brand list pripoj hneď po zapnutí. Prevod DSA skupín na AI Max nerobí.
 """
 from __future__ import annotations
 
@@ -85,6 +107,11 @@ DG_BASE = "demand_gen_ad_group_settings.channel_controls.selected_channels."
 PLACEMENT_FIELDS = ("placement.url", "mobile_application.app_id", "youtube_channel.channel_id", "youtube_video.video_id")
 PLACEMENT_SK = {"placement.url": "web", "mobile_application.app_id": "aplikácia",
                 "youtube_channel.channel_id": "kanál YouTube", "youtube_video.video_id": "video YouTube"}
+
+
+TEXTS, URL_EXPANSION = "TEXT_ASSET_AUTOMATION", "FINAL_URL_EXPANSION_TEXT_ASSET_AUTOMATION"
+CONVERSION_BIDDING = {"MAXIMIZE_CONVERSIONS", "MAXIMIZE_CONVERSION_VALUE", "TARGET_CPA", "TARGET_ROAS"}
+PAGE_LABEL_MAX = 80
 
 
 class Stop(Exception):
@@ -232,6 +259,46 @@ def dg_channels(current: dict[str, bool], on: list[str], off: list[str]) -> dict
     if not any(new.values()):
         raise Stop("Aspoň jeden kanál musí ostať zapnutý.")
     return new
+
+
+def parse_page(spec: str) -> tuple[str, list[str]]:
+    """„https://e.sk/kosacky|kosacky,zahrada“ → (adresa, štítky). Štítky sú voliteľné."""
+    url, _, labels = spec.partition("|")
+    url = url.strip()
+    if not re.match(r"^https?://[\w.-]+\.[a-z]{2,}(/\S*)?$", url, re.I):
+        raise Stop(f"Stránku „{spec}“ zadaj celou adresou s https://, štítky za zvislou čiarou (adresa|štítok,štítok).")
+    out = list(dict.fromkeys(x.strip() for x in labels.split(",") if x.strip()))
+    bad = [x for x in out if len(x) > PAGE_LABEL_MAX or ";" in x]
+    if bad:
+        raise Stop(f"Štítok nad {PAGE_LABEL_MAX} znakov alebo s bodkočiarkou: {bad}")
+    return url, out
+
+
+def automation_plan(current: list[tuple[str, str]], enabled_now: bool, enable: bool | None,
+                    texts: bool | None, url: bool | None) -> tuple[bool, list[tuple[str, str]]]:
+    """Nový stav AI Max a celé `asset_automation_settings` kampane (posiela sa vždy celé).
+
+    current: [(typ, OPTED_IN | OPTED_OUT)] dnes; enable / texts / url: True, False alebo None (bez zmeny).
+    Pravidlá (playbook ai-max, krok 2): zapnutie dá len rozširovanie dopytov, texty a rozšírenie URL ostanú
+    výslovne vypnuté, kým ich niekto nezadá; texty len so zapnutým AI Max; rozšírenie URL len s textami; vypnutie
+    odhlási texty aj URL v tej istej požiadavke. Ostatné typy automatiky sa nemenia."""
+    after = enabled_now if enable is None else enable
+    state = {t: st == "OPTED_IN" for t, st in current}
+    if not after:
+        if texts or url:
+            raise Stop("Texty a rozšírenie URL sa dajú zapnúť len pri zapnutom AI Max (pridaj --on).")
+        want_texts, want_url = False, False
+    else:
+        turning_on = after and not enabled_now
+        want_texts = texts if texts is not None else (False if turning_on else state.get(TEXTS, False))
+        want_url = url if url is not None else (False if turning_on else state.get(URL_EXPANSION, False))
+        if texts is False and url is None:
+            want_url = False                               # bez textov rozšírenie URL nejde
+        if want_url and not want_texts:
+            raise Stop("Rozšírenie URL vyžaduje prispôsobenie textu (--texts on). Zapínaj jednu funkciu naraz.")
+    state.update({TEXTS: want_texts, URL_EXPANSION: want_url})
+    order = [t for t, _ in current] + [t for t in (TEXTS, URL_EXPANSION) if t not in dict(current)]
+    return after, [(t, "OPTED_IN" if state[t] else "OPTED_OUT") for t in order]
 
 
 def restrictions_with_audience(current: list[tuple[str, bool]], observation: bool) -> list[tuple[str, bool]]:
@@ -594,6 +661,188 @@ def op_dg_kanaly(args) -> int:
     return finish(run, ops, skipped)
 
 
+def op_page_feed(args) -> int:
+    pages = [parse_page(x) for x in read_items(args.page, args.file)]
+    labels = read_items(args.label, None)
+    if labels and not args.ad_group_id:
+        raise Stop("--label povoľuje stránky so štítkom na skupine: pridaj --ad-group-id.")
+    if args.ad_group_id and not labels:
+        raise Stop("Pri --ad-group-id zadaj --label (štítok stránok, ktoré skupina smie použiť).")
+    if not pages and not args.campaign_id and not labels:
+        raise Stop("Zadaj stránky (--page alebo --file), kampaň na pripojenie (--campaign-id), alebo --ad-group-id a --label.")
+    if "'" in args.name:
+        raise Stop("Názov zoznamu nesmie obsahovať apostrof.")
+    run = make_run(args, f"Zoznam stránok „{args.name}“: {len(pages)} stránok"
+                         + (f", {len(args.campaign_id)} kampaní" if args.campaign_id else "")
+                         + (f", štítky {', '.join(labels)} na {len(args.ad_group_id)} skupinách" if labels else ""))
+    sets = [r.asset_set.resource_name for r in run._search(
+        f"SELECT asset_set.resource_name, asset_set.name, asset_set.type, asset_set.status FROM asset_set "
+        f"WHERE asset_set.name = '{args.name}' AND asset_set.type = 'PAGE_FEED' AND asset_set.status = 'ENABLED'")]
+    ops, skipped, have, known_labels = [], [], set(), set()
+    if sets:
+        set_rn = sets[0]
+        for r in run._search("SELECT asset.page_feed_asset.page_url, asset.page_feed_asset.labels, asset_set_asset.status "
+                             f"FROM asset_set_asset WHERE asset_set.resource_name = '{set_rn}' "
+                             "AND asset_set_asset.status = 'ENABLED'"):
+            have.add(r.asset.page_feed_asset.page_url.rstrip("/").lower())
+            known_labels.update(r.asset.page_feed_asset.labels)
+    else:
+        if not pages:
+            raise Stop(f"Zoznam stránok „{args.name}“ v účte nie je; na založenie zadaj stránky (--page alebo --file).")
+        set_rn = f"customers/{run.customer_id}/assetSets/-1"
+        print(f"  zoznam „{args.name}“ v účte nie je, založí sa")
+        ops.append(run.create("asset_set", {"resource_name": set_rn, "name": args.name, "type_": "PAGE_FEED"}))
+    tmp = -1
+    for url, page_labels in pages:
+        known_labels.update(page_labels)
+        if url.rstrip("/").lower() in have:
+            skipped.append(f"stránka {url}")
+            continue
+        have.add(url.rstrip("/").lower())
+        tmp -= 1
+        asset_rn = f"customers/{run.customer_id}/assets/{tmp}"
+        fields = {"resource_name": asset_rn, "page_feed_asset.page_url": url}
+        if page_labels:
+            fields["page_feed_asset.labels"] = page_labels
+        ops.append(run.create("asset", fields))
+        ops.append(run.create("asset_set_asset", {"asset_set": set_rn, "asset": asset_rn}))
+    if args.campaign_id:
+        linked = set() if not sets else {r.campaign.resource_name for r in run._search(
+            "SELECT campaign.resource_name, campaign_asset_set.status FROM campaign_asset_set "
+            f"WHERE asset_set.resource_name = '{set_rn}' AND campaign_asset_set.status = 'ENABLED'")}
+        for c in named(run, "campaign", args.campaign_id).values():
+            if c["channel"] != "SEARCH":
+                raise Stop(f"{c['name']} nie je vyhľadávacia kampaň ({c['channel']}).")
+            if c["rn"] in linked:
+                skipped.append(f"zoznam pripojený ku kampani {c['name']}")
+            else:
+                print(f"  pripojiť ku kampani: {c['name']}")
+                ops.append(run.create("campaign_asset_set", {"campaign": c["rn"], "asset_set": set_rn}))
+    if labels:
+        unknown = [x for x in labels if x not in known_labels]
+        if unknown:
+            raise Stop(f"Štítok {unknown} nemá žiadna stránka zoznamu „{args.name}“ (ani medzi práve pridávanými): "
+                       "skupina by nemala čo zobraziť.")
+        groups = named(run, "ad_group", args.ad_group_id)
+        # Bežná skupina prijme kritérium stránok len v kampani s AI Max a zapnutým rozšírením URL (inak Google
+        # vráti AI_MAX_MUST_BE_ENABLED, overené náhľadom 24. 12. 2026); dynamická skupina (DSA) ho prijme vždy.
+        for r in run._search("SELECT ad_group.id, ad_group.type, campaign.name, campaign.ai_max_setting.enable_ai_max, "
+                             "campaign.asset_automation_settings FROM ad_group "
+                             f"WHERE ad_group.id IN ({ids_sql(args.ad_group_id)})"):
+            expansion = any(x.asset_automation_type.name == URL_EXPANSION and x.asset_automation_status.name == "OPTED_IN"
+                            for x in r.campaign.asset_automation_settings)
+            if r.ad_group.type_.name != "SEARCH_DYNAMIC_ADS" and not (r.campaign.ai_max_setting.enable_ai_max and expansion):
+                raise Stop(f"{groups[str(r.ad_group.id)]['name']}: povoliť stránky podľa štítku ide na bežnej skupine len "
+                           f"v kampani so zapnutým AI Max a rozšírením URL (kampaň {r.campaign.name} ho nemá). Najprv "
+                           "`ads_ops.py ai-max --texts on`, potom `--url-expansion on`, každé po vyhodnotení predošlého kroku.")
+        used = set()
+        for r in run._search("SELECT ad_group.id, ad_group_criterion.type, ad_group_criterion.negative, "
+                             "ad_group_criterion.status, ad_group_criterion.webpage.conditions FROM ad_group_criterion "
+                             f"WHERE ad_group.id IN ({ids_sql(args.ad_group_id)}) AND ad_group_criterion.type = 'WEBPAGE' "
+                             "AND ad_group_criterion.status != 'REMOVED' AND ad_group_criterion.negative = FALSE"):
+            for cond in r.ad_group_criterion.webpage.conditions:
+                if cond.operand.name == "CUSTOM_LABEL":
+                    used.add((str(r.ad_group.id), cond.argument))
+        for gid, g in groups.items():
+            for label in labels:
+                if (gid, label) in used:
+                    skipped.append(f"{g['name']}: štítok {label}")
+                    continue
+                cond = run.client.get_type("WebpageConditionInfo")
+                cond.operand = run.client.enums.WebpageConditionOperandEnum.CUSTOM_LABEL
+                cond.argument = label
+                ops.append(run.create("ad_group_criterion", {"ad_group": g["rn"], "status": "ENABLED",
+                                                             "webpage.criterion_name": f"štítok: {label}"[:255],
+                                                             "webpage.conditions": [cond]}))
+    return finish(run, ops, skipped)
+
+
+def _on_off(value: str | None) -> bool | None:
+    return None if value is None else value == "on"
+
+
+def op_ai_max(args) -> int:
+    if not args.campaign_id:
+        raise Stop("Zadaj --campaign-id.")
+    if args.on and args.off:
+        raise Stop("--on a --off naraz nejde.")
+    enable = True if args.on else False if args.off else None
+    texts, url = _on_off(args.texts), _on_off(args.url_expansion)
+    group_off, group_on = args.group_off or [], args.group_on or []
+    if enable is None and texts is None and url is None and not group_off and not group_on:
+        raise Stop("Zadaj, čo zmeniť: --on / --off, --texts on|off, --url-expansion on|off, --group-off / --group-on.")
+    if set(group_off) & set(group_on):
+        raise Stop(f"Skupina je naraz v --group-off aj --group-on: {sorted(set(group_off) & set(group_on))}.")
+    parts = [x for x in ("zapnutie" if enable else "vypnutie" if enable is False else "",
+                         f"texty {args.texts}" if args.texts else "", f"rozšírenie URL {args.url_expansion}" if args.url_expansion else "",
+                         f"vyňaté skupiny {len(group_off)}" if group_off else "", f"vrátené skupiny {len(group_on)}" if group_on else "") if x]
+    run = make_run(args, f"AI Max ({', '.join(parts)}) na {len(args.campaign_id)} kampaniach")
+    setting_type = type(run.client.get_type("Campaign")).AssetAutomationSetting
+    ops, skipped, found = [], [], set()
+    for r in run._search(
+            "SELECT campaign.id, campaign.resource_name, campaign.name, campaign.status, campaign.advertising_channel_type, "
+            "campaign.bidding_strategy_type, campaign.ai_max_setting.enable_ai_max, campaign.asset_automation_settings "
+            f"FROM campaign WHERE campaign.id IN ({ids_sql(args.campaign_id)}) AND campaign.status != 'REMOVED'"):
+        c = r.campaign
+        found.add(str(c.id))
+        if c.advertising_channel_type.name != "SEARCH":
+            raise Stop(f"{c.name} nie je vyhľadávacia kampaň ({c.advertising_channel_type.name}); AI Max je vrstva nad Search.")
+        now_on = bool(c.ai_max_setting.enable_ai_max)
+        current = [(x.asset_automation_type.name, x.asset_automation_status.name) for x in c.asset_automation_settings]
+        after, plan = automation_plan(current, now_on, enable, texts, url)
+        names = {TEXTS: "texty", URL_EXPANSION: "rozšírenie URL"}
+        print(f"  {c.name}: AI Max {'zapnutý' if now_on else 'vypnutý'} → {'zapnutý' if after else 'vypnutý'}; "
+              + ", ".join(f"{names[t]} {'zapnuté' if st == 'OPTED_IN' else 'vypnuté'}" for t, st in plan if t in names))
+        if after and not now_on and c.bidding_strategy_type.name not in CONVERSION_BIDDING:
+            print(f"  POZOR {c.name}: stratégia {c.bidding_strategy_type.name} nie je Smart Bidding na konverzie; "
+                  "Google ho pre AI Max výslovne uvádza (playbook ai-max, krok 1).")
+        fields = {}
+        if after != now_on:
+            fields["ai_max_setting.enable_ai_max"] = after
+        asked = enable is not None or texts is not None or url is not None
+        effective = lambda pairs: {t: dict(pairs).get(t) == "OPTED_IN" for t in (TEXTS, URL_EXPANSION)}  # noqa: E731
+        # pri zapnutí sa stav textov a URL posiela výslovne; inak len keď sa naozaj mení
+        if asked and (after != now_on or effective(plan) != effective(current)) and (after or now_on):
+            messages = []
+            for kind, status in plan:
+                m = setting_type()
+                m.asset_automation_type = run.client.enums.AssetAutomationTypeEnum[kind]
+                m.asset_automation_status = run.client.enums.AssetAutomationStatusEnum[status]
+                messages.append(m)
+            fields["asset_automation_settings"] = messages
+        if fields:
+            ops.append(run.update("campaign", c.resource_name, fields))
+        elif enable is not None or texts is not None or url is not None:
+            skipped.append(f"{c.name}: AI Max už je takto nastavený")
+        if (group_off or group_on) and not after:
+            raise Stop(f"{c.name}: vyňatie skupiny má zmysel len pri zapnutom AI Max.")
+    missing = [i for i in args.campaign_id if i not in found]
+    if missing:
+        raise Stop(f"Kampaň s ID {missing} v účte nie je alebo je odstránená.")
+    if group_off or group_on:
+        for r in run._search(
+                "SELECT ad_group.id, ad_group.resource_name, ad_group.name, ad_group.status, campaign.id, campaign.name, "
+                "ad_group.ai_max_ad_group_setting.disable_search_term_matching FROM ad_group "
+                f"WHERE ad_group.id IN ({ids_sql(group_off + group_on)}) AND ad_group.status != 'REMOVED'"):
+            gid, want = str(r.ad_group.id), str(r.ad_group.id) in group_off
+            found.add("g" + gid)
+            if str(r.campaign.id) not in args.campaign_id:
+                raise Stop(f"Skupina {r.ad_group.name} patrí do kampane {r.campaign.name}, ktorá nie je v --campaign-id.")
+            if bool(r.ad_group.ai_max_ad_group_setting.disable_search_term_matching) == want:
+                skipped.append(f"{r.campaign.name} › {r.ad_group.name}: rozširovanie už je {'vypnuté' if want else 'zapnuté'}")
+                continue
+            print(f"  {r.campaign.name} › {r.ad_group.name}: rozširovanie dopytov {'vypnúť' if want else 'zapnúť'}")
+            ops.append(run.update("ad_group", r.ad_group.resource_name,
+                                  {"ai_max_ad_group_setting.disable_search_term_matching": want}))
+        gone = [g for g in group_off + group_on if "g" + g not in found]
+        if gone:
+            raise Stop(f"Skupina s ID {gone} v účte nie je alebo je odstránená.")
+    if enable and ops:
+        print("  Po zapnutí: pripoj vylúčenie brandu (brand list), skontroluj negatíva a partnerov, do logu a "
+              "terminy.csv zapíš dátum vyhodnotenia (zapnutie + 14 dní učenia + okno; playbook ai-max, kroky 2 a 3).")
+    return finish(run, ops, skipped)
+
+
 # ---------- príkazový riadok ----------
 
 def build_parser() -> argparse.ArgumentParser:
@@ -657,6 +906,20 @@ def build_parser() -> argparse.ArgumentParser:
     p = base("dg-kanaly", op_dg_kanaly)
     p.add_argument("--on", action="append")
     p.add_argument("--off", action="append")
+
+    p = base("page-feed", op_page_feed)
+    p.add_argument("--name", required=True, help="názov zoznamu stránok")
+    p.add_argument("--page", action="append", help="adresa|štítok,štítok")
+    p.add_argument("--file")
+    p.add_argument("--label", action="append", help="štítok stránok povolených na skupine (s --ad-group-id)")
+
+    p = base("ai-max", op_ai_max, "c")
+    p.add_argument("--on", action="store_true", help="zapnúť AI Max (rozširovanie dopytov)")
+    p.add_argument("--off", action="store_true", help="vypnúť AI Max aj s textami a rozšírením URL")
+    p.add_argument("--texts", choices=["on", "off"])
+    p.add_argument("--url-expansion", choices=["on", "off"])
+    p.add_argument("--group-off", action="append", help="ID skupiny, v ktorej rozširovanie dopytov vypnúť")
+    p.add_argument("--group-on", action="append", help="ID skupiny, v ktorej rozširovanie znova zapnúť")
     return ap
 
 
