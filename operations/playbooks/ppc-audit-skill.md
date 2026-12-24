@@ -646,6 +646,8 @@ znamená 1,0, nula pri zariadení je vylúčenie.
   „Mŕtvy“ = 0 konverzií pri nákladoch aspoň 3× cieľová cena za konverziu (pri lead gene z briefu, inak cena kampane).
   Kampaň s 1–2 konverziami ako meradlo nestačí; vtedy ber cieľ z briefu. Príklad: noc 0–7 h, 46 € bez
   konverzie → rozvrh 7:00–23:30.
+- **Zápis rozvrhu po schválení:** `scripts/ads_ops.py rozvrh --campaign-id … --days po-pi --from 7:00 --to 20:00`;
+  existujúci rozvrh nahradí len s `--replace`.
 - **Hodiny sú v časovom pásme účtu** (`customer.time_zone`), rozvrh reklám tiež. Pri účte s inou zónou než trh to
   v návrhu rozvrhu uveď.
 

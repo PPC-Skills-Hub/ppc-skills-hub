@@ -30,6 +30,8 @@
   "_comment_access": "Prístupy a domény (scripts/daily_check_guard.py), voliteľné polia účtu: allowed_domains = e-mailové domény, ktorých nový používateľ alebo pozvánka je len INFO (napr. doména klienta); allowed_managers = ID manažérskych účtov, ktorých nové prepojenie je len INFO; domains = domény, na ktoré smú viesť cieľové URL a šablóny sledovania (druhý web klienta, merací nástroj). Bez domains sa berie web klienta z keyword-monitor-config.json, inak prevládajúca doména reklám. Snímky sú v operations/daily-check/pristupy-stav.json.",
   "_comment_our_emails": "our_emails: Google účty tímu, ktorých zápisy cez API denná kontrola nehlási ako cudzie zmeny (EXTERNAL). Kolegu sem pridaj (spoločný zoznam), alebo do our_emails v jeho daily-check-local.json. automation_host: LocalHostName počítača (scutil --get LocalHostName), na ktorom smú bežať automatické behy z launchd (denná kontrola, archív zmien, ceny, monitor slov); inde spúšťač skončí bez behu, aby dva počítače nezapisovali do tých istých verzovaných archívov.",
   "automation_host": "Nazov-pocitaca",
+  "change_label_prefix": "zmena",
+  "_comment_change_label": "Dátumový štítok (scripts/ads_write.py): po každom overenom zápise dostane dotknutá kampaň štítok „<predpona> D.M.RRRR“ a starší štítok toho istého tvaru sa z nej odpojí; v rozhraní Google Ads tak vidno, kde a kedy sa naposledy menilo. Prázdna predpona štítok vypne.",
   "our_emails": [
     "spravca@example.com",
     "spravca.osobne@example.com"

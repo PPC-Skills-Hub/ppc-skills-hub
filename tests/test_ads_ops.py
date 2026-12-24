@@ -1,0 +1,233 @@
+"""Regresné testy hotových operácií zápisu (scripts/ads_ops.py, 24. 12. 2026): čítanie zadania, kontroly pred
+odoslaním a skladanie operácií nad falošným účtom. Bez API a bez zápisov:
+    .venv/bin/python -m unittest discover -s tests -v
+"""
+
+import re
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import ads_ops as ops  # noqa: E402
+import ads_write as aw  # noqa: E402
+from test_ads_write import REAL, FakeAds, FakeClient, KNOWN  # noqa: E402
+
+
+class Zadanie(unittest.TestCase):
+    def test_umiestnenie_podla_tvaru(self):
+        self.assertEqual(ops.placement_of("https://Spam.com/"), ("placement.url", "spam.com"))
+        self.assertEqual(ops.placement_of("mobileapp::2-com.sec.android.app"), ("mobile_application.app_id", "2-com.sec.android.app"))
+        self.assertEqual(ops.placement_of("1-123456789"), ("mobile_application.app_id", "1-123456789"))
+        self.assertEqual(ops.placement_of("youtube.com/channel/UCabcdefghijklmnopqrstuv"),
+                         ("youtube_channel.channel_id", "UCabcdefghijklmnopqrstuv"))
+        self.assertEqual(ops.placement_of("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+                         ("youtube_video.video_id", "dQw4w9WgXcQ"))
+        with self.assertRaises(ops.Stop):
+            ops.placement_of("toto nie je web")
+
+    def test_hole_id_podla_prepinaca(self):
+        self.assertEqual(ops.typed_placement("youtube_video", "dQw4w9WgXcQ"), ("youtube_video.video_id", "dQw4w9WgXcQ"))
+        self.assertEqual(ops.typed_placement("youtube_channel", "UCabcdefghijklmnopqrstuv"),
+                         ("youtube_channel.channel_id", "UCabcdefghijklmnopqrstuv"))
+        self.assertEqual(ops.typed_placement("app", "mobileapp::2-com.hra"), ("mobile_application.app_id", "2-com.hra"))
+        with self.assertRaises(ops.Stop):
+            ops.typed_placement("app", "spam.com")
+
+    def test_polozky_zo_suboru_bez_opakovania(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as fh:
+            fh.write("spam.com\n# komentár\n\nhry.top  # poznámka\nSPAM.com\n")
+        self.assertEqual(ops.read_items(["prvy.sk"], fh.name), ["prvy.sk", "spam.com", "hry.top"])
+
+    def test_nove_oproti_existujucim(self):
+        wanted = [("placement.url", "spam.com"), ("placement.url", "nove.sk")]
+        new, have = ops.split_new(wanted, {("placement.url", "SPAM.com")})
+        self.assertEqual((new, have), ([("placement.url", "nove.sk")], [("placement.url", "spam.com")]))
+
+    def test_texty_a_datumy(self):
+        ops.check_texts(["Doprava zdarma"], ops.CALLOUT_MAX, "Popisok", no_exclamation=True)
+        with self.assertRaises(ops.Stop):
+            ops.check_texts(["x" * 26], ops.CALLOUT_MAX, "Popisok")
+        with self.assertRaises(ops.Stop):
+            ops.check_texts(["Kúp teraz!"], ops.CALLOUT_MAX, "Popisok", no_exclamation=True)
+        ops.check_dates("2026-12-27", "2027-01-06", today=date(2026, 12, 24))
+        for start, end in (("2027-01-06", "2026-12-27"), (None, "2026-12-01"), ("27.12.2026", None)):
+            with self.assertRaises(ops.Stop):
+                ops.check_dates(start, end, today=date(2026, 12, 24))
+
+    def test_odkaz_na_podstranku(self):
+        self.assertEqual(ops.parse_sitelink("Výpredaj|https://e.sk/v|Až −40 %|Do 6. 1."),
+                         {"text": "Výpredaj", "url": "https://e.sk/v", "d1": "Až −40 %", "d2": "Do 6. 1."})
+        self.assertEqual(ops.parse_sitelink("Kontakt|https://e.sk/k"), {"text": "Kontakt", "url": "https://e.sk/k"})
+        for bad in ("Kontakt|e.sk/k", "Kontakt|https://e.sk/k|len jeden popis", "x" * 26 + "|https://e.sk"):
+            with self.assertRaises(ops.Stop):
+                ops.parse_sitelink(bad)
+
+    def test_dni_a_cas(self):
+        self.assertEqual(ops.parse_days("po-pi"), ops.DAYS[:5])
+        self.assertEqual(ops.parse_days("so,ne,po"), ["MONDAY", "SATURDAY", "SUNDAY"])
+        self.assertEqual(ops.parse_days("all"), ops.DAYS)
+        self.assertEqual(ops.parse_time("7:00"), (7, "ZERO"))
+        self.assertEqual(ops.parse_time("23:30"), (23, "THIRTY"))
+        self.assertEqual(ops.parse_time("24:00"), (24, "ZERO"))
+        for bad in ("pi-po", "pondelok"):
+            with self.assertRaises(ops.Stop):
+                ops.parse_days(bad)
+        for bad in ("7:10", "25:00", "24:15", "ráno"):
+            with self.assertRaises(ops.Stop):
+                ops.parse_time(bad)
+
+    def test_rozvrh_polia(self):
+        rows = ops.schedule_fields("customers/1/campaigns/2", ["MONDAY", "TUESDAY"], (7, "ZERO"), (23, "THIRTY"))
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["ad_schedule.end_minute"], "THIRTY")
+        with self.assertRaises(ops.Stop):
+            ops.schedule_fields("c", ["MONDAY"], (9, "ZERO"), (9, "ZERO"))
+
+    def test_kanaly_demand_gen(self):
+        on_all = {f: True for f in ops.DG_CHANNELS.values()}
+        new = ops.dg_channels(on_all, [], ["shorts", "display"])
+        self.assertEqual([f for f, v in new.items() if not v], ["youtube_shorts", "display"])
+        unset = {f: False for f in ops.DG_CHANNELS.values()}          # skupina bez vybraných kanálov beží na všetkých
+        self.assertEqual(sum(ops.dg_channels(unset, [], ["shorts"]).values()), 5)
+        with self.assertRaises(ops.Stop):
+            ops.dg_channels(on_all, [], list(ops.DG_CHANNELS))          # všetko vypnuté
+        with self.assertRaises(ops.Stop):
+            ops.dg_channels(on_all, ["gmail"], ["gmail"])
+        with self.assertRaises(ops.Stop):
+            ops.dg_channels(on_all, ["tiktok"], [])
+
+    def test_rezim_publik_necha_ostatne_rozmery(self):
+        self.assertEqual(ops.restrictions_with_audience([("KEYWORD", False), ("AUDIENCE", False)], True),
+                         [("KEYWORD", False), ("AUDIENCE", True)])
+
+    def test_prave_jedna_uroven(self):
+        self.assertEqual(ops.scope_of(NS(account=True, campaign_id=None, ad_group_id=None)), ("account", [""]))
+        self.assertEqual(ops.scope_of(NS(account=False, campaign_id=["1"], ad_group_id=None)), ("campaign", ["1"]))
+        for bad in (NS(account=True, campaign_id=["1"], ad_group_id=None), NS(account=False, campaign_id=None, ad_group_id=None)):
+            with self.assertRaises(ops.Stop):
+                ops.scope_of(bad)
+
+    def test_id_len_cisla(self):
+        self.assertEqual(ops.ids_sql(["12", "34"]), "12, 34")
+        with self.assertRaises(ops.Stop):
+            ops.ids_sql(["12 OR 1=1"])
+
+
+class Operacie(unittest.TestCase):
+    """Skladanie operácií nad falošným účtom: čo sa pošle, čo sa preskočí a kedy sa beh zastaví."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.ads = FakeAds({})
+        self.rows: dict[str, list] = {}
+
+        def make_run(args, purpose, **allow):
+            run = aw.WriteRun("novostav", "123", purpose, apply=args.apply, client=FakeClient(self.ads),
+                              log_dir=Path(self.tmp.name), known_accounts=KNOWN, label=False, **allow)
+            run._search = lambda query: self.rows.get(re.search(r"FROM (\w+)", query).group(1), [])
+            run.read = lambda infos: {}
+            run.verify = lambda infos, results: []
+            return run
+
+        for target, new in (("ads_ops.make_run", make_run), ("builtins.print", mock.Mock())):
+            patcher = mock.patch(target, new)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def sent(self):
+        return [aw.describe(m) for m in self.ads.requests[-1].mutate_operations]
+
+    @staticmethod
+    def campaign(cid="1", name="K", channel="SEARCH", restrictions=()):
+        e = REAL.enums
+        return NS(campaign=NS(id=int(cid), resource_name=f"customers/123/campaigns/{cid}", name=name,
+                              status=e.CampaignStatusEnum.ENABLED,
+                              advertising_channel_type=e.AdvertisingChannelTypeEnum[channel],
+                              targeting_setting=NS(target_restrictions=[
+                                  NS(targeting_dimension=e.TargetingDimensionEnum[d], bid_only=b) for d, b in restrictions])))
+
+    def test_vylucenia_pre_ucet_preskocia_existujuce(self):
+        self.rows["customer_negative_criterion"] = [NS(customer_negative_criterion=NS(
+            placement=NS(url="spam.com"), mobile_application=NS(app_id=""), youtube_channel=NS(channel_id=""),
+            youtube_video=NS(video_id="")))]
+        self.assertEqual(ops.main(["umiestnenia", "--client", "novostav", "--account",
+                                   "--url", "spam.com", "--url", "hry.top", "--app", "2-com.hra"]), 0)
+        sent = self.sent()
+        self.assertTrue(self.ads.requests[-1].validate_only)                      # bez --apply len náhľad
+        self.assertEqual([(d["resource"], d["fields"]) for d in sent],
+                         [("customer_negative_criterion", {"placement.url": "hry.top"}),
+                          ("customer_negative_criterion", {"mobile_application.app_id": "2-com.hra"})])
+
+    def test_novy_zoznam_vyluceni_sa_zalozi_a_pripoji(self):
+        self.rows["campaign"] = [self.campaign("1", "GDN", "DISPLAY")]
+        ops.main(["umiestnenia", "--client", "novostav", "--list", "Vylúčenia", "--url", "spam.com", "--campaign-id", "1"])
+        self.assertEqual([d["resource"] for d in self.sent()], ["shared_set", "shared_criterion", "campaign_shared_set"])
+        self.assertEqual(self.sent()[0]["fields"]["type_"], "NEGATIVE_PLACEMENTS")
+
+    def test_publikum_v_cieleni_zastavi_bez_prepinaca(self):
+        self.rows["campaign"] = [self.campaign(restrictions=[("AUDIENCE", False)])]
+        self.assertEqual(ops.main(["publika", "--client", "novostav", "--campaign-id", "1", "--user-list", "9"]), 1)
+        self.assertEqual(self.ads.requests, [])
+
+    def test_publikum_s_nastavenim_pozorovania(self):
+        self.rows["campaign"] = [self.campaign(restrictions=[("KEYWORD", False)])]
+        ops.main(["publika", "--client", "novostav", "--campaign-id", "1", "--user-list", "9",
+                  "--user-interest", "80204", "--set-observation"])
+        sent = self.sent()
+        self.assertEqual([(d["resource"], d["kind"]) for d in sent],
+                         [("campaign", "update"), ("campaign_criterion", "create"), ("campaign_criterion", "create")])
+        self.assertEqual(sent[0]["fields"]["targeting_setting.target_restrictions"],
+                         [{"targeting_dimension": 2, "bid_only": False}, {"targeting_dimension": 3, "bid_only": True}])
+        self.assertEqual(sent[1]["fields"]["user_list.user_list"], "customers/123/userLists/9")
+        self.assertEqual(sent[2]["fields"]["user_interest.user_interest_category"], "customers/123/userInterests/80204")
+
+    def test_popisky_s_datumom_na_kampani(self):
+        self.rows["campaign"] = [self.campaign()]
+        ops.main(["popisky", "--client", "novostav", "--campaign-id", "1", "--text", "Doprava zdarma",
+                  "--start", "2027-01-02", "--end", "2027-01-06"])
+        sent = self.sent()
+        self.assertEqual([d["resource"] for d in sent], ["asset", "campaign_asset"])
+        self.assertEqual(sent[0]["fields"]["callout_asset.end_date"], "2027-01-06")
+        self.assertEqual(sent[1]["fields"]["field_type"], "CALLOUT")
+        self.assertEqual(sent[1]["fields"]["campaign"], "customers/123/campaigns/1")
+
+    def test_dlhy_popisok_sa_neodosle(self):
+        self.assertEqual(ops.main(["popisky", "--client", "novostav", "--account", "--text", "x" * 30]), 1)
+        self.assertEqual(self.ads.requests, [])
+
+    def test_rozvrh_existujuci_zastavi_a_replace_ho_nahradi(self):
+        e = REAL.enums
+        self.rows["campaign"] = [self.campaign()]
+        self.rows["campaign_criterion"] = [NS(campaign=NS(id=1), campaign_criterion=NS(
+            resource_name="customers/123/campaignCriteria/1~5",
+            ad_schedule=NS(day_of_week=e.DayOfWeekEnum.MONDAY, start_hour=8, end_hour=17)))]
+        base = ["rozvrh", "--client", "novostav", "--campaign-id", "1", "--days", "po-pi", "--from", "7:00", "--to", "20:00"]
+        self.assertEqual(ops.main(base), 1)
+        self.assertEqual(self.ads.requests, [])
+        self.assertEqual(ops.main(base + ["--replace"]), 0)
+        kinds = [(d["resource"], d["kind"]) for d in self.sent()]
+        self.assertEqual(kinds, [("campaign_criterion", "remove")] + [("campaign_criterion", "create")] * 5)
+
+    def test_dg_kanaly_posle_vsetkych_sest(self):
+        e = REAL.enums
+        selected = NS(**{f: True for f in ops.DG_CHANNELS.values()})
+        self.rows["ad_group"] = [NS(campaign=NS(name="DG", advertising_channel_type=e.AdvertisingChannelTypeEnum.DEMAND_GEN),
+                                    ad_group=NS(resource_name="customers/123/adGroups/7", name="Skupina",
+                                                demand_gen_ad_group_settings=NS(channel_controls=NS(selected_channels=selected))))]
+        ops.main(["dg-kanaly", "--client", "novostav", "--campaign-id", "1", "--off", "shorts"])
+        fields = self.sent()[0]["fields"]
+        self.assertEqual(len(fields), 6)
+        self.assertIs(fields[ops.DG_BASE + "youtube_shorts"], False)
+        self.assertIs(fields[ops.DG_BASE + "gmail"], True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -93,6 +93,11 @@ platenej za klik uplatni pravidlo omylom kliknutých.
 
 ## 2. Vylúčenia a brand safety
 
+**Zápis schválených vylúčení:** `python3 scripts/ads_ops.py umiestnenia --client <klient> …` (weby, aplikácie, kanály
+a videá YouTube; pre celý účet `--account`, na kampane `--campaign-id`, alebo do zdieľaného zoznamu `--list „názov“`,
+ktorý založí a pripojí). Čo v účte už je, preskočí. Bez `--apply` je to náhľad; kanály skupín Demand Gen mení
+`ads_ops.py dg-kanaly`. Nový jednorazový skript na to nepíš.
+
 - Vylúčenia sa čítajú na troch úrovniach: kampaň, zdieľaný zoznam pripojený ku kampani, účet (aj zoznam pripojený
   na účte, `customer_negative_criterion.placement_list`).
 - **Zoznam bez pripojenia** (`reference_count` 0 a nie je na účte) nechráni nič: navrhni ho pripojiť k účtu alebo

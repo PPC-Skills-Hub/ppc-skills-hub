@@ -73,6 +73,18 @@ STRATEGY_FIELDS = {"maximize_conversions": "MAXIMIZE_CONVERSIONS",
 TARGET_LEAVES = {"target_roas", "target_cpa_micros"}
 CONV_GOAL_RESOURCES = {"customer_conversion_goal", "campaign_conversion_goal", "conversion_goal_campaign_config",
                        "custom_conversion_goal"}
+LABEL_PREFIX = "zmena"                                   # predvolená predpona dátumového štítku
+LABEL_COLOR = "#5F6368"
+# Časť resource name → úroveň, ku ktorej zmena patrí (ID pred vlnovkou je ID kampane, skupiny alebo skupiny podkladov)
+LABEL_PARENTS = {"campaigns": "campaign", "campaignCriteria": "campaign", "campaignAssets": "campaign",
+                 "campaignSharedSets": "campaign", "campaignAssetSets": "campaign", "campaignBidModifiers": "campaign",
+                 "campaignConversionGoals": "campaign",
+                 "adGroups": "ad_group", "adGroupCriteria": "ad_group", "adGroupAds": "ad_group",
+                 "adGroupAssets": "ad_group", "adGroupBidModifiers": "ad_group",
+                 "assetGroups": "asset_group", "assetGroupAssets": "asset_group",
+                 "assetGroupListingGroupFilters": "asset_group", "assetGroupSignals": "asset_group",
+                 "campaignBudgets": "budget", "biddingStrategies": "strategy", "ads": "ad"}
+LABEL_COLLECTION = {"campaign": "campaigns", "ad_group": "adGroups", "asset_group": "assetGroups"}
 # Polia kritéria, ktoré z neho robia publikum, a kanály, kde skupina bez nastavenia publiká len pozoruje
 # (scripts/audience_review.py, OBSERVATION_DEFAULT).
 AUDIENCE_FIELDS = ("user_list", "user_interest", "custom_audience", "combined_audience", "audience", "life_event",
@@ -335,6 +347,47 @@ def guard(infos: list[dict], current: dict, allow_remove: bool = False, allow_la
     return stop
 
 
+def label_name(prefix: str, day) -> str:
+    """Názov dátumového štítku: „zmena 24.12.2026“."""
+    return f"{prefix} {day.day}.{day.month}.{day.year}"
+
+
+def label_pattern(prefix: str) -> re.Pattern:
+    """Štítky, ktoré smieme z kampane odpojiť: len náš presný tvar, nie cudzí štítok s podobným názvom."""
+    return re.compile(rf"^{re.escape(prefix)} \d{{1,2}}\.\d{{1,2}}\.\d{{4}}$")
+
+
+def load_label_prefix(config: Path = ACCOUNTS_CONFIG) -> str:
+    """Predpona štítku z konfigurácie; chýbajúci kľúč = predvolená, prázdny reťazec = štítok vypnutý."""
+    try:
+        value = json.loads(config.read_text(encoding="utf-8")).get("change_label_prefix", LABEL_PREFIX)
+    except (OSError, ValueError):
+        return LABEL_PREFIX
+    return str(value or "").strip()
+
+
+def touched(infos: list[dict], results: list[str]) -> dict[str, set]:
+    """Čo zápis zmenil, po úrovniach: {"campaign", "ad_group", "asset_group", "budget", "strategy", "ad"} → resource
+    names. Berie výsledok operácie (pri create skutočný názov), jej resource name a odkazy `campaign`, `ad_group`
+    a `asset_group` v poliach. Dočasné názvy (záporné ID) a zdroje bez kampane (účet, zoznam, asset) vynecháva."""
+    out: dict[str, set] = {k: set() for k in ("campaign", "ad_group", "asset_group", "budget", "strategy", "ad")}
+
+    def add(name) -> None:
+        m = re.match(r"^(customers/\d+)/([A-Za-z]+)/(\d+)", str(name or ""))
+        level = LABEL_PARENTS.get(m.group(2)) if m else None
+        if not level:
+            return
+        collection = LABEL_COLLECTION.get(level, m.group(2))
+        out[level].add(f"{m.group(1)}/{collection}/{m.group(3)}")
+
+    for info, result in zip(infos, list(results) + [""] * len(infos)):
+        add(result)
+        add(info["resource_name"])
+        for key in ("campaign", "ad_group", "asset_group"):
+            add(info["fields"].get(key))
+    return out
+
+
 def audience_changes(infos: list[dict]) -> dict[str, dict]:
     """Čo beh mení na publikách skupín: {ad_group resource_name: {"adding": počet, "observation": bool | None}}.
     adding = nové kladné kritériá publika; observation = nový režim (True Pozorovanie, False Cielenie), ak sa mení."""
@@ -418,7 +471,10 @@ def plan_lines(infos: list[dict], current: dict) -> list[str]:
                              + (f" ({change:+.0f} %)" if change is not None else ""))
             head += ": " + "; ".join(parts)
         elif kind == "create":
-            shown = [f"{p}={fmt(p, v)}" for p, v in fields.items() if not isinstance(v, (list, dict))][:6]
+            # zoznam jednoduchých hodnôt (adresy odkazu, hodnoty úryvku) patrí do náhľadu; vnorené správy nie
+            simple = lambda v: not isinstance(v, dict) and not (  # noqa: E731
+                isinstance(v, list) and any(isinstance(x, (list, dict)) for x in v))
+            shown = [f"{p}={fmt(p, v)}" for p, v in fields.items() if simple(v)][:8]
             head += (": " + ", ".join(shown)) if shown else ""
         out.append(head)
     return out
@@ -429,12 +485,14 @@ class WriteRun:
     def __init__(self, client_key: str, customer_id: str, purpose: str, apply: bool = False,
                  login_customer_id: str | None = None, allow_remove: bool = False, allow_large: bool = False,
                  allow_bidding_change: bool = False, allow_account: bool = False, client=None,
-                 log_dir: Path = LOG_DIR, known_accounts: dict | None = None):
+                 log_dir: Path = LOG_DIR, known_accounts: dict | None = None, label: bool | str = True):
         self.client_key, self.customer_id, self.purpose, self.apply = client_key, customer_id.replace("-", ""), \
             purpose, apply
         self.allow = {"allow_remove": allow_remove, "allow_large": allow_large,
                       "allow_bidding_change": allow_bidding_change}
         self.allow_account = allow_account
+        # Dátumový štítok: True = predpona z konfigurácie, reťazec = táto predpona, False alebo "" = bez štítku
+        self.label = label
         self.known_accounts = known_accounts    # None = načíta sa z konfigurácie pri execute(); testy ho podávajú
         self.log_dir = log_dir
         self.hints: list[str] = []              # popisy operácií v tom istom poradí (názvy kampaní pre kontrolu briefu)
@@ -444,7 +502,10 @@ class WriteRun:
     def from_args(cls, client_key: str, customer_id: str, purpose: str, **kwargs) -> "WriteRun":
         ap = argparse.ArgumentParser(description=purpose)
         ap.add_argument("--apply", action="store_true", help="zapísať (bez neho len náhľad cez validate_only)")
+        ap.add_argument("--no-label", action="store_true", help="bez dátumového štítku na zmenených kampaniach")
         args, _ = ap.parse_known_args()
+        if args.no_label:
+            kwargs["label"] = False
         return cls(client_key, customer_id, purpose, apply=args.apply, **kwargs)
 
     @staticmethod
@@ -576,7 +637,65 @@ class WriteRun:
             sys.exit("\nOVERENIE NESEDÍ (zápis prebehol, over účet):\n" + "\n".join(f"  - {p}" for p in problems))
         log = self.log_path()
         print(f"Zapísané a overené spätným čítaním. Log: {log.relative_to(ROOT) if log.is_relative_to(ROOT) else log}")
+        self.label_campaigns(infos, results)
         return results
+
+    def label_campaigns(self, infos: list[dict], results: list[str], today=None) -> list[str]:
+        """Dátumový štítok na kampane, ktorých sa zápis týkal. Vracia ich názvy. Pomôcka: chyba zápis nevracia."""
+        prefix = load_label_prefix() if self.label is True else str(self.label or "").strip()
+        if not prefix:
+            return []
+        try:
+            done = self._label_campaigns(touched(infos, results), prefix, today or datetime.now().date())
+        except Exception as exc:  # noqa: BLE001  (štítok je doplnok, zápis už prebehol a je v logu)
+            print(f"Dátumový štítok sa nepodarilo nastaviť ({type(exc).__name__}: {' '.join(str(exc).split())[:160]}). "
+                  "Zápis prebehol a je v logu.")
+            return []
+        if done:
+            print(f"Štítok „{label_name(prefix, today or datetime.now().date())}“ na kampaniach: {', '.join(done)}")
+        return done
+
+    def _label_campaigns(self, what: dict[str, set], prefix: str, day) -> list[str]:
+        quote = lambda names: ", ".join(f"'{n}'" for n in sorted(names))  # noqa: E731
+        campaigns: dict[str, str] = {}                      # resource name → názov
+        lookups = [("campaign", "campaign", "campaign.resource_name"), ("ad_group", "ad_group", "ad_group.resource_name"),
+                   ("asset_group", "asset_group", "asset_group.resource_name"),
+                   ("budget", "campaign", "campaign.campaign_budget"), ("strategy", "campaign", "campaign.bidding_strategy"),
+                   ("ad", "ad_group_ad", "ad_group_ad.ad.resource_name")]
+        for level, source, field in lookups:
+            if not what[level]:
+                continue
+            extra = "" if source == "campaign" else f", {field}"
+            for row in self._search(f"SELECT campaign.resource_name, campaign.name, campaign.status{extra} FROM {source} "
+                                    f"WHERE {field} IN ({quote(what[level])}) AND campaign.status != 'REMOVED'"):
+                campaigns[row.campaign.resource_name] = row.campaign.name
+        if not campaigns:
+            return []
+        name, ours = label_name(prefix, day), label_pattern(prefix)
+        label_rn = next((r.label.resource_name for r in self._search(
+            f"SELECT label.resource_name, label.name, label.status FROM label "
+            f"WHERE label.name = '{name}' AND label.status = 'ENABLED'")), None)
+        has, old = set(), []
+        for row in self._search("SELECT campaign.resource_name, label.name, campaign_label.resource_name "
+                                f"FROM campaign_label WHERE campaign.resource_name IN ({quote(campaigns)})"):
+            if row.label.name == name:
+                has.add(row.campaign.resource_name)
+            elif ours.match(row.label.name or ""):
+                old.append(row.campaign_label.resource_name)
+        ops = []
+        if not label_rn:
+            label_rn = f"customers/{self.customer_id}/labels/-1"
+            ops.append(self.create("label", {"resource_name": label_rn, "name": name,
+                                             "text_label.background_color": LABEL_COLOR,
+                                             "text_label.description": "Posledná zmena kampane cez nástroj"}))
+        ops += [self.create("campaign_label", {"campaign": rn, "label": label_rn}) for rn in sorted(campaigns) if rn not in has]
+        ops += [self.remove("campaign_label", rn) for rn in old]      # odpája sa len štítok, kampaň ani štítok sa nemaže
+        if ops:
+            req = self.client.get_type("MutateGoogleAdsRequest")
+            req.customer_id = self.customer_id
+            req.mutate_operations.extend(ops)
+            self.client.get_service("GoogleAdsService").mutate(request=req)
+        return sorted(campaigns.values())
 
     def print_tree_check(self, infos: list[dict]) -> None:
         """Strom produktov toho, čo sa zapína a v účte už existuje. Len upozornenie."""

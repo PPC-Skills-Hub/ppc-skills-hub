@@ -117,6 +117,7 @@ class WriteRunTest(unittest.TestCase):
     def run_(self, apply=True, drop_falsy=False, **allow):
         self.ads = FakeAds(self.data, drop_falsy)
         known = allow.pop("known_accounts", KNOWN)
+        allow.setdefault("label", False)          # dátumový štítok má vlastné testy (LabelTest)
         return aw.WriteRun(allow.pop("client_key", "novostav"), allow.pop("customer_id", "123"), "test",
                            apply=apply, client=FakeClient(self.ads), log_dir=Path(self.tmp.name),
                            known_accounts=known, **allow)
@@ -307,6 +308,110 @@ class WriteRunTest(unittest.TestCase):
         self.assertEqual(self.data[results[0]][1].placement.url, "bebesong.com")
 
 
+class LabelTest(unittest.TestCase):
+    """Dátumový štítok na zmenenej kampani (24. 12. 2026): kde a kedy sa naposledy menilo, vidno v rozhraní."""
+    C1, C2 = "customers/123/campaigns/1", "customers/123/campaigns/2"
+
+    def run_(self, rows: dict, label=True):
+        self.ads = FakeAds({})
+        run = aw.WriteRun("novostav", "123", "test", client=FakeClient(self.ads), known_accounts=KNOWN, label=label)
+        self.queries = []
+
+        def search(query):
+            self.queries.append(" ".join(query.split()))
+            source = re.search(r"FROM (\w+)", query).group(1)
+            return rows.get(source, [])
+        run._search = search
+        return run
+
+    def test_name_and_pattern(self):
+        from datetime import date
+        self.assertEqual(aw.label_name("zmena", date(2026, 12, 4)), "zmena 4.12.2026")
+        ours = aw.label_pattern("zmena")
+        self.assertTrue(ours.match("zmena 24.12.2026"))
+        for foreign in ("zmena ceny 2026", "Zmena 24.12.2026", "zmena 24.12.2026 test", "BF 24.12.2026"):
+            self.assertFalse(ours.match(foreign), foreign)
+
+    def test_prefix_from_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "c.json"
+            self.assertEqual(aw.load_label_prefix(cfg), "zmena")                    # bez konfigurácie predvolená
+            cfg.write_text('{"accounts": []}', encoding="utf-8")
+            self.assertEqual(aw.load_label_prefix(cfg), "zmena")
+            cfg.write_text('{"change_label_prefix": "úprava"}', encoding="utf-8")
+            self.assertEqual(aw.load_label_prefix(cfg), "úprava")
+            cfg.write_text('{"change_label_prefix": ""}', encoding="utf-8")
+            self.assertEqual(aw.load_label_prefix(cfg), "")                         # prázdna = vypnuté
+
+    def test_touched_levels(self):
+        infos = [
+            {"resource": "campaign_budget", "kind": "update", "resource_name": "customers/123/campaignBudgets/7", "fields": {}},
+            {"resource": "campaign_criterion", "kind": "create", "resource_name": "", "fields": {"campaign": self.C1}},
+            {"resource": "ad_group_criterion", "kind": "update", "resource_name": "customers/123/adGroupCriteria/5~9", "fields": {}},
+            {"resource": "ad_group_ad", "kind": "create", "resource_name": "", "fields": {"ad_group": "customers/123/adGroups/-2"}},
+            {"resource": "asset_group_asset", "kind": "remove", "resource_name": "customers/123/assetGroupAssets/4~8~HEADLINE", "fields": {}},
+            {"resource": "ad", "kind": "update", "resource_name": "customers/123/ads/77", "fields": {}},
+            {"resource": "conversion_action", "kind": "update", "resource_name": "customers/123/conversionActions/7", "fields": {}},
+            {"resource": "campaign", "kind": "create", "resource_name": "customers/123/campaigns/-1", "fields": {}},
+        ]
+        results = [""] * 7 + ["customers/123/campaigns/55"]
+        got = aw.touched(infos, results)
+        self.assertEqual(got["budget"], {"customers/123/campaignBudgets/7"})
+        self.assertEqual(got["campaign"], {self.C1, "customers/123/campaigns/55"})   # dočasný názov −1 sa neberie
+        self.assertEqual(got["ad_group"], {"customers/123/adGroups/5"})              # skupina s dočasným ID sa neberie
+        self.assertEqual(got["asset_group"], {"customers/123/assetGroups/4"})
+        self.assertEqual(got["ad"], {"customers/123/ads/77"})
+        self.assertEqual(got["strategy"], set())
+
+    def test_creates_label_attaches_and_detaches_only_our_old_label(self):
+        from datetime import date
+        rows = {
+            "campaign": [NS(campaign=NS(resource_name=self.C1, name="K1", status="ENABLED")),
+                         NS(campaign=NS(resource_name=self.C2, name="K2", status="PAUSED"))],
+            "label": [],
+            "campaign_label": [
+                NS(campaign=NS(resource_name=self.C1), label=NS(name="zmena 1.12.2026"),
+                   campaign_label=NS(resource_name="customers/123/campaignLabels/1~10")),
+                NS(campaign=NS(resource_name=self.C1), label=NS(name="Black Friday"),
+                   campaign_label=NS(resource_name="customers/123/campaignLabels/1~11")),
+                NS(campaign=NS(resource_name=self.C2), label=NS(name="zmena 24.12.2026"),
+                   campaign_label=NS(resource_name="customers/123/campaignLabels/2~12"))],
+        }
+        run = self.run_(rows)
+        self.ads.store["customers/123/campaignLabels/1~10"] = ("campaign_label", NS())   # falošná služba ho odstráni
+        infos = [{"resource": "campaign", "kind": "update", "resource_name": self.C1, "fields": {}},
+                 {"resource": "campaign", "kind": "update", "resource_name": self.C2, "fields": {}}]
+        with mock.patch("builtins.print"):
+            done = run.label_campaigns(infos, [self.C1, self.C2], today=date(2026, 12, 24))
+        self.assertEqual(done, ["K1", "K2"])
+        ops = [aw.describe(m) for m in self.ads.requests[0].mutate_operations]
+        self.assertFalse(self.ads.requests[0].validate_only)
+        self.assertEqual([(o["resource"], o["kind"]) for o in ops],
+                         [("label", "create"), ("campaign_label", "create"), ("campaign_label", "remove")])
+        self.assertEqual(ops[0]["fields"]["name"], "zmena 24.12.2026")
+        self.assertEqual(ops[1]["fields"]["campaign"], self.C1)                      # K2 dnešný štítok už má
+        self.assertEqual(ops[2]["resource_name"], "customers/123/campaignLabels/1~10")   # cudzí štítok ostáva
+
+    def test_off_or_no_campaign_writes_nothing(self):
+        infos = [{"resource": "campaign", "kind": "update", "resource_name": self.C1, "fields": {}}]
+        run = self.run_({}, label=False)
+        self.assertEqual(run.label_campaigns(infos, [self.C1]), [])
+        self.assertEqual(self.queries, [])
+        run = self.run_({}, label="zmena")
+        account_only = [{"resource": "conversion_action", "kind": "update",
+                         "resource_name": "customers/123/conversionActions/7", "fields": {}}]
+        self.assertEqual(run.label_campaigns(account_only, [""]), [])
+        self.assertEqual(self.ads.requests, [])
+
+    def test_label_failure_does_not_raise(self):
+        run = self.run_({}, label="zmena")
+        run._search = mock.Mock(side_effect=RuntimeError("výpadok"))
+        with mock.patch("builtins.print") as out:
+            self.assertEqual(run.label_campaigns([{"resource": "campaign", "kind": "update", "resource_name": self.C1,
+                                                   "fields": {}}], [self.C1]), [])
+        self.assertIn("Zápis prebehol", out.call_args[0][0])
+
+
 class AudienceModeTest(unittest.TestCase):
     """Upozornenie na režim publík v náhľade (24. 12. 2026): Cielenie v Searchi zúži reklamu na ľudí zo segmentov."""
     GROUP = "customers/123/adGroups/9"
@@ -423,6 +528,14 @@ class GuardTest(unittest.TestCase):
                                ACTION: {"name": "Tel", "primary_for_goal": True}})
         self.assertEqual(lines[0], "  UPDATE campaign_budget PMax: amount_micros 8.00 → 10.00 (+25 %)")
         self.assertEqual(lines[1], "  UPDATE conversion_action Tel: primary_for_goal True → False")
+
+    def test_plan_shows_list_of_plain_values_on_create(self):
+        infos = [{"resource": "asset", "kind": "create", "resource_name": "", "fields": {
+            "sitelink_asset.link_text": "Kontakt", "final_urls": ["https://e.sk/kontakt"],
+            "nested": [{"a": 1}]}}]
+        line = aw.plan_lines(infos, {})[0]
+        self.assertIn('final_urls=["https://e.sk/kontakt"]', line)
+        self.assertNotIn("nested", line)
 
     def test_repeated_message_field_is_plain(self):
         # Audience.dimensions (opakované proto-plus správy) padalo v náhľade na JSON.

@@ -171,7 +171,11 @@ Platí pravidlo workspace: Claude navrhuje, používateľ schvaľuje. Najprv ná
 
 1. Texty a URL zvaliduj v skripte ešte pred volaním API (dĺžky 25 / 35 / 25 znakov, 3 až 10 hodnôt úryvku).
 2. Assety vytvor cez `AssetService` a pripoj cez `CustomerAssetService`, `CampaignAssetService` alebo `AdGroupAssetService` s príslušným `field_type`.
-3. Zápisový skript (odkazy, popisky, úryvok, telefonát s rozvrhom) postav na `scripts/ads_write.py`: predvolene
+3. **Popisky, odkazy na podstránky a štruktúrovaný úryvok nahraj hotovou operáciou** `scripts/ads_ops.py popisky`,
+   `podstranky` a `uryvky` (účet, kampaň alebo skupina; pri popiskoch a odkazoch aj dátum od–do). Dĺžky skontroluje
+   sama, text, ktorý na tej úrovni už je, preskočí a bez `--apply` je to náhľad. Vlastný skript treba len na ostatné
+   typy (telefonát, obrázky, promo, cena).
+3a. Zápisový skript pre ostatné typy (telefonát s rozvrhom, obrázky) postav na `scripts/ads_write.py`: predvolene
    náhľad bez zápisu, zápis až s `--apply`.
 4. Po zápise over výsledok opätovným spustením `asset_coverage.py`.
 5. Zapíš zmenu do `clients/<klient>/log.md`.

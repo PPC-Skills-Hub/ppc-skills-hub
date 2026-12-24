@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.80 (24. 12. 2026)
+
+- **Dátumový štítok na zmenenej kampani** (`scripts/ads_write.py`): po každom overenom zápise (z fronty zmien aj zo
+  skriptu) dostane dotknutá kampaň štítok „zmena D.M.RRRR“ a starší štítok toho istého tvaru sa z nej odpojí.
+  V rozhraní Google Ads tak v stĺpci Štítky vidno, kde a kedy sa naposledy menilo. Zmena pre celý účet štítok nemá.
+  Predpona je v `operations/daily-check-config.json` (`change_label_prefix`, prázdna štítok vypne), jednorazovo ho
+  vypne `--no-label`. Zlyhanie štítku zápis nevracia.
+- **Hotové operácie zápisu** (`scripts/ads_ops.py`): osem operácií namiesto nového skriptu na každú zmenu:
+  `umiestnenia` (vylúčenie webov, aplikácií, kanálov a videí YouTube pre účet, kampaň alebo zdieľaný zoznam),
+  `publika` (zoznamy a segmenty Googlu v pozorovaní), `rezim-publik`, `popisky`, `podstranky` a `uryvky` (účet,
+  kampaň alebo skupina, pri popiskoch a odkazoch aj dátum od–do), `rozvrh` (dni a hodiny, `--replace`, `--clear`)
+  a `dg-kanaly` (kanály skupín Demand Gen). Každá prečíta stav účtu, preskočí, čo v ňom už je, skontroluje dĺžky
+  textov a bez `--apply` ukáže len náhľad. Poistky, pravidlá z briefu, overenie a log idú cez `ads_write.py`.
+- **Náhľad zápisu** ukáže pri novej položke aj zoznam jednoduchých hodnôt (adresy odkazu, hodnoty úryvku).
+- Playbooky publík, obsahovej siete a auditu a skill assetov odkazujú na nové operácie.
+
 ## 1.0.79 (24. 12. 2026)
 
 - **Podklad od klienta** (`/podklad`): e-mail, PDF, zápis z hovoru alebo vložený text roztriedi na očíslované

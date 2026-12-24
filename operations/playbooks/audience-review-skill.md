@@ -72,6 +72,8 @@ vylúčenie. Bez neho by skupina nemala komu ukazovať: hodnotí sa ako kampaň 
 rozšíri: prvé publikum v skupine v režime Cielenie (reklamu uvidia len ľudia z neho), prepnutie Pozorovanie →
 Cielenie a opačne. Upozornenie zápis nezastaví; povedz ho pri návrhu a rozhodnutie nechaj na schvaľujúcom. Segmenty
 na dáta pridávaj vždy v Pozorovaní. Publiká na úrovni kampane náhľad nečíta, tie over v `audience_review.py`.
+Zápis po schválení: `scripts/ads_ops.py publika` (zoznamy a segmenty Googlu na kampaň alebo skupinu; v režime Cielenie
+zastaví, `--set-observation` nastaví Pozorovanie v tom istom behu) a `ads_ops.py rezim-publik`.
 
 Pri lead gene na Max. kliknutiach s malým objemom pridanie segmentov v pozorovaní slúži na dáta,
 nie na okamžitú zmenu výkonu; navrhni ho ako nízku prioritu.
