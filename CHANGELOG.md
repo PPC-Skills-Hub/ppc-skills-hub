@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.84 (24. 12. 2026)
+
+- **Hranica veľkosti CLAUDE.md 60 kB** (predtým 50 kB, `tests/test_claude_md_size.py`): ďalšie krátenie by už bralo
+  pravidlá, nie detail. Pravidlo „nová funkcia najviac dva riadky, detail do hlavičky skriptu a playbooku“ ostáva.
+
 ## 1.0.83 (24. 12. 2026)
 
 - **Kratší CLAUDE.md** (o 1 kB): detail, ktorý je v konfigurácii a hlavičkách skriptov, nahradil odkaz (voliteľné

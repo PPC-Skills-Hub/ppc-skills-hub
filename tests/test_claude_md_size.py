@@ -6,12 +6,14 @@ a odkaz), detail ide do hlavičky skriptu a playbooku. Keď test zlyhá, presuň
 CHANGELOG
     2026-12-16  Prvá verzia po skrátení CLAUDE.md z 96 kB na 50 kB
 .
+    2026-12-24  Hranica 50 → 60 kB: krátenie pod 50 kB by už bralo pravidlá, nie detail. Pravidlo dvoch riadkov
+                na novú funkciu ostáva; kvalitu drží ono, nie číslo.
 """
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LIMIT_BYTES = 50 * 1024   # dohodnutá hranica
+LIMIT_BYTES = 60 * 1024   # dohodnutá hranica (používateľ, 24. 12. 2026; pôvodne 50 kB zo 16. 12. 2026)
 
 
 class ClaudeMdSizeTest(unittest.TestCase):
