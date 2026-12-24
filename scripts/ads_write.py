@@ -73,6 +73,12 @@ STRATEGY_FIELDS = {"maximize_conversions": "MAXIMIZE_CONVERSIONS",
 TARGET_LEAVES = {"target_roas", "target_cpa_micros"}
 CONV_GOAL_RESOURCES = {"customer_conversion_goal", "campaign_conversion_goal", "conversion_goal_campaign_config",
                        "custom_conversion_goal"}
+# Polia kritéria, ktoré z neho robia publikum, a kanály, kde skupina bez nastavenia publiká len pozoruje
+# (scripts/audience_review.py, OBSERVATION_DEFAULT).
+AUDIENCE_FIELDS = ("user_list", "user_interest", "custom_audience", "combined_audience", "audience", "life_event",
+                   "extended_demographic")
+OBSERVATION_CHANNELS = {"SEARCH", "SHOPPING"}
+AUDIENCE_DIMENSION = ("AUDIENCE", 3)   # TargetingDimensionEnum.AUDIENCE; vnorená správa dáva enum číslom
 CONV_ACTION_FIELDS = {"primary_for_goal", "status", "counting_type", "category", "include_in_conversions_metric"}
 
 
@@ -329,6 +335,56 @@ def guard(infos: list[dict], current: dict, allow_remove: bool = False, allow_la
     return stop
 
 
+def audience_changes(infos: list[dict]) -> dict[str, dict]:
+    """Čo beh mení na publikách skupín: {ad_group resource_name: {"adding": počet, "observation": bool | None}}.
+    adding = nové kladné kritériá publika; observation = nový režim (True Pozorovanie, False Cielenie), ak sa mení."""
+    out: dict[str, dict] = {}
+    for i in infos:
+        f = i["fields"]
+        if i["resource"] == "ad_group_criterion" and i["kind"] == "create" and f.get("ad_group") \
+                and not f.get("negative") and any(k.split(".")[0] in AUDIENCE_FIELDS for k in f):
+            out.setdefault(f["ad_group"], {"adding": 0, "observation": None})["adding"] += 1
+        if i["resource"] == "ad_group" and i["kind"] == "update" and i["resource_name"]:
+            for path, value in f.items():
+                if path.startswith("targeting_setting") and isinstance(value, (list, dict)):
+                    rows = value if isinstance(value, list) else value.get("target_restrictions", [])
+                    for r in rows:
+                        if isinstance(r, dict) and r.get("targeting_dimension") in AUDIENCE_DIMENSION:
+                            # bid_only = False protobuf v zozname polí neuvedie: chýbajúce pole je Cielenie
+                            out.setdefault(i["resource_name"], {"adding": 0, "observation": None})["observation"] = \
+                                bool(r.get("bid_only", False))
+    return out
+
+
+def audience_warnings(groups: list[dict]) -> list[str]:
+    """Upozornenia k režimu publík. groups: [{"name", "channel", "observation" (dnes), "audiences" (dnes kladných),
+    "adding", "new_observation" (None = režim sa nemení)}]. Len vyhľadávacie a nákupné kampane: v obsahových,
+    video a Demand Gen je cielenie publikom bežný stav."""
+    out = []
+    for g in groups:
+        if g["channel"] not in OBSERVATION_CHANNELS:
+            continue
+        new = g.get("new_observation")
+        after = g["observation"] if new is None else new
+        total = g["audiences"] + g["adding"]
+        who = f"skupina „{g['name']}“"
+        if not after and new is False and g["observation"]:
+            out.append(f"{who} sa prepína z Pozorovania na Cielenie: reklamu uvidia len ľudia z {total} segmentov. "
+                       "Ostatným sa prestane zobrazovať; ak nejde o zámernú kampaň pre návštevníkov, nechaj Pozorovanie"
+                       if total else
+                       f"{who} sa prepína na Cielenie bez publika v skupine: dnes sa nič nezúži, zúži sa pri prvom pridanom segmente")
+        elif not after and g["adding"] and g["audiences"] == 0:
+            out.append(f"{who} je v režime Cielenie a zatiaľ nemá publikum: po pridaní uvidia reklamu len ľudia "
+                       f"z {g['adding']} pridaných segmentov. Ak majú slúžiť na dáta, prepni skupinu na Pozorovanie")
+        elif not after and g["adding"]:
+            out.append(f"{who} je v režime Cielenie ({g['audiences']} segmentov): pridaný segment okruh rozšíri, "
+                       "nie je to pozorovanie")
+        elif after and new is True and not g["observation"]:
+            out.append(f"{who} sa prepína z Cielenia na Pozorovanie: reklama pôjde všetkým, nielen {g['audiences']} "
+                       "segmentom. Počítaj s vyšším dosahom a útratou")
+    return out
+
+
 def same(a, b) -> bool:
     if isinstance(a, float) or isinstance(b, float):
         try:
@@ -486,6 +542,7 @@ class WriteRun:
             self.print_brief_rules(infos, current)
             if not self.hints:                  # fronta čakajúcich zmien má vlastnú kontrolu pred zapnutím
                 self.print_tree_check(infos)
+            self.print_audience_check(infos)
         if stop:
             sys.exit("\nZASTAVENÉ poistkou, nič nezapísané:\n" + "\n".join(f"  - {s}" for s in stop))
 
@@ -535,6 +592,41 @@ class WriteRun:
                     lines.append(f"Strom produktov sa nepodarilo overiť ({type(exc).__name__}); over ho ručne")
         if lines:
             print("\nSTROM PRODUKTOV pred zapnutím (zmenu nezastavuje):\n" + "\n".join(f"  - {line}" for line in lines) + "\n")
+
+    def print_audience_check(self, infos: list[dict]) -> None:
+        """Režim publík skupín, ktorým beh pridáva publikum alebo mení režim. Len upozornenie."""
+        changes = audience_changes(infos)
+        if not changes:
+            return
+        try:
+            names = ", ".join(f"'{n}'" for n in sorted(changes))
+            groups = {}
+            for row in self._search(
+                    "SELECT ad_group.resource_name, ad_group.name, campaign.advertising_channel_type, "
+                    f"ad_group.targeting_setting.target_restrictions FROM ad_group WHERE ad_group.resource_name IN ({names})"):
+                channel = plain(row.campaign.advertising_channel_type)
+                observation = channel in OBSERVATION_CHANNELS
+                for t in row.ad_group.targeting_setting.target_restrictions:
+                    if plain(t.targeting_dimension) == "AUDIENCE":
+                        observation = bool(t.bid_only)
+                groups[row.ad_group.resource_name] = {"name": row.ad_group.name, "channel": channel,
+                                                      "observation": observation, "audiences": 0}
+            if groups:
+                for row in self._search(
+                        "SELECT ad_group.resource_name, ad_group_criterion.type, ad_group_criterion.negative, "
+                        "ad_group_criterion.status FROM ad_group_criterion "
+                        f"WHERE ad_group.resource_name IN ({', '.join(repr(n) for n in sorted(groups))}) "
+                        "AND ad_group_criterion.type IN ('USER_LIST', 'USER_INTEREST', 'CUSTOM_AUDIENCE', "
+                        "'COMBINED_AUDIENCE', 'AUDIENCE') AND ad_group_criterion.negative = FALSE "
+                        "AND ad_group_criterion.status != 'REMOVED'"):
+                    groups[row.ad_group.resource_name]["audiences"] += 1
+            lines = audience_warnings([{**g, "adding": changes[rn]["adding"], "new_observation": changes[rn]["observation"]}
+                                       for rn, g in groups.items()])
+        except Exception as exc:  # noqa: BLE001  (doplnok náhľadu, nesmie ho zastaviť)
+            lines = [f"Režim publík sa nepodarilo overiť ({type(exc).__name__}); over Cielenie / Pozorovanie ručne"]
+        if lines:
+            print("\nPUBLIKÁ, Cielenie alebo Pozorovanie (zmenu nezastavuje, over pred schválením):\n"
+                  + "\n".join(f"  - {line}" for line in lines) + "\n")
 
     def print_brief_rules(self, infos: list[dict], current: dict) -> None:
         """Pravidlá z briefu, ktorých sa zmeny týkajú. Len upozornenie: rozpor posúdi človek, ktorý zmenu schvaľuje."""

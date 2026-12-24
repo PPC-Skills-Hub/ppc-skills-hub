@@ -307,6 +307,64 @@ class WriteRunTest(unittest.TestCase):
         self.assertEqual(self.data[results[0]][1].placement.url, "bebesong.com")
 
 
+class AudienceModeTest(unittest.TestCase):
+    """Upozornenie na režim publík v náhľade (24. 12. 2026): Cielenie v Searchi zúži reklamu na ľudí zo segmentov."""
+    GROUP = "customers/123/adGroups/9"
+
+    def changes(self, ops):
+        return aw.audience_changes([aw.describe(m) for m in ops])
+
+    def run_(self):
+        return aw.WriteRun("novostav", "123", "test", client=FakeClient(FakeAds({})), known_accounts=KNOWN)
+
+    def test_new_audience_and_mode_are_read_from_operations(self):
+        run = self.run_()
+        restriction = REAL.get_type("TargetRestriction")
+        restriction.targeting_dimension = REAL.enums.TargetingDimensionEnum.AUDIENCE
+        restriction.bid_only = False
+        ops = [run.create("ad_group_criterion", {"ad_group": self.GROUP, "user_list.user_list": "customers/123/userLists/1"}),
+               run.create("ad_group_criterion", {"ad_group": self.GROUP, "keyword.text": "byty", "keyword.match_type": "EXACT"}),
+               run.create("ad_group_criterion", {"ad_group": self.GROUP, "negative": True,
+                                                 "user_list.user_list": "customers/123/userLists/2"}),
+               run.update("ad_group", self.GROUP, {"targeting_setting.target_restrictions": [restriction]})]
+        self.assertEqual(self.changes(ops), {self.GROUP: {"adding": 1, "observation": False}})
+
+    def test_audience_dimension_number_matches_enum(self):
+        self.assertEqual(REAL.enums.TargetingDimensionEnum.AUDIENCE.value, aw.AUDIENCE_DIMENSION[1])
+
+    def test_observation_switch_is_read(self):
+        run = self.run_()
+        restriction = REAL.get_type("TargetRestriction")
+        restriction.targeting_dimension = REAL.enums.TargetingDimensionEnum.AUDIENCE
+        restriction.bid_only = True
+        ops = [run.update("ad_group", self.GROUP, {"targeting_setting.target_restrictions": [restriction]})]
+        self.assertEqual(self.changes(ops), {self.GROUP: {"adding": 0, "observation": True}})
+
+    @staticmethod
+    def group(**kw):
+        return {"name": "Byty", "channel": "SEARCH", "observation": True, "audiences": 0, "adding": 0,
+                "new_observation": None, **kw}
+
+    def test_first_audience_in_targeting_group_warns(self):
+        lines = aw.audience_warnings([self.group(observation=False, adding=2)])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("len ľudia z 2 pridaných segmentov", lines[0])
+
+    def test_switch_to_targeting_warns_with_segment_count(self):
+        lines = aw.audience_warnings([self.group(audiences=3, new_observation=False)])
+        self.assertIn("z Pozorovania na Cielenie", lines[0])
+        self.assertIn("z 3 segmentov", lines[0])
+
+    def test_switch_to_observation_warns_about_reach(self):
+        lines = aw.audience_warnings([self.group(observation=False, audiences=2, new_observation=True)])
+        self.assertIn("z Cielenia na Pozorovanie", lines[0])
+
+    def test_observation_and_display_are_quiet(self):
+        self.assertEqual(aw.audience_warnings([self.group(adding=3),
+                                               self.group(channel="DISPLAY", observation=False, adding=1),
+                                               self.group(new_observation=True)]), [])
+
+
 class GuardTest(unittest.TestCase):
     CUR = {CAMPAIGN: {"name": "pmax", "bidding_strategy_type": "MAXIMIZE_CONVERSION_VALUE", "bidding_strategy": "",
                       "maximize_conversion_value.target_roas": 4.5}}

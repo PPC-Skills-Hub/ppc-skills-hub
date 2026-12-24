@@ -31,6 +31,11 @@ Diagnostika účtu: rýchla kontrola stavby účtu na jednom mieste (Google Ads)
          počíta akciu za 1 € rovnako ako dopyt za 100 €. Nález, keď lacnejšie akcie (hodnota na konverziu
          aspoň VALUE_SPREAD_RATIO× nižšia) dávajú aspoň LOW_VALUE_SHARE konverzií kampane za COUNT_DAYS dní.
 
+     10. Úpravy ponúk, ktoré stratégia nepoužíva (8.13): pri tCPA úprava pre zariadenie nemení ponuku, ale cieľ
+         CPA na tom zariadení (+40 % pri cieli 10 € = 14 €), čo v účte nie je vidno; pri Max. konverziách,
+         Max. hodnote, tROAS a cieľovom podiele zobrazení platí zo zariadení len −100 % a úpravy pre polohu
+         a čas sa nepoužijú vôbec. Zariadenia vylúčené na −100 % sa vypíšu ako stav, nie ako nález.
+
     Navrchu je súhrn: kontrola, stav, počet nálezov a kam ísť ďalej. Kontrola, ktorá zlyhá (napr. výpadok API),
     ostatné nezastaví; v súhrne je „NEPREBEHLA“ a beh skončí kódom 2. Bez nálezu nie je to isté ako
     neprebehnutá kontrola.
@@ -58,6 +63,10 @@ OBMEDZENIA
     - Ponuku slova nad ponukou skupiny nekontroluje: pri automatických stratégiách ponuky ju Google neberie
       do úvahy a pri ručnej CPC je vyššia ponuka slova bežný zámer.
     - Kampane ukončených experimentov sa vynechávajú (experiment_type = BASE).
+    - Kontrola 10 číta úpravy kampaní a zapnutých skupín; úpravy pre publiká hodnotí audience_review.py. Cieľ
+      CPA pozná len pri stratégii nastavenej na kampani, pri portfóliu uvedie násobok bez sumy. Max. konverzie
+      s cieľovou CPA vedie API ako Max. konverzie: tabuľka Googlu pri nich uvádza len −100 %, zmenu cieľa
+      dokumentuje len pri tCPA, preto ich skript radí medzi nepoužité úpravy.
     - Kontrola 8 číta nastavenie účtu a konverzných akcií, nie skutočné hovory: telefón z webu pozná podľa
       kategórie akcie a názvu (tel, telefón, hovor, call). Hovory cez vlastný nástroj klienta bez uploadu do
       Google Ads nevidí; tie over v briefe.
@@ -93,6 +102,13 @@ COUNT_DAYS = 90
 VALUE_SPREAD_RATIO = 5.0      # lacnejšia akcia má hodnotu na konverziu aspoň 5× nižšiu než najdrahšia
 LOW_VALUE_SHARE = 0.2         # a lacnejšie akcie dávajú aspoň 20 % konverzií kampane
 COUNT_MIN_CONV = 5.0          # pod toľko konverzií za okno kampaň nehodnotíme
+# Kontrola 10: stratégie, pri ktorých Google ručné úpravy ponúk nepoužije (zo zariadení len −100 %).
+# Zdroj: support.google.com/google-ads/answer/2732132 (tabuľka úprav podľa stratégie), overené 24. 12. 2026.
+IGNORES_ADJUSTMENTS = {"MAXIMIZE_CONVERSIONS", "MAXIMIZE_CONVERSION_VALUE", "TARGET_ROAS", "TARGET_IMPRESSION_SHARE"}
+STRATEGY_SK = {"MAXIMIZE_CONVERSIONS": "Max. konverzie", "MAXIMIZE_CONVERSION_VALUE": "Max. hodnota",
+               "TARGET_ROAS": "tROAS", "TARGET_CPA": "tCPA", "TARGET_IMPRESSION_SHARE": "cieľový podiel zobrazení"}
+DEVICE_SK = {"MOBILE": "mobil", "DESKTOP": "počítač", "TABLET": "tablet", "CONNECTED_TV": "TV"}
+ADJ_KIND_SK = {"LOCATION": "poloha", "PROXIMITY": "okolie bodu", "AD_SCHEDULE": "čas"}
 
 
 # ---------- výpočty (bez API, testované v tests/test_account_diagnostics.py) ----------
@@ -270,6 +286,51 @@ def count_bidding_findings(campaigns: list[dict]) -> list[dict]:
     return out
 
 
+def adjustment_findings(rows: list[dict]) -> tuple[list[dict], list[str]]:
+    """Úpravy ponúk, ktoré stratégia nepoužíva, a zariadenie, ktoré pri tCPA mení cieľ. Vráti (nálezy, vylúčenia).
+
+    rows: [{"campaign", "strategy", "scope" ("kampaň" alebo názov skupiny), "kind" (DEVICE, LOCATION, PROXIMITY,
+    AD_SCHEDULE), "label" (typ zariadenia), "modifier" (1.2 = +20 %, 0 = −100 %, None = bez úpravy),
+    "target_cpa" (v mene účtu, 0 = nepoznáme)}]. Úpravy pre polohu a čas sa zlúčia do jedného nálezu na kampaň."""
+    pct = lambda m: f"{(m - 1) * 100:+.0f} %".replace("-", "−")
+    found, excluded = [], []
+    other: dict[tuple, list[float]] = defaultdict(list)
+    for r in rows:
+        m, strategy = r.get("modifier"), r["strategy"]
+        smart = strategy in IGNORES_ADJUSTMENTS or strategy == "TARGET_CPA"
+        if m is None or abs(m - 1.0) < 1e-9 or not smart:
+            continue
+        name = STRATEGY_SK[strategy]
+        where = "" if r["scope"] == "kampaň" else f", skupina „{r['scope']}“"
+        if r["kind"] != "DEVICE":
+            other[(r["campaign"], name, r["kind"])].append(m)
+            continue
+        device = DEVICE_SK.get(r["label"], r["label"].lower())
+        if m == 0:
+            excluded.append((r["campaign"], where, device))
+        elif strategy == "TARGET_CPA":
+            target = r.get("target_cpa") or 0
+            money = (f"{target:.2f} → {target * m:.2f}".replace(".", ",") if target else f"cieľ × {m:.2f}".replace(".", ","))
+            found.append({"severity": "STREDNÉ", "campaign": r["campaign"] + where,
+                          "text": f"úprava {pct(m)} pre {device} pri tCPA nemení ponuku, ale cieľ CPA na tomto "
+                                  f"zariadení ({money}). Cieľ v nastavení kampane to neukáže; over, či je to zámer, "
+                                  f"inak úpravu odstráň a rozdiel medzi zariadeniami nechaj na stratégiu"})
+        else:
+            found.append({"severity": "INFO", "campaign": r["campaign"] + where,
+                          "text": f"úprava {pct(m)} pre {device} sa pri stratégii {name} nepoužije (platí len −100 %). "
+                                  f"Neškodí, ale klame toho, kto účet číta, a pri prechode na ručnú CPC sa zapne. "
+                                  f"Navrhni odstrániť"})
+    for (campaign, name, kind), mods in sorted(other.items()):
+        found.append({"severity": "INFO", "campaign": campaign,
+                      "text": f"{len(mods)} úprav ponuky pre {ADJ_KIND_SK.get(kind, kind.lower())} "
+                              f"({pct(min(mods))} až {pct(max(mods))}) sa pri stratégii {name} nepoužije. "
+                              f"Vylúčenie polohy a rozvrh reklám platia ďalej. Navrhni odstrániť"})
+    order = {s: i for i, s in enumerate(SEVERITIES)}
+    whole = {(c, d) for c, w, d in excluded if not w}      # vylúčenie na kampani platí aj pre jej skupiny
+    excluded = sorted({f"{c}{w}: {d}" for c, w, d in excluded if not w or (c, d) not in whole})
+    return sorted(found, key=lambda f: (order[f["severity"]], f["campaign"])), excluded
+
+
 def summary_row(name: str, findings: list[str] | None, next_step: str, error: str = "") -> dict:
     """Riadok súhrnu. `findings` = závažnosti nálezov kontroly; None = kontrola sa vynechala na želanie."""
     if error:
@@ -420,6 +481,40 @@ def fetch_count_campaigns(ga, customer_id: str, prefix: str | None, today: date)
                              "category": row.segments.conversion_action_category.name,
                              "conv": row.metrics.conversions, "value": row.metrics.conversions_value})
     return list(camps.values())
+
+
+def fetch_adjustments(ga, customer_id: str, prefix: str | None) -> list[dict]:
+    """Úpravy ponúk bežiacich kampaní (zariadenie, poloha, čas) a zapnutých skupín (zariadenie)."""
+    out = []
+
+    def modifier(msg):
+        return msg.bid_modifier if msg._pb.HasField("bid_modifier") else None   # nenastavené ≠ 0 (−100 %)
+
+    base = "campaign.name, campaign.status, campaign.experiment_type, campaign.bidding_strategy_type, " \
+           "campaign.target_cpa.target_cpa_micros"
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT {base}, campaign_criterion.type, campaign_criterion.negative, campaign_criterion.bid_modifier,
+                   campaign_criterion.device.type
+            FROM campaign_criterion
+            WHERE {LIVE} AND campaign_criterion.type IN ('LOCATION', 'PROXIMITY', 'AD_SCHEDULE', 'DEVICE')
+              AND campaign_criterion.negative = FALSE"""):
+        if prefix and not row.campaign.name.startswith(prefix):
+            continue
+        c = row.campaign_criterion
+        out.append({"campaign": row.campaign.name, "strategy": row.campaign.bidding_strategy_type.name,
+                    "scope": "kampaň", "kind": c.type_.name, "label": c.device.type_.name, "modifier": modifier(c),
+                    "target_cpa": row.campaign.target_cpa.target_cpa_micros / 1e6})
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT {base}, ad_group.name, ad_group.status, ad_group_bid_modifier.device.type,
+                   ad_group_bid_modifier.bid_modifier
+            FROM ad_group_bid_modifier WHERE {LIVE} AND ad_group.status = 'ENABLED'"""):
+        m = row.ad_group_bid_modifier
+        if (prefix and not row.campaign.name.startswith(prefix)) or m.device.type_.name in ("UNSPECIFIED", "UNKNOWN"):
+            continue
+        out.append({"campaign": row.campaign.name, "strategy": row.campaign.bidding_strategy_type.name,
+                    "scope": row.ad_group.name, "kind": "DEVICE", "label": m.device.type_.name, "modifier": modifier(m),
+                    "target_cpa": row.campaign.target_cpa.target_cpa_micros / 1e6})
+    return out
 
 
 # ---------- kontroly: každá vráti (závažnosti nálezov, riadky markdownu) ----------
@@ -586,6 +681,19 @@ def check_count_bidding(ga, customer_id, prefix, top, today):
     return [f["severity"] for f in found], lines
 
 
+def check_adjustments(ga, customer_id, prefix, top):
+    rows = fetch_adjustments(ga, customer_id, prefix)
+    found, excluded = adjustment_findings(rows)
+    lines = [f"- **{f['severity']}** · {f['campaign']}: {f['text']}" for f in found[:top]]
+    if len(found) > top:
+        lines.append(f"- … a ďalších {len(found) - top}")
+    lines.append(f"\nPrečítaných {len(rows)} riadkov úprav (zariadenie, poloha, čas). Zariadenia vylúčené na −100 %: "
+                 + ("; ".join(excluded[:top]) + (f" a ďalších {len(excluded) - top}" if len(excluded) > top else "")
+                    if excluded else "žiadne")
+                 + ". Vylúčenie platí pri každej stratégii; over, či je zámer zapísaný v briefe.")
+    return [f["severity"] for f in found], lines
+
+
 # ---------- výpis ----------
 
 def main() -> int:
@@ -640,6 +748,8 @@ def main() -> int:
          lambda: check_calls(ga, customer_id, args.top, args.client)),
         ("9. Bidding na počet pri rôznych hodnotách", "audit 7.1 a 7.2, `/bidding-strategy-selector`",
          lambda: check_count_bidding(ga, customer_id, prefix, args.top, today)),
+        ("10. Úpravy ponúk a stratégia", "audit 8.13; odstránenie úpravy po schválení",
+         lambda: check_adjustments(ga, customer_id, prefix, args.top)),
     ]
     summary, sections, failed = [], [], 0
     for name, next_step, run in checks:

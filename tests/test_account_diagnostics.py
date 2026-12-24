@@ -71,6 +71,57 @@ class Suhrn(unittest.TestCase):
         self.assertEqual(ad.worst([]), "")
 
 
+class UpravyPonuk(unittest.TestCase):
+    """Kontrola 10: čo stratégia s úpravou ponuky spraví (pomoc Google Ads, tabuľka úprav podľa stratégie)."""
+
+    @staticmethod
+    def row(strategy, modifier, kind="DEVICE", label="MOBILE", scope="kampaň", target=0.0):
+        return {"campaign": "K", "strategy": strategy, "scope": scope, "kind": kind, "label": label,
+                "modifier": modifier, "target_cpa": target}
+
+    def test_tcpa_zariadenie_meni_ciel(self):
+        found, excluded = ad.adjustment_findings([self.row("TARGET_CPA", 1.4, target=10.0)])
+        self.assertEqual([f["severity"] for f in found], ["STREDNÉ"])
+        self.assertIn("10,00 → 14,00", found[0]["text"])
+        self.assertIn("+40 %", found[0]["text"])
+        self.assertEqual(excluded, [])
+
+    def test_tcpa_portfolio_bez_sumy(self):
+        found, _ = ad.adjustment_findings([self.row("TARGET_CPA", 0.8)])
+        self.assertIn("cieľ × 0,80", found[0]["text"])
+        self.assertIn("−20 %", found[0]["text"])
+
+    def test_smart_bidding_upravu_nepouzije(self):
+        found, _ = ad.adjustment_findings([self.row("MAXIMIZE_CONVERSION_VALUE", 0.8, scope="Skupina A"),
+                                           self.row("TARGET_IMPRESSION_SHARE", 1.2)])
+        self.assertEqual([f["severity"] for f in found], ["INFO", "INFO"])
+        self.assertTrue(any("skupina „Skupina A“" in f["campaign"] for f in found))
+
+    def test_vylucenie_zariadenia_nie_je_nalez(self):
+        found, excluded = ad.adjustment_findings([self.row("TARGET_ROAS", 0.0, label="TABLET"),
+                                                  self.row("TARGET_CPA", 0.0, label="CONNECTED_TV")])
+        self.assertEqual(found, [])
+        self.assertEqual(excluded, ["K: TV", "K: tablet"])
+
+    def test_vylucenie_na_kampani_sa_za_skupiny_neopakuje(self):
+        _, excluded = ad.adjustment_findings([self.row("TARGET_ROAS", 0.0, label="TABLET"),
+                                              self.row("TARGET_ROAS", 0.0, label="TABLET", scope="Skupina A"),
+                                              self.row("TARGET_ROAS", 0.0, label="MOBILE", scope="Skupina A")])
+        self.assertEqual(excluded, ["K, skupina „Skupina A“: mobil", "K: tablet"])
+
+    def test_poloha_a_cas_sa_zlucia_na_kampan(self):
+        found, _ = ad.adjustment_findings([self.row("TARGET_CPA", 1.2, kind="LOCATION", label="UNSPECIFIED"),
+                                           self.row("TARGET_CPA", 0.7, kind="LOCATION", label="UNSPECIFIED"),
+                                           self.row("TARGET_ROAS", 1.1, kind="AD_SCHEDULE", label="UNSPECIFIED")])
+        self.assertEqual(len(found), 2)
+        self.assertTrue(any("2 úprav ponuky pre poloha" in f["text"] and "−30 % až +20 %" in f["text"] for f in found))
+
+    def test_rucna_cpc_max_kliknutia_a_bez_upravy_bez_nalezu(self):
+        rows = [self.row("MANUAL_CPC", 0.5), self.row("TARGET_SPEND", 1.3), self.row("TARGET_ROAS", None),
+                self.row("TARGET_ROAS", 1.0), self.row("MANUAL_CPC", 0.0)]
+        self.assertEqual(ad.adjustment_findings(rows), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()
 

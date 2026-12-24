@@ -384,6 +384,37 @@ Rozšírený pohľad z e-commerce na väčších trhoch; **orientačne, nestojí
 - Čakanie 50 konverzií medzi zmenami cieľa sme prevzali s naším stropom 30 dní a minimom 14 (7 pri 100+ konverziách)
   dní (`budget_advisor.py`, playbook `bidding-strategy-selector`). Zmena rozpočtu ostáva na 14 / 7 dňoch.
 
+### Úpravy ponúk pri automatických stratégiách: čo Google použije a čo nie (pomoc Google Ads, 2026-12)
+
+**Zdroj:** pomoc Google Ads, [About bid adjustments](https://support.google.com/google-ads/answer/2732132),
+[About Target CPA bidding](https://support.google.com/google-ads/answer/6268632),
+[About Target ROAS bidding](https://support.google.com/google-ads/answer/6268637); prečítané 24. 12. 2026. Na rozdiel
+od zvyšku destilátu to nie je názor autora, ale dokumentované správanie; pravidlá sa menia, pred radou over znova.
+
+| Stratégia | Zariadenie | Poloha, čas, publikum |
+|---|---|---|
+| Ručná CPC, Max. kliknutia | úprava ponuky platí | platí |
+| tCPA | **mení cieľ CPA na zariadení, nie ponuku**; −100 % vylúči | nepoužije sa |
+| tROAS, Max. konverzie, Max. hodnota | len −100 % (vylúčenie) | nepoužije sa |
+| Cieľový podiel zobrazení | len −100 % | nepoužije sa |
+
+- **tCPA a zariadenie:** +40 % pre mobil pri cieli 10 € znamená cieľ 14 € na mobile. Google úpravy započíta do
+  priemernej cieľovej CPA, takže skutočný cieľ kampane je iný než číslo v nastavení. Je to jediná ručná páka na
+  zariadenie pri Smart Biddingu, ale skrytá: do briefu alebo logu ju zapíš, inak ju nástupca nenájde.
+- **Úpravy netreba mazať kvôli funkcii** (Google: „They just won't be used“), no mŕtva úprava klame čitateľa účtu
+  a pri prechode na ručnú CPC sa zapne. Preto ju v audite navrhujeme odstrániť (nízka priorita).
+- **Rozvrh reklám a vylúčenia platia pri každej stratégii.** Úprava „+20 % v sobotu“ sa nepoužije, rozvrh áno.
+- **Kampaň −100 % na zariadení prebíja skupinu:** úprava skupiny pre to isté zariadenie sa nepoužije.
+- **Neoverené:** v praxi sa uvádza, že zariadenie na −100 % začne míňať, keď sa nastaví iná úprava. V pomoci
+  Googlu to nie je; neber to ako pravidlo, kým to neuvidíš v účte.
+- Max. konverzie s cieľovou CPA: tabuľka Googlu uvádza pri Max. konverziách len −100 %, zmenu cieľa dokumentuje pri
+  tCPA. Či sa úprava zariadenia použije aj tu, z pomoci jasné nie je; pri náleze over v rozhraní.
+
+**SK/CZ a naše mantinely:**
+- Kontrola je v `scripts/account_diagnostics.py` (kontrola 10) a v audite, krok 8.13.
+- Pri malých objemoch delenie podľa zariadenia zvyčajne nič nenájde (audit 8.13). Úpravu
+  cieľa cez zariadenie pri tCPA preto nenavrhuj bez dát kampane za 90 dní a bez súhlasu; je to zmena cieľa.
+
 ### Bod zvratu z CM2, nie z hrubej marže; Black Friday po krokoch rebríka
 
 - **Rebrík marže:** čisté tržby (bez DPH, vratiek, storien) → CM1 (− nákupná cena) → CM2 (− náklady na objednávku:

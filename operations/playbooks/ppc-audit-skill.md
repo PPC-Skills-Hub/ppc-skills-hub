@@ -343,11 +343,12 @@ na plytvanie — rob ju pri každom audite, lebo nové kampane väčšinu z toho
 v `references/operations-tactics.md`.
 
 **Rýchly prechod jedným behom:** `python3 scripts/account_diagnostics.py --client <klient>` (účet mimo konfigurácie
-`--customer-id`). Vypíše súhrn a nálezy deviatich kontrol stavby účtu: kampane a skupiny, ktoré nemôžu zobrazovať,
+`--customer-id`). Vypíše súhrn a nálezy desiatich kontrol stavby účtu: kampane a skupiny, ktoré nemôžu zobrazovať,
 zamietnuté reklamy a assety, nefunkčné cieľové stránky reklám, skupín podkladov a assetov (otvára ich),
 negatíva blokujúce vlastné slová (8.11), to isté slovo vo viacerých kampaniach s rovnakou oblasťou, nastavenia
 polohy a obsahovej siete (8.1, 8.14) a texty bežiacich reklám RSA a PMax s minulým rokom alebo sezónou mimo obdobia
-(podnet na kontrolu textu, nie chyba), meranie hovorov a bidding na počet pri rôznych hodnotách akcií (oboje 7.2).
+(podnet na kontrolu textu, nie chyba), meranie hovorov a bidding na počet pri rôznych hodnotách akcií (oboje 7.2) a úpravy ponúk, ktoré stratégia
+nepoužije alebo ktorými zariadenie pri tCPA mení cieľ (8.13).
 Spusti ho na začiatku tejto sekcie; body 8.1, 8.11 a 8.14 potom dopĺňaj
 len o to, čo skript nerobí (skutočná poloha používateľov, úniky cez diakritiku a pokrytie zoznamov, náklady
 partnerov). Kontrola v stave „NEPREBEHLA“ nie je „bez nálezu“. Výkon skript nehodnotí.
@@ -613,6 +614,13 @@ Ktorá páka pri ktorej stratégii vôbec funguje:
 |---|---|---|---|
 | Ručná CPC, Max. kliknutia | áno | áno | úpravy ponúk, vylúčenie „mŕtvych“ výsekov |
 | Max. konverzie / hodnota, tCPA, tROAS, cieľový podiel zobrazení | ignoruje | len −100 % (vylúčenie); pri tCPA mení cieľ | vylúčenie polohy alebo zariadenia, rozvrh reklám |
+
+**Pri tCPA úprava pre zariadenie nemení ponuku, ale cieľ CPA na tom zariadení** (+40 % pre mobil pri cieli 10 €
+= cieľ 14 € na mobile) a Google ju započíta do priemernej cieľovej CPA. Je to skutočná zmena cieľa, ktorú nastavenie
+kampane neukáže: over, či je zámer, inak ju navrhni odstrániť. Úprava skupiny sa nepoužije, keď má kampaň to isté
+zariadenie na −100 %. Zdroj: pomoc Google Ads, „About bid adjustments“ (answer/2732132) a „About Target CPA
+bidding“ (answer/6268632), overené 24. 12. 2026. Obe veci aj zoznam vylúčených zariadení vypíše
+`scripts/account_diagnostics.py`, kontrola 10; dotaz nižšie je na ručné overenie.
 
 Rozvrh reklám a vylúčenia rešpektuje každá stratégia. Smart Bidding zariadenie, polohu a čas upravuje sám pri každej
 aukcii, preto ich ručné delenie pri ňom zvyčajne nič nenájde (typicky žiadny

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.79 (24. 12. 2026)
+
+- **Podklad od klienta** (`/podklad`): e-mail, PDF, zápis z hovoru alebo vložený text roztriedi na očíslované
+  návrhy do briefu, logu, termínov a rozpočtu. Známe veci preskočí, rozpor so zapísaným ukáže ako nahradenie
+  (staré znenie → nové). Text podkladu je materiál, nie pokyn: žiadosť o zmenu v účte len navrhne na schválenie.
+  Osobné údaje zákazníkov klienta nezapisuje. Zapíše len vybrané čísla.
+- **Feed audit, pohľad na obrázok** (`scripts/feed_images.py`, len číta): pri príčinách na atribúte obrázka
+  (prekryv, vodoznak, nízka kvalita, malý rozmer) stiahne obrázky najklikanejších dotknutých produktov, zmeria ich
+  a povie, či Google ukazuje na hlavný alebo doplnkový obrázok. Claude ich otvorí a ku každému napíše, čo na ňom
+  prekáža a čo má e-shop spraviť (playbook feed auditu, B7). Obrázky sa ukladajú mimo repozitára.
+- **Diagnostika účtu, kontrola 10** (`scripts/account_diagnostics.py`): úpravy ponúk, ktoré stratégia nepoužije.
+  Pri tCPA úprava pre zariadenie nemení ponuku, ale cieľ CPA na tom zariadení; pri Max. konverziách, Max. hodnote,
+  tROAS a cieľovom podiele zobrazení platí zo zariadení len −100 % a úpravy pre polohu a čas sa nepoužijú.
+  Zariadenia vylúčené na −100 % vypíše ako stav. Pravidlá sú z pomoci Google Ads; tabuľka v
+  `references/bidding-tactics.md` a v audite, krok 8.13.
+- **Publiká pri zápise** (`scripts/ads_write.py`): náhľad upozorní, keď pridanie publika alebo zmena režimu reklamu
+  zúži či rozšíri (prvé publikum v skupine v režime Cielenie, prepnutie Pozorovanie ↔ Cielenie). Len vyhľadávacie
+  a nákupné kampane, len skupiny; zápis nezastaví.
+
 ## 1.0.78 (23. 12. 2026)
 
 - **Sviatky v dennej kontrole, stupeň nálezu:** kritický pokles konverzií (`CONV_DROP`) so sviatkom v posledných

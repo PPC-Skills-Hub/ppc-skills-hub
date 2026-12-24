@@ -68,6 +68,11 @@ vylúčenie. Bez neho by skupina nemala komu ukazovať: hodnotí sa ako kampaň 
 | Úprava ponuky pre publikum pri Smart Biddingu alebo cieľovom podiele zobrazení | ⚠️ mŕtve nastavenie, Google ju ignoruje |
 | Drahý alebo silný segment | uvedený s číslami, na sledovanie |
 
+**Pri zápise** (pridanie segmentu, zmena režimu) náhľad `ads_write.py` sám upozorní, keď zmena reklamu zúži alebo
+rozšíri: prvé publikum v skupine v režime Cielenie (reklamu uvidia len ľudia z neho), prepnutie Pozorovanie →
+Cielenie a opačne. Upozornenie zápis nezastaví; povedz ho pri návrhu a rozhodnutie nechaj na schvaľujúcom. Segmenty
+na dáta pridávaj vždy v Pozorovaní. Publiká na úrovni kampane náhľad nečíta, tie over v `audience_review.py`.
+
 Pri lead gene na Max. kliknutiach s malým objemom pridanie segmentov v pozorovaní slúži na dáta,
 nie na okamžitú zmenu výkonu; navrhni ho ako nízku prioritu.
 
