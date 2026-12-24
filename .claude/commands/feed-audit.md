@@ -16,6 +16,9 @@ Audit feedu pre klienta $ARGUMENTS.
 5a. **Doplnkovo** (ak je Ads): top vyhľadávacie výrazy Shopping/PMax kampaní za 30 dní (`search_term_view`, resp. `campaign_search_term_insight` pre PMax) na porovnanie s titulkami.
 6. Prečítaj `operations/frameworks/core-ppc-reasoning.md` a `operations/playbooks/feed-audit-skill.md` a vyhodnoť dáta podľa playbooku. Titulky a custom labels konzultuj so skillom `google-ads-standard-shopping-campaigns`.
 7. **Výstup** ulož do `clients/<klient>/reports/YYYY-MM-DD_<klient>_feed-audit.md` (priečinok vytvor, ak neexistuje).
+7a. **Konverzačné atribúty (AI Mode):** v reporte len ako možnosť podľa playbooku, sekcia C. Riadky doplnkového feedu
+   pripraví `python3 scripts/feed_conversational.py --client <klient> --popularity --variants [--input podklad.csv]`,
+   až keď sa pre ne používateľ rozhodne; pred tým over stav AI Mode na trhu klienta (playbook, sekcia C).
 8. **Log:** kľúčové zistenia stručne navrch do `clients/<klient>/log.md` (sekcia „Poznámky z weekly checkov / auditov“, s odkazom na report). Ak MC ID ešte nie je v briefe, doplň ho do sekcie Tracking.
 9. **Overenie opravy:** keď používateľ potvrdí opravu ⛔ príčiny, zapíš dva termíny podľa playbooku, sekcia B4
    (`feed_audit.py --verify <kód>` o 1–3 dni a s `--fix-date` po prvom celom týždni). Súbor

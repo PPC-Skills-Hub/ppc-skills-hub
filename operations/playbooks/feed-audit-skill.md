@@ -215,6 +215,22 @@ vo všetkých krajinách. Schválenie produktu ani reklamy neovplyvnia. Skript u
 - **Postup:** doplnkový feed v Google Sheets (ID produktu + nový atribút), primárny feed sa nemení. Začni produktmi
   s najväčšími predajmi, odpovede ber z webu klienta a nechaj ich klientovi potvrdiť: nepravdivý údaj Google
   považuje za zavádzajúce tvrdenie.
+- **Riadky pripraví `scripts/feed_conversational.py`** (len číta, výstup je CSV pre hárok):
+  - `--popularity` spočíta `popularity_rank` ako poradie predajnosti v kategórii z predaných kusov (GA4, všetky
+    kanály; bez GA4 konverzie Shoppingu a PMax). Produkt bez predaja hodnotu nedostane. Pri malých objemoch ber
+    radšej `--days 90` a povedz, koľko produktov predaj malo.
+  - `--variants` navrhne `item_group_title` (spoločný začiatok titulkov) a `variant_option` z atribútov, ktoré sa
+    v skupine líšia. Je to návrh na kontrolu: os, ktorá je len v titulku (šírka, odtieň), doplň cez podklad.
+  - `--input podklad.csv` (`id,attribute,value1,value2,value3`) zvaliduje otázky a odpovede, PDF odkazy, súvisiace
+    produkty a ručne zadané varianty: limity Googlu, cena a dátum v odpovedi, PDF, existencia súvisiaceho produktu vo
+    feede, rovnaké osi v skupine. Vyradené riadky vypíše s dôvodom. `--check-links` PDF odkazy aj otvorí.
+  - Hodnoty zapíše v tvare pre Sheets (`otázka:odpoveď`, `vzťah:typ:identifikátor`, `os:hodnota`, viac hodnôt čiarkou,
+    čiarka a dvojbodka vnútri textu so spätnou lomkou). Formát je z pomoci Merchant Center, prečítaný 24. 12. 2026.
+  - Texty otázok a odpovedí skript nepíše. Napíš ich z webu klienta (stránka produktu, FAQ, návody), ulož ako
+    podklad a nechaj klientovi potvrdiť skôr, než pôjdu do Sheetu. Keď má produkt PDF s tými istými informáciami,
+    daj radšej `document_link`: Google si otázky z dokumentu vytiahne sám.
+  - CSV do Sheetu a pripojenie v Merchant Center podľa skillu `google-ads-standard-shopping-campaigns`, „Doplnkový
+    feed v Google Sheets“. Hárok pre MC má len `id` a tieto stĺpce.
 
 ### D. Titulky
 Pravidlá a vzorce sú v skille **`google-ads-standard-shopping-campaigns`**, sekcia „Product Titles“. Nekopíruj ich sem, odkáž na ne. Tu vyhodnoť:

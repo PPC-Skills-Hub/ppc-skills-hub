@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.82 (24. 12. 2026)
+
+- **Konverzačné atribúty do doplnkového feedu** (`scripts/feed_conversational.py`, len číta): pripraví CSV pre
+  hárok doplnkového feedu s atribútmi pre AI Mode. `--popularity` spočíta `popularity_rank` ako poradie predajnosti
+  v kategórii z predaných kusov (GA4, inak konverzie Shoppingu a PMax), `--variants` navrhne `item_group_title`
+  a `variant_option` pri skupinách variantov, `--input podklad.csv` zvaliduje otázky a odpovede, PDF odkazy,
+  súvisiace produkty a ručne zadané varianty oproti limitom Googlu (bez cien a dátumov, len PDF, produkt musí byť
+  vo feede, rovnaké osi v skupine) a vyradené riadky vypíše s dôvodom. Hodnoty zapíše v tvare pre Google Sheets.
+  Texty odpovedí nepíše ani nepotvrdzuje; do Merchant Center nič nezapisuje.
+- Playbook feed auditu (sekcia C), príkaz `/feed-audit`, skill Shoppingu a poznámky k API odkazujú na skript.
+
 ## 1.0.81 (24. 12. 2026)
 
 - **AI Max ako hotová operácia** (`scripts/ads_ops.py ai-max`): `--on` zapne len rozširovanie dopytov a texty aj

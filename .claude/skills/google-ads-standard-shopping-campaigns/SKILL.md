@@ -115,6 +115,10 @@ k primárnemu feedu používateľ (service account má v MC len čítanie).
 V pokynoch pre používateľa alebo klienta vždy uveď kroky 1 a 4 až 6. Pripojenie je samostatné rozhodnutie až po tom, čo
 návrhy titulkov schváli používateľ alebo klient.
 
+- **Konverzačné atribúty pre AI Mode** (`question_and_answer`, `document_link`, `related_product`, `popularity_rank`,
+  `item_group_title`, `variant_option`) idú tým istým doplnkovým feedom. Riadky v správnom zápise pripraví
+  `scripts/feed_conversational.py`; kedy to má zmysel, hovorí `operations/playbooks/feed-audit-skill.md`, sekcia C.
+
 - **Hárok pre MC drž oddelene od analýzy.** MC číta jeden hárok so stĺpcami `id` a menenými atribútmi. Podklady
   (pôvodný titulok, chýbajúce slová, kliky, zdôvodnenie) patria do iného súboru alebo aspoň iného hárka; ak by Sheet
   musel byť zdieľaný širšie („každý s odkazom“), predajné čísla v ňom nesmú byť.
