@@ -214,8 +214,10 @@ def node_counts(nodes: list[dict], products: dict[str, dict]) -> dict[str, int]:
 
 
 def signature(nodes: list[dict]) -> set[tuple]:
-    """Strom ako množina (cesta rozmerov, druh uzla): na porovnanie plánu so stavom po zápise."""
-    return {(tuple(n["dim"] for n in chain(nodes, node)), node["kind"]) for node in nodes}
+    """Strom ako množina (cesta rozmerov, druh uzla, ponuka zahrnutej jednotky): na porovnanie plánu so stavom
+    po zápise. Ponuka rozdelenia a vylúčenej jednotky sa neporovnáva, Google ju nepoužíva."""
+    return {(tuple(n["dim"] for n in chain(nodes, node)), node["kind"], node["bid"] if node["kind"] == "in" else 0)
+            for node in nodes}
 
 
 def render(nodes: list[dict], counts: dict[str, int] | None = None, unit_limit: int = 12, money=None) -> list[str]:
@@ -424,12 +426,18 @@ def catalog(search, merchant_id: int | str, feed_label: str = "") -> dict[str, d
         if feed_label and p.feed_label.lower() != feed_label.lower():
             continue
         types = [getattr(p, f"product_type_level{i}").lower() for i in range(1, 6)]
-        out.setdefault(p.item_id.lower(), {
-            "item_id": p.item_id.lower(), "title": p.title, "brand": p.brand.lower(),
+        entry = out.setdefault(p.item_id.lower(), {
+            "item_id": p.item_id.lower(), "title": p.title, "brand": p.brand.lower(), "feed_labels": set(),
             "types": types, "categories": [getattr(p, f"category_level{i}").rsplit("~", 1)[-1] for i in range(1, 6)],
             "labels": [getattr(p, f"custom_attribute{i}").lower() for i in range(5)],
             "condition": p.condition.name.lower(), "channel": p.channel.name.lower()})
+        entry["feed_labels"].add(p.feed_label.lower())
     return out
+
+
+def in_feed(product: dict, feed_label: str) -> bool:
+    """Patrí produkt do katalógu kampane? Kampaň bez feed labelu berie celý Merchant Center, inak len svoj label."""
+    return not feed_label or feed_label.lower() in product.get("feed_labels", ())
 
 
 def set_case(case_value, node: dict) -> None:

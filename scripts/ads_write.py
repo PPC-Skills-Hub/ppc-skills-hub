@@ -495,6 +495,7 @@ class WriteRun:
         self.label = label
         self.known_accounts = known_accounts    # None = načíta sa z konfigurácie pri execute(); testy ho podávajú
         self.log_dir = log_dir
+        self.written = False                    # True od chvíle, keď Google zápis prijal (aj keby potom niečo zlyhalo)
         self.hints: list[str] = []              # popisy operácií v tom istom poradí (názvy kampaní pre kontrolu briefu)
         self.client = client or self._client(login_customer_id or os.environ["GOOGLE_ADS_CUSTOMER_ID"])
 
@@ -615,6 +616,7 @@ class WriteRun:
         if not self.apply:
             print("Náhľad OK (validate_only), nič nezapísané. Spusti s --apply.")
             return []
+        self.written = True
 
         results = []
         for info, r in zip(infos, response.mutate_operation_responses):

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.89 (25. 12. 2026)
+
+- **Chyba po prijatom zápise** (`scripts/ads_ops.py`): keď Google zmenu prijme a zlyhá až krok po nej (napr. čítanie
+  stromu na overenie), operácia povie „zápis prebehol, nespúšťaj znova“, nie „Google zmenu odmietol“.
+- **Prekrytie produktov pri strome** berie do úvahy feed label porovnávanej kampane: pri viacerých krajinách
+  v jednom Merchant Center už nehlási produkt z iného trhu.
+- **Kontrola stromu po zápise** porovnáva aj ponuky nových zahrnutých jednotiek, nielen tvar stromu.
+- **Verdikt vo fronte** sa ukladá aj s dátumom vyhodnotenia a ďalším krokom.
+
 ## 1.0.88 (25. 12. 2026)
 
 - **Očakávanie pri návrhu zmeny** (`scripts/pending_changes.py add … --expect`): návrh denného rozpočtu a cieľa

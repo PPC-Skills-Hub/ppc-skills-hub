@@ -412,5 +412,45 @@ class SkupinaARsa(unittest.TestCase):
         self.assertEqual((a.campaign_id, a.enabled, a.match, a.rsa_file), (["1"], False, "phrase", None))
 
 
+class ChybaPoZapise(unittest.TestCase):
+    """Chyba po prijatom zápise sa nesmie hlásiť ako „nič nezapísané“: používateľ by zmenu zopakoval."""
+
+    def run_main(self, written, exc):
+        import contextlib
+        import io
+
+        class Run:
+            pass
+
+        def func(args):
+            run = Run()
+            run.written = written
+            ops.RUNS.append(run)
+            raise exc
+
+        parser = mock.Mock()
+        parser.parse_args.return_value = mock.Mock(func=func)
+        out = io.StringIO()
+        with mock.patch.object(ops, "build_parser", lambda: parser), contextlib.redirect_stdout(out):
+            code = ops.main([])
+        return code, out.getvalue()
+
+    def test_citanie_po_zapise_zlyhalo(self):
+        code, text = self.run_main(True, RuntimeError("spojenie spadlo"))
+        self.assertEqual(code, 1)
+        self.assertIn("ZÁPIS PREBEHOL", text)
+        self.assertIn("NESPÚŠŤAJ znova --apply", text)
+        self.assertNotIn("nič nezapísané", text)
+        code, text = self.run_main(True, ops.Stop("strom nesedí"))
+        self.assertIn("ZÁPIS PREBEHOL", text)
+        self.assertNotIn("nič neodoslané", text)
+
+    def test_chyba_pred_zapisom_ostava_ako_bola(self):
+        code, text = self.run_main(False, ops.Stop("zlý vstup"))
+        self.assertIn("ZASTAVENÉ, nič neodoslané: zlý vstup", text)
+        with self.assertRaises(RuntimeError):
+            self.run_main(False, RuntimeError("chyba v kóde"))
+
+
 if __name__ == "__main__":
     unittest.main()

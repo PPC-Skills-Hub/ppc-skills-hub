@@ -107,7 +107,7 @@ OBMEDZENIA
       nevytvára. Počty a zoznamy produktov sú z katalógu účtu (`shopping_product`) bez ohľadu na to, či je produkt
       schválený a skladom; hodnota, ktorá nesedí na žiadny produkt, je upozornenie, nie zastavenie. Filter produktov
       na úrovni kampane (inventory filter) model nepozná. Prekrytie hovorí len to, že produkt zahŕňa aj iná zapnutá
-      skupina toho istého Merchant Center, nie ktorá kampaň v aukcii vyhrá. Pri ručnom CPC musí mať nová zahrnutá
+      skupina toho istého Merchant Center a feed labelu, nie ktorá kampaň v aukcii vyhrá. Pri ručnom CPC musí mať nová zahrnutá
       jednotka ponuku (--bid, v mene účtu), ak ju nemá po kom zdediť. Demand Gen s feedom má strom na skupine ako
       Shopping; operácia ho prijme, na živom účte je preň neoverená.
     - skupina: len vyhľadávacia kampaň (skupina Shoppingu potrebuje strom produktov, PMax má skupiny podkladov).
@@ -177,6 +177,9 @@ PAGE_LABEL_MAX = 80
 
 class Stop(Exception):
     """Dôvod, prečo operáciu nespustiť; vypíše sa a nič sa neodošle."""
+
+
+RUNS: list = []      # behy zápisu tohto spustenia: podľa nich main() vie, či chyba prišla pred zápisom alebo po ňom
 
 
 # ---------- čisté pomocníky (bez API, testované v tests/test_ads_ops.py) ----------
@@ -458,7 +461,9 @@ def make_run(args, purpose: str, **allow):
     kwargs = {"apply": args.apply, "login_customer_id": str(account.get("login_customer_id") or "") or None, **allow}
     if args.no_label:
         kwargs["label"] = False
-    return ads_write.WriteRun(args.client, str(account["customer_id"]), text, **kwargs)
+    run = ads_write.WriteRun(args.client, str(account["customer_id"]), text, **kwargs)
+    RUNS.append(run)
+    return run
 
 
 def ids_sql(ids: list[str]) -> str:
@@ -966,6 +971,8 @@ def op_ai_max(args) -> int:
 
 
 TREE_LIST = 15            # koľko produktov vypíše náhľad zmeny stromu v každom smere
+AFTER_WRITE = ("Zmena v účte je (záznam v operations/api-zapisy/), overenie po nej nedobehlo. NESPÚŠŤAJ znova --apply: "
+               "over stav v účte výpisom alebo v rozhraní.")
 
 
 def _tree_ops(run, pmax: bool, group_rn: str, group_id: str, plan: dict) -> list:
@@ -1007,9 +1014,10 @@ def _tree_overlap(run, pmax: bool, group_id: str, merchant: int, products: dict,
     """V ktorých iných zapnutých skupinách toho istého Merchant Center sú novo zahrnuté produkty už zahrnuté."""
     import product_tree as pt
     live = "campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE'"
-    same_mc = {str(r.campaign.id) for r in run._search(
-        "SELECT campaign.id, campaign.status, campaign.experiment_type, campaign.shopping_setting.merchant_id "
-        f"FROM campaign WHERE {live} AND campaign.shopping_setting.merchant_id = {int(merchant)}")}
+    same_mc = {str(r.campaign.id): r.campaign.shopping_setting.feed_label for r in run._search(
+        "SELECT campaign.id, campaign.status, campaign.experiment_type, campaign.shopping_setting.merchant_id, "
+        f"campaign.shopping_setting.feed_label FROM campaign WHERE {live} "
+        f"AND campaign.shopping_setting.merchant_id = {int(merchant)}")}
     lines = []
     for other_pmax, group in ((False, "ad_group"), (True, "asset_group")):
         trees = pt.read_trees(run._search, other_pmax, f"{live} AND {group}.status = 'ENABLED'")
@@ -1019,7 +1027,8 @@ def _tree_overlap(run, pmax: bool, group_id: str, merchant: int, products: dict,
         for gid, tree in trees.items():
             if (other_pmax == pmax and gid == group_id) or campaign_of.get(gid) not in same_mc:
                 continue
-            hit = added & pt.included(tree["nodes"], {i: products[i] for i in added})
+            label = same_mc[campaign_of[gid]]              # iný feed label = iný katalóg, produkt tam nebeží
+            hit = added & pt.included(tree["nodes"], {i: products[i] for i in added if pt.in_feed(products[i], label)})
             if hit:
                 lines.append((len(hit), f"{tree['campaign']} › {tree['name']} ({'PMax' if other_pmax else 'Shopping'}): "
                                         f"{len(hit)} z {len(added)}"))
@@ -1474,13 +1483,24 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    del RUNS[:]
     try:
         return args.func(args)
     except Stop as stop:
+        if any(r.written for r in RUNS):
+            print(f"ZÁPIS PREBEHOL, krok po ňom sa zastavil: {stop}\n{AFTER_WRITE}")
+            return 1
         print(f"ZASTAVENÉ, nič neodoslané: {stop}")
         return 1
     except Exception as exc:
-        if type(exc).__name__ != "GoogleAdsException":
+        google = type(exc).__name__ == "GoogleAdsException"
+        if any(r.written for r in RUNS):                      # účet je zmenený: chyba je z kroku po zápise
+            print(f"ZÁPIS PREBEHOL, krok po ňom zlyhal ({type(exc).__name__}):")
+            for line in (google_errors(exc) if google else [str(exc)[:300]]):
+                print(f"  - {line}")
+            print(AFTER_WRITE)
+            return 1
+        if not google:
             raise
         print("GOOGLE ZMENU ODMIETOL, nič nezapísané:")      # požiadavka je jedna, prejde celá alebo nič
         for line in google_errors(exc):

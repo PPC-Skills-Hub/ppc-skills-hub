@@ -152,5 +152,19 @@ class PlanZmeny(unittest.TestCase):
         self.assertNotEqual(pt.signature(plan["after"]), pt.signature(TREE))
 
 
+class PonukyAKatalog(unittest.TestCase):
+    def test_podpis_rozlisi_ponuku_zahrnutej_jednotky(self):
+        other = [dict(n, bid=120) if n["id"] == "7" else n for n in TREE]
+        self.assertNotEqual(pt.signature(TREE), pt.signature(other))
+        ignored = [dict(n, bid=50) if n["id"] in ("2", "6") else n for n in TREE]      # rozdelenie a vylúčená jednotka
+        self.assertEqual(pt.signature(TREE), pt.signature(ignored))
+
+    def test_produkt_patri_len_do_kampane_so_svojim_feed_labelom(self):
+        sk = dict(product("a1"), feed_labels={"sk"})
+        self.assertTrue(pt.in_feed(sk, ""))            # kampaň bez labelu berie celý Merchant Center
+        self.assertTrue(pt.in_feed(sk, "SK"))
+        self.assertFalse(pt.in_feed(sk, "CZ"))         # iný label = iný katalóg, nie prekrytie
+
+
 if __name__ == "__main__":
     unittest.main()

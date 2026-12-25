@@ -315,7 +315,9 @@ class OcakavanieAVerdikt(unittest.TestCase):
         out = pc.verdict("obchod", z["id"], "pasmo", "náklady +12 %, ROAS 410 → 405 %", "ponechat", today=NOW.date())
         self.assertEqual((out["rozhodnutie"]["verdikt"], out["rozhodnutie"]["dalej"], out["rozhodnutie"]["vyhodnotene"]),
                          ("v pásme", "ponechať", "2026-12-11"))
-        self.assertEqual(pc.load("obchod")["zmeny"][0]["verdikt"], "v pásme")                # aj vo fronte, kým tam je
+        queued = pc.load("obchod")["zmeny"][0]                                                # aj vo fronte, kým tam je
+        self.assertEqual((queued["verdikt"], queued["vyhodnotene"], queued["dalej"], queued["verdikt_poznamka"]),
+                         ("v pásme", "2026-12-11", "ponechať", "náklady +12 %, ROAS 410 → 405 %"))
         with self.assertRaisesRegex(pc.Invalid, "--force"):
             pc.verdict("obchod", z["id"], "potvrdene", "náklady +12 %, ROAS 430 %")
         pc.verdict("obchod", z["id"], "nevyhodnotene", "o tri dni neskôr zmena cieľa, okná sa prekryli", force=True)

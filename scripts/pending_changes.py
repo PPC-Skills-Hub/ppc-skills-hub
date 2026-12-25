@@ -891,7 +891,8 @@ def verdict(client: str, item_id: str, result: str, note: str, next_step: str = 
         data = load(client)                         # kópia do fronty, kým tam zmena ešte je (zobrazí ju aplikácia)
         for z in data["zmeny"]:
             if z["id"] == item_id:
-                z.update(verdikt=row["verdikt"], verdikt_poznamka=row["poznamka"])
+                z.update(verdikt=row["verdikt"], verdikt_poznamka=row["poznamka"], vyhodnotene=row["vyhodnotene"],
+                         dalej=row["dalej"])
                 save(client, data)
     return {"ok": True, "rozhodnutie": row}
 
