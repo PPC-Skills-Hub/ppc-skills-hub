@@ -58,7 +58,8 @@ class Plan(unittest.TestCase):
                    f"Vylučujúce slovo „{w}“ (frázová zhoda): zoznam X") for w in ("a", "b", "c")]
         out = self.plan(words, [None] * 3)
         self.assertEqual(len(out), 1)
-        self.assertEqual(out[0]["what"], "vylučujúce slová (3), zoznam X")
+        self.assertEqual(out[0]["what"], "vylučujúce slová (3), zoznam X; verdikt zapíš: pending_changes.py verdict "
+                                         "--client k --id a")
         self.assertIn("--customer-id 1 --login-customer-id 9 --leaks", out[0]["how"])
 
     def test_prikaz_podla_druhu(self):

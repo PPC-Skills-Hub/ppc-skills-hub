@@ -53,6 +53,17 @@ POUŽITIE
     Strom produktov: pri zapnutí kampane PMax s feedom a pri Standard Shoppingu upozorní na skupinu bez stromu
     a na strom, ktorý všetko vylučuje (scripts/product_tree.py).
 
+    Očakávanie a verdikt (od 2026-12-25): návrh rozpočtu a cieľa musí povedať, čo od zmeny čakáme, merateľne
+    (`--expect "náklady +15 %, ROAS ostane nad 400 %"`); pri stave a vylučujúcich slovách je to voliteľné. Po nahratí
+    sa zmena zapíše do `operations/rozhodnutia/<klient>.csv` (verzované: zmena, dôvod, očakávanie, dátum kontroly)
+    a termín kontroly očakávanie zopakuje. Po vyhodnotení (`change_impact.py` alebo iný príkaz z termínu) zapíš
+    verdikt k tej istej zmene:
+        python3 scripts/pending_changes.py verdict --client <klient> --id a --result potvrdene|nepotvrdene|pasmo|nevyhodnotene \
+            --note "náklady +12 %, ROAS 410 → 405 %, v pásme kolísania" [--next ponechat|vratit|upravit]
+        python3 scripts/pending_changes.py decisions [--client <klient>] [--open]    # čo čaká na verdikt a ako dopadli
+    „pasmo“ = výsledok sa nedá odlíšiť od bežného kolísania (pri našich objemoch častý a plnohodnotný výsledok),
+    „nevyhodnotene“ = vyhodnotiť sa nedalo (ďalší zásah, zmena merania, málo dát); dôvod do --note.
+
     Termín kontroly: po nahratí skript zapíše do `operations/terminy.csv`, kedy zmenu vyhodnotiť a čím (--no-term
     ho vypne). Lehoty sú z playbookov: rozpočet, pozastavenie a vylučujúce slová 14 dní (7 pri 100+ konverziách
     kampane za 30 dní), cieľ kým kampaň nazbiera 50 konverzií (najmenej 14 / 7, najviac 30 dní), zapnutá kampaň
@@ -67,6 +78,10 @@ OBMEDZENIA
 
     - Kontrola pri zapnutí otvára stránky bez prehliadača a bez sledovacích parametrov; web chránený proti
       robotom (HTTP 403, 429) nezhodnotí a povie to. Pri kampani číta len reklamy a skupiny, ktoré sú v nej zapnuté.
+
+    - Verdikt nepočíta skript: je to záver človeka alebo Clauda nad výstupom vyhodnotenia, s číslami v poznámke.
+      Prehľad `decisions` počíta verdikty po druhoch zmien; pri pár zmenách je to zoznam pozorovaní, nie dôkaz,
+      čo funguje. Zmeny mimo fronty (stratégia, texty, strom, zápisy cez ads_ops.py) v rozhodnutiach nie sú.
 """
 from __future__ import annotations
 
@@ -74,6 +89,7 @@ import venv_guard  # noqa: F401,E402  (spustí skript cez .venv, scripts/venv_gu
 
 import argparse
 import contextlib
+import csv
 import hashlib
 import io
 import json
@@ -96,6 +112,13 @@ TARGET_CONV, TARGET_MAX_DAYS = 50, 30                   # … po zmene cieľa a�
 RUNNING_DAYS = 2                    # playbook rozbeh, brána B1: zapnutá kampaň, či sa zobrazuje
 KEEP_DONE = 200                     # koľko vybavených zmien ostáva vo fronte ako história
 OPEN, UPLOADED, REJECTED = "čaká", "nahraté", "zamietnuté"
+DECISIONS_DIR = ROOT / "operations" / "rozhodnutia"
+DECISION_COLS = ["id", "nahrate", "druh", "zmena", "dovod", "ocakavanie", "kontrola", "verdikt", "vyhodnotene",
+                 "poznamka", "dalej"]
+EXPECT_REQUIRED = ("rozpocet", "ciel")      # páky s merateľnou odozvou: očakávanie je súčasť návrhu
+EXPECT_MAX = 300
+VERDICTS = {"potvrdene": "potvrdené", "nepotvrdene": "nepotvrdené", "pasmo": "v pásme", "nevyhodnotene": "nevyhodnotené"}
+NEXT_STEPS = {"ponechat": "ponechať", "vratit": "vrátiť", "upravit": "upraviť"}
 KINDS = ("rozpocet", "ciel", "stav", "negativum")
 # Čo smie ísť cez frontu: zdroj → polia. Všetko ostatné `add` nevyrobí a `validate_item` odmietne.
 ALLOWED_UPDATE = {
@@ -311,14 +334,24 @@ def account_of(client: str) -> dict:
     return accounts[0]
 
 
+def check_expect(kind: str, expect: str | None) -> str:
+    """Očakávanie návrhu, očistené. Pri rozpočte a cieli je povinné a musí niesť číslo, inak sa nedá vyhodnotiť."""
+    expect = " ".join(str(expect or "").split())[:EXPECT_MAX]
+    if kind in EXPECT_REQUIRED and (len(expect) < 10 or not re.search(r"\d", expect)):
+        raise Invalid("Očakávanie (--expect): čo má zmena spraviť, merateľne, napr. „náklady +15 %, ROAS ostane nad "
+                      "400 %“. Pri rozpočte a cieli je povinné; podľa neho sa zmena po lehote vyhodnotí.")
+    return expect
+
+
 def new_item(kind: str, text: str, why: str, source: str, author: str, operation: dict, before: dict, batch: str = "",
-             note: str = "", now: datetime | None = None) -> dict:
+             note: str = "", now: datetime | None = None, expect: str = "") -> dict:
     why = " ".join(str(why or "").split())
     if len(why) < 10:
         raise Invalid("Dôvod zmeny (--why): aspoň 10 znakov, s číslom alebo nálezom, z ktorého zmena vychádza.")
     item = {"id": uuid.uuid4().hex[:10], "vytvorene": (now or datetime.now()).isoformat(timespec="seconds"),
             "autor": " ".join(str(author or "claude-code").split())[:40], "druh": kind, "popis": text, "dovod": why[:600],
             "zdroj": " ".join(str(source or "").split())[:200], "poznamka": note, "davka": batch,
+            "ocakavanie": " ".join(str(expect or "").split())[:EXPECT_MAX],
             "operacia": operation, "pred": before, "stav": OPEN}
     validate_item(item)
     return item
@@ -676,11 +709,14 @@ def review_plan(client: str, account: dict, items: list[dict], campaigns: list[d
         day = working_day(today + timedelta(days=review_days(z["druh"], op["fields"], level, (camp or {}).get("conv"))))
         key = camp["id"] if camp else op["fields"].get("shared_set") or op["resource_name"] or z["id"]
         p = plan.setdefault(key, {"key": key, "day": day, "what": [], "words": 0, "kinds": set(), "camp": camp, "enabled": False,
-                                     "paused": False})
+                                     "paused": False, "expect": [], "ids": []})
         p["day"] = max(p["day"], day)
         p["kinds"].add(z["druh"])
         p["enabled"] |= level == "campaign" and op["fields"].get("status") == "ENABLED"
         p["paused"] |= level == "campaign" and op["fields"].get("status") == "PAUSED"
+        if z.get("ocakavanie") and z["ocakavanie"] not in p["expect"]:
+            p["expect"].append(z["ocakavanie"])
+        p["ids"].append(z["id"])
         if z["druh"] == "negativum":
             p["words"] += 1
             p["where"] = z["popis"].split(" zhoda): ", 1)[-1]
@@ -704,7 +740,11 @@ def review_plan(client: str, account: dict, items: list[dict], campaigns: list[d
                    f"{account.get('login_customer_id') or '1000782080'} --leaks")
         else:
             how = f'python3 scripts/change_impact.py --client {client} --change "{since}:{name}:zmena z fronty"'
-        out.append({"key": p["key"], "day": p["day"], "what": "; ".join(p["what"])[:500], "how": how})
+        what = "; ".join(p["what"])[:400]
+        if p["expect"]:
+            what += f"; očakávanie: {'; '.join(p['expect'])}"[:300]
+        what += f"; verdikt zapíš: pending_changes.py verdict --client {client} --id {p['ids'][0]}"
+        out.append({"key": p["key"], "day": p["day"], "what": what, "how": how, "ids": p["ids"]})
     return out
 
 
@@ -740,8 +780,8 @@ def schedule_reviews(client: str, account: dict, items: list[dict], today: date)
         camps = campaigns_of(_ga(account), str(account["customer_id"]), items)
     except Exception:  # noqa: BLE001
         camps = [None] * len(items)
-    return [terminy.upsert_review(client, p["key"].rsplit("/", 1)[-1], p["day"], p["what"], p["how"],
-                                  f"operations/api-zapisy/{client}.csv", today)
+    return [dict(terminy.upsert_review(client, p["key"].rsplit("/", 1)[-1], p["day"], p["what"], p["how"],
+                                       f"operations/api-zapisy/{client}.csv", today), ids=p["ids"])
             for p in review_plan(client, account, items, camps, today)]
 
 
@@ -753,13 +793,143 @@ def upload(client: str, ids: list[str], token: str, now: datetime | None = None,
     with queue_lock(client):
         out = _upload_locked(client, ids, token, now)
     out["terminy"] = []
-    if out["zapisane"] and term:
-        done = {z["id"]: z for z in load(client)["zmeny"]}
+    if not out["zapisane"]:
+        return out
+    done = {z["id"]: z for z in load(client)["zmeny"]}
+    items = [done[i] for i in out["ids"]]
+    if term:
         try:
-            out["terminy"] = schedule_reviews(client, account_of(client), [done[i] for i in out["ids"]], now.date())
+            out["terminy"] = schedule_reviews(client, account_of(client), items, now.date())
         except Exception as exc:  # noqa: BLE001  (zmena je v účte; chýbajúci termín z nej nesmie spraviť chybu nahratia)
             out["termin_chyba"] = f"Termín kontroly sa nepodarilo zapísať ({type(exc).__name__}); pridaj ho ručne cez terminy.py add."
+    try:
+        with queue_lock(client):
+            out["rozhodnutia"] = record_decisions(client, items, out["terminy"], now.date())
+    except Exception as exc:  # noqa: BLE001  (to isté: záznam rozhodnutia je pomôcka, nahratie už prebehlo)
+        out["rozhodnutia_chyba"] = f"Záznam do operations/rozhodnutia sa nepodaril ({type(exc).__name__}: {exc})."
     return out
+
+
+# ---------- rozhodnutia: čo sme zmenili, čo sme čakali a ako to dopadlo ----------
+
+def decisions_path(client: str) -> Path:
+    queue_path(client)                              # tá istá kontrola kľúča klienta ako pri fronte
+    return DECISIONS_DIR / f"{client}.csv"
+
+
+def read_decisions(client: str) -> list[dict]:
+    try:
+        with open(decisions_path(client), encoding="utf-8", newline="") as fh:
+            return [{c: r.get(c) or "" for c in DECISION_COLS} for r in csv.DictReader(fh)]
+    except FileNotFoundError:
+        return []
+
+
+def write_decisions(client: str, rows: list[dict]) -> None:
+    path = decisions_path(client)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".csv.tmp")
+    with open(tmp, "w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=DECISION_COLS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    os.replace(tmp, path)
+
+
+def decision_rows(items: list[dict], terms: list[dict], today: date) -> list[dict]:
+    """Nahraté zmeny ako riadky rozhodnutí. Dávka vylučujúcich slov je jedno rozhodnutie (ID prvého slova)."""
+    rows, batches = [], {}
+    for z in items:
+        check = next((t["datum"] for t in terms if z["id"] in (t.get("ids") or []) or z["popis"] in t.get("co", "")),
+                     terms[0]["datum"] if len(terms) == 1 else "")
+        if z.get("davka") and z["davka"] in batches:
+            row = batches[z["davka"]]
+            row["_n"] += 1
+            where = z["popis"].split(" zhoda): ", 1)[-1]
+            row["zmena"] = f"vylučujúce slová ({row['_n']}), {where}"
+            continue
+        row = {"id": z["id"], "nahrate": today.isoformat(), "druh": z["druh"], "zmena": z["popis"], "dovod": z["dovod"],
+               "ocakavanie": z.get("ocakavanie", ""), "kontrola": check, "verdikt": "", "vyhodnotene": "",
+               "poznamka": "", "dalej": "", "_n": 1}
+        if z.get("davka"):
+            batches[z["davka"]] = row
+        rows.append(row)
+    return [{c: r[c] for c in DECISION_COLS} for r in rows]
+
+
+def record_decisions(client: str, items: list[dict], terms: list[dict], today: date) -> list[str]:
+    """Pripíše nahraté zmeny do operations/rozhodnutia/<klient>.csv; volá sa pod zámkom. Vracia ID rozhodnutí."""
+    rows = read_decisions(client)
+    have = {r["id"] for r in rows}
+    new = [r for r in decision_rows(items, terms, today) if r["id"] not in have]
+    if new:
+        write_decisions(client, rows + new)
+    return [r["id"] for r in new]
+
+
+def verdict(client: str, item_id: str, result: str, note: str, next_step: str = "", force: bool = False,
+            today: date | None = None) -> dict:
+    """Zapíše verdikt k nahratej zmene: potvrdené / nepotvrdené / v pásme / nevyhodnotené, s číslami v poznámke."""
+    if result not in VERDICTS:
+        raise Invalid(f"Verdikt (--result): {', '.join(VERDICTS)}.")
+    if next_step and next_step not in NEXT_STEPS:
+        raise Invalid(f"Ďalší krok (--next): {', '.join(NEXT_STEPS)}.")
+    note = " ".join(str(note or "").split())
+    if len(note) < 10 or (result != "nevyhodnotene" and not re.search(r"\d", note)):
+        raise Invalid("Poznámka (--note): čo sa namerané stalo, s číslami (pri „nevyhodnotene“ dôvod), aspoň 10 znakov.")
+    with queue_lock(client):
+        rows = read_decisions(client)
+        row = next((r for r in rows if r["id"] == item_id), None)
+        if row is None:
+            raise Invalid(f"Rozhodnutie {item_id} v operations/rozhodnutia/{client}.csv nie je (ID je ID nahratej zmeny "
+                          f"z fronty; zoznam dá príkaz decisions).")
+        if row["verdikt"] and not force:
+            raise Invalid(f"Zmena už verdikt má ({row['verdikt']}, {row['vyhodnotene']}); prepíše ho --force.")
+        row.update(verdikt=VERDICTS[result], vyhodnotene=(today or date.today()).isoformat(), poznamka=note[:600],
+                   dalej=NEXT_STEPS.get(next_step, ""))
+        write_decisions(client, rows)
+        data = load(client)                         # kópia do fronty, kým tam zmena ešte je (zobrazí ju aplikácia)
+        for z in data["zmeny"]:
+            if z["id"] == item_id:
+                z.update(verdikt=row["verdikt"], verdikt_poznamka=row["poznamka"])
+                save(client, data)
+    return {"ok": True, "rozhodnutie": row}
+
+
+def decisions_overview(clients: list[str], today: date, only_open: bool = False) -> dict:
+    """{"cakaju": rozhodnutia bez verdiktu (najstaršia kontrola prvá), "hotove", "suhrn": {druh: {verdikt: počet}}}."""
+    waiting, done, summary = [], [], {}
+    for client in clients:
+        for r in read_decisions(client):
+            r = dict(r, klient=client)
+            if r["verdikt"]:
+                done.append(r)
+                summary.setdefault(r["druh"], {}).setdefault(r["verdikt"], 0)
+                summary[r["druh"]][r["verdikt"]] += 1
+            else:
+                r["po_termine"] = bool(r["kontrola"]) and r["kontrola"] <= today.isoformat()
+                waiting.append(r)
+    waiting.sort(key=lambda r: (r["kontrola"] or "9999", r["nahrate"]))
+    return {"cakaju": waiting, "hotove": [] if only_open else sorted(done, key=lambda r: r["vyhodnotene"], reverse=True),
+            "suhrn": {} if only_open else summary}
+
+
+def print_decisions(out: dict) -> None:
+    print(f"Čaká na verdikt: {len(out['cakaju'])}")
+    for r in out["cakaju"]:
+        when = f"kontrola {r['kontrola']}" + (" (PO TERMÍNE)" if r["po_termine"] else "") if r["kontrola"] else "bez termínu"
+        print(f"- [{r['id']}] {r['klient']} · nahraté {r['nahrate']} · {when} · {r['zmena']}")
+        print(f"    očakávanie: {r['ocakavanie'] or '(neuvedené)'}")
+    if out["hotove"]:
+        print(f"\nVyhodnotené: {len(out['hotove'])}")
+        for r in out["hotove"]:
+            print(f"- [{r['id']}] {r['klient']} · {r['vyhodnotene']} · {r['verdikt']}"
+                  + (f" → {r['dalej']}" if r["dalej"] else "") + f" · {r['zmena']}")
+            print(f"    očakávanie: {r['ocakavanie'] or '(neuvedené)'} | namerané: {r['poznamka']}")
+    if out["suhrn"]:
+        print("\nVerdikty podľa druhu zmeny (pozorovania, nie dôkaz):")
+        for kind, counts in sorted(out["suhrn"].items()):
+            print(f"  {kind}: " + ", ".join(f"{v} {n}" for v, n in sorted(counts.items())))
 
 
 def _upload_locked(client: str, ids: list[str], token: str, now: datetime) -> dict:
@@ -847,7 +1017,8 @@ def _append(client: str, kind: str, args: dict, built: list[tuple]) -> list[dict
             raise Invalid(f"Pre tú istú položku už vo fronte čaká iná zmena toho istého poľa; najprv ju nahraj alebo "
                           f"zamietni ({text}).")
         note = " ".join(filter(None, [note, brief_note(client, text, op)]))
-        items.append(new_item(kind, text, args.get("why"), args.get("source"), args.get("author"), op, before, batch, note))
+        items.append(new_item(kind, text, args.get("why"), args.get("source"), args.get("author"), op, before, batch, note,
+                              expect=check_expect(kind, args.get("expect"))))
     data["zmeny"] += items
     data["nahlad"] = None                      # nový stav fronty: starý náhľad už neplatí
     save(client, data)
@@ -861,6 +1032,10 @@ def print_items(items: list[dict]) -> None:
         print(f"- [{z['id']}] {z['stav']} · {z['popis']}")
         print(f"    dôvod: {z['dovod']}" + (f" · zdroj: {z['zdroj']}" if z.get("zdroj") else "")
               + f" · navrhol {z['autor']} {z['vytvorene'][:16].replace('T', ' ')}")
+        if z.get("ocakavanie"):
+            print(f"    očakávanie: {z['ocakavanie']}")
+        if z.get("verdikt"):
+            print(f"    verdikt: {z['verdikt']} · {z.get('verdikt_poznamka', '')}")
         if z.get("poznamka"):
             print(f"    pozn.: {z['poznamka']}")
         if z.get("dovod_zamietnutia"):
@@ -881,6 +1056,8 @@ def main() -> int:
         p = kinds.add_parser(kind)
         common(p)
         p.add_argument("--why", required=True)
+        p.add_argument("--expect", default="", required=kind in EXPECT_REQUIRED,
+                       help="čo od zmeny čakáme, merateľne (podľa toho sa po lehote vyhodnotí)")
         p.add_argument("--source", default="")
         p.add_argument("--author", default="claude-code")
         if kind in ("rozpocet", "ciel"):
@@ -916,6 +1093,17 @@ def main() -> int:
     common(p_rej)
     p_rej.add_argument("--id", required=True)
     p_rej.add_argument("--reason", required=True)
+    p_ver = sub.add_parser("verdict")
+    common(p_ver)
+    p_ver.add_argument("--id", required=True)
+    p_ver.add_argument("--result", required=True, choices=sorted(VERDICTS))
+    p_ver.add_argument("--note", required=True, help="čo sa namerané stalo, s číslami")
+    p_ver.add_argument("--next", default="", choices=["", *sorted(NEXT_STEPS)], help="čo so zmenou ďalej")
+    p_ver.add_argument("--force", action="store_true", help="prepísať existujúci verdikt")
+    p_dec = sub.add_parser("decisions")
+    p_dec.add_argument("--client")
+    p_dec.add_argument("--json", action="store_true", dest="as_json")
+    p_dec.add_argument("--open", action="store_true", help="len zmeny bez verdiktu")
     args = parser.parse_args()
     ids = [i for i in getattr(args, "ids", "").split(",") if i]
 
@@ -942,7 +1130,18 @@ def main() -> int:
             text = lambda: print(out["vystup"] + (f"\n\nCHYBA: {out['chyba']}" if out["chyba"] else "")  # noqa: E731
                                  + "".join(f"\nTermín kontroly {t['datum']}{'' if t['novy'] else ' (doplnený)'}: {t['co']}"
                                            for t in out["terminy"])
-                                 + (f"\n{out['termin_chyba']}" if out.get("termin_chyba") else ""))
+                                 + (f"\n{out['termin_chyba']}" if out.get("termin_chyba") else "")
+                                 + (f"\nZapísané do operations/rozhodnutia/{args.client}.csv: {', '.join(out['rozhodnutia'])}"
+                                    if out.get("rozhodnutia") else "")
+                                 + (f"\n{out['rozhodnutia_chyba']}" if out.get("rozhodnutia_chyba") else ""))
+        elif args.cmd == "verdict":
+            out = verdict(args.client, args.id, args.result, args.note, args.next, args.force)
+            text = lambda: print(f"Verdikt zapísaný: {out['rozhodnutie']['verdikt']} · {out['rozhodnutie']['zmena']}\n"  # noqa: E731
+                                 "Termín kontroly uzavri cez terminy.py done, ak už nečaká na inú zmenu tej istej kampane.")
+        elif args.cmd == "decisions":
+            clients = [args.client] if args.client else sorted(p.stem for p in DECISIONS_DIR.glob("*.csv"))
+            out = decisions_overview(clients, date.today(), args.open)
+            text = lambda: print_decisions(out)  # noqa: E731
         else:
             out = reject(args.client, args.id, args.reason)
             text = lambda: print("Zamietnuté, vo fronte ostáva ako záznam.")  # noqa: E731

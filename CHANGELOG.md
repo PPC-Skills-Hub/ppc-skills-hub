@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.88 (25. 12. 2026)
+
+- **Očakávanie pri návrhu zmeny** (`scripts/pending_changes.py add … --expect`): návrh denného rozpočtu a cieľa
+  tROAS či tCPA musí povedať, čo má zmena spraviť, merateľne („náklady +15 %, ROAS ostane nad 400 %“); pri stave
+  a vylučujúcich slovách je to voliteľné. Bez očakávania sa návrh rozpočtu a cieľa do fronty nedostane.
+- **Záznam rozhodnutí** (`operations/rozhodnutia/<klient>.csv`, verzuje sa): každá nahratá zmena s dôvodom,
+  očakávaním a dátumom kontroly; dávka vylučujúcich slov je jedno rozhodnutie. Termín kontroly očakávanie zopakuje
+  a povie, kam zapísať verdikt.
+- **Verdikt k tej istej zmene** (`pending_changes.py verdict --id … --result potvrdene | nepotvrdene | pasmo |
+  nevyhodnotene --note "čísla" [--next ponechat | vratit | upravit]`) a prehľad `pending_changes.py decisions`
+  (`--client`, `--open`): čo čaká na verdikt, čomu prešla lehota a ako zmeny dopadli po druhoch. Verdikt nepočíta
+  skript, je to záver nad výstupom vyhodnotenia; weekly check ho má v kroku 0b.
+
 ## 1.0.87 (25. 12. 2026)
 
 - **Nová skupina ako hotová operácia** (`scripts/ads_ops.py skupina`): skupina vo vyhľadávacej kampani so slovami

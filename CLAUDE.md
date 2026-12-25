@@ -123,7 +123,7 @@ ppc-skills-hub/
 ```
 
 Priečinky v `operations/` plní skript, ktorý ich opisuje vo svojej hlavičke; dátové vzniknú až prvým behom. **Verzujú sa** (commitni ich s prácou):
-`change-archive/`, `api-zapisy/`, `ceny/`, `keyword-monitor/`, `auction-insights/`, `feed-fixes/`, `rsa-review/`,
+`change-archive/`, `api-zapisy/`, `rozhodnutia/`, `ceny/`, `keyword-monitor/`, `auction-insights/`, `feed-fixes/`, `rsa-review/`,
 `shopping-ab-test/`, `competitor-gap/` a `market-expansion/` (bez surových `keywords_*.csv`), `terminy.csv`. **Neverzionujú sa:** `daily-check/`, `cakajuce-zmeny/`. `incrementality/` je vo vývoji a interné, nie pre klienta.
 
 **Dva druhy nástrojov:**
@@ -365,7 +365,8 @@ a povedz to jednou vetou; pri rozpore má prednosť playbook a brief klienta.
   Demand Gen, strom produktov Shoppingu a PMax, nová skupina a RSA zo súboru textov): `scripts/ads_ops.py`, nie nový skript.
 - **Fronta čakajúcich zmien** (`scripts/pending_changes.py`, postup v hlavičke): bežnú operatívu, ktorú navrhuješ
   (denný rozpočet, cieľ tROAS či tCPA do 20 %, pozastavenie či zapnutie kampane, skupiny, slova, reklamy, vylučujúce slovo),
-  vlož príkazom `add` s dôvodom z dát (`--why`) a zdrojom (`--source`) a v zhrnutí povedz, čo čaká; do účtu sa nič
+  vlož príkazom `add` s dôvodom z dát (`--why`), zdrojom (`--source`) a pri rozpočte a cieli s merateľným
+  očakávaním (`--expect`, napr. „náklady +15 %, ROAS nad 400 %“) a v zhrnutí povedz, čo čaká; do účtu sa nič
   nezapíše. Schválenie = výslovný pokyn používateľa v rozhovore (`preview`, `upload --apply`).
   Upozornenia `add` a `preview` (nefunkčná stránka, minulý rok v texte) povedz pri návrhu. Zamietnutý návrh zapíš `reject` s dôvodom
   a neopakuj ho (`list --all`). Poistky playbookov platia pred návrhom (90-dňová poistka negatív, kroky a prahy rozpočtu a cieľa). Ostatné
@@ -463,6 +464,8 @@ sa termín stratí v logu.
   (výsledok do logu klienta), zrušené `--cancel`.
 - **Zmeny nahraté z fronty** majú termín kontroly automaticky (`pending_changes.py upload`, lehota podľa playbookov;
   ďalšia zmena tej istej kampane ho posunie). Ručne ho k nim nepridávaj, len oprav, keď kampaň má neskoré konverzie (+7 dní).
+  Po vyhodnotení zapíš k zmene verdikt s číslami (`pending_changes.py verdict`; prehľad `decisions`, dáta v
+  `operations/rozhodnutia/`): potvrdené, nepotvrdené, v pásme alebo nevyhodnotené, podľa očakávania z návrhu.
 - **A/B testy Shoppingu** dopĺňa skript sám z `operations/shopping-ab-test/` (chýbajúci začiatok, vyhodnotenie po konci
   okna); `shopping_ab_test.py evaluate` po celom okne termín uzavrie.
 - **Čítanie:** denná kontrola (sekcia „Termíny“ a notifikácia pri termíne dnes alebo po termíne), weekly check krok 0b,

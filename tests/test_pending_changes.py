@@ -133,6 +133,7 @@ class SubeznaPraca(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         self.a, self.b = item(BUDGET), item({**BUDGET, "resource_name": "customers/1/campaignBudgets/8"})
         for p in (mock.patch.object(pc, "QUEUE_DIR", self.tmp),
+                  mock.patch.object(pc, "DECISIONS_DIR", self.tmp / "rozhodnutia"),
                   mock.patch.object(pc, "account_of", lambda client: {"customer_id": "1"}),
                   mock.patch.object(pc, "schedule_reviews", lambda *a: [{"datum": "2026-12-28", "co": "x", "novy": True}]),
                   mock.patch.object(pc, "_execute", lambda run, ops: (["rn"] if run == "apply" else [], "Mutate prijatý" if run == "apply" else "", ""))):
@@ -150,7 +151,8 @@ class SubeznaPraca(unittest.TestCase):
     def propose_b(self):
         with mock.patch.object(pc, "_ga", lambda account: None), \
              mock.patch.object(pc, "build_budget", lambda *a: ("popis", self.b["operacia"], {}, "")):
-            pc.add("obchod", "rozpocet", {"campaign_id": "1", "amount": 2, "why": "dôvod s číslom 20 % strát"})
+            pc.add("obchod", "rozpocet", {"campaign_id": "1", "amount": 2, "why": "dôvod s číslom 20 % strát",
+                                      "expect": "náklady +10 %, ROAS nad 400 %"})
 
     def test_navrh_pocas_nahladu_ostane(self):
         with self.run_with(self.propose_b):
@@ -246,6 +248,89 @@ class SuborFronty(unittest.TestCase):
         for bad in ("../x", "Obchod", "", "a/b"):
             with self.assertRaises(pc.Invalid):
                 pc.queue_path(bad)
+
+
+class OcakavanieAVerdikt(unittest.TestCase):
+    """Čo sme čakali a ako to dopadlo: očakávanie pri návrhu, záznam po nahratí, verdikt k tej istej zmene."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        for p in (mock.patch.object(pc, "QUEUE_DIR", self.tmp), mock.patch.object(pc, "DECISIONS_DIR", self.tmp / "r")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def uploaded(self, op=BUDGET, kind="rozpocet", expect="náklady +10 %, ROAS nad 400 %", batch=""):
+        z = pc.new_item(kind, f"popis {op['resource_name'] or op['fields'].get('keyword.text')}", "dôvod s číslom 20 % strát",
+                        "report", "claude-code", json.loads(json.dumps(op)), {}, batch=batch, now=NOW, expect=expect)
+        z["stav"] = pc.UPLOADED
+        return z
+
+    def test_ocakavanie_je_pri_rozpocte_a_cieli_povinne_a_meratelne(self):
+        for kind in ("rozpocet", "ciel"):
+            for bad in ("", None, "bude lepšie", "viac predajov a nižšia cena"):
+                with self.assertRaisesRegex(pc.Invalid, "--expect"):
+                    pc.check_expect(kind, bad)
+            self.assertEqual(pc.check_expect(kind, "  náklady  +15 %,  ROAS nad 400 % "), "náklady +15 %, ROAS nad 400 %")
+        self.assertEqual(pc.check_expect("stav", ""), "")
+        self.assertEqual(pc.check_expect("negativum", None), "")
+
+    def test_termin_kontroly_opakuje_ocakavanie_a_hovori_kam_verdikt(self):
+        z = self.uploaded()
+        plan = pc.review_plan("obchod", {"customer_id": "1"}, [z], [{"id": "9", "name": "kampan", "conv": 10}], NOW.date())
+        self.assertIn("očakávanie: náklady +10 %, ROAS nad 400 %", plan[0]["what"])
+        self.assertIn(f"verdict --client obchod --id {z['id']}", plan[0]["what"])
+        self.assertEqual(plan[0]["ids"], [z["id"]])
+
+    def test_nahrata_zmena_sa_zapise_raz_a_davka_slov_ako_jedno_rozhodnutie(self):
+        neg = {"kind": "create", "resource": "campaign_criterion", "resource_name": "",
+               "fields": {"campaign": "customers/1/campaigns/2", "negative": True, "keyword.match_type": "PHRASE"}}
+        words = []
+        for text in ("zadarmo", "bazár", "návod"):
+            op = json.loads(json.dumps(neg))
+            op["fields"]["keyword.text"] = text
+            z = self.uploaded(op, "negativum", "", batch="d1")
+            z["popis"] = f"Vylučujúce slovo „{text}“ (frázová zhoda): kampaň X"
+            words.append(z)
+        budget = self.uploaded()
+        terms = [{"datum": "2026-12-28", "co": "x", "ids": [budget["id"]]}, {"datum": "2026-12-25", "co": "y", "ids": [w["id"] for w in words]}]
+        self.assertEqual(pc.record_decisions("obchod", [budget] + words, terms, NOW.date()), [budget["id"], words[0]["id"]])
+        self.assertEqual(pc.record_decisions("obchod", [budget] + words, terms, NOW.date()), [])       # druhý raz nič
+        rows = pc.read_decisions("obchod")
+        self.assertEqual([(r["druh"], r["kontrola"], r["ocakavanie"]) for r in rows],
+                         [("rozpocet", "2026-12-28", "náklady +10 %, ROAS nad 400 %"), ("negativum", "2026-12-25", "")])
+        self.assertEqual(rows[1]["zmena"], "vylučujúce slová (3), kampaň X")
+
+    def test_verdikt_k_tej_istej_zmene(self):
+        z = self.uploaded()
+        pc.save("obchod", {"zmeny": [z], "nahlad": None})
+        pc.record_decisions("obchod", [z], [{"datum": "2026-12-28", "co": "x", "ids": [z["id"]]}], NOW.date())
+        for bad in ({"result": "super", "note": "náklady +12 %"}, {"result": "potvrdene", "note": "krátke"},
+                    {"result": "potvrdene", "note": "vyzerá to dobre, bez čísla"},
+                    {"result": "potvrdene", "note": "náklady +12 %", "next_step": "zrusit"}):
+            with self.assertRaises(pc.Invalid):
+                pc.verdict("obchod", z["id"], **bad)
+        with self.assertRaisesRegex(pc.Invalid, "nie je"):
+            pc.verdict("obchod", "neznama", "potvrdene", "náklady +12 %, ROAS 410 %")
+        out = pc.verdict("obchod", z["id"], "pasmo", "náklady +12 %, ROAS 410 → 405 %", "ponechat", today=NOW.date())
+        self.assertEqual((out["rozhodnutie"]["verdikt"], out["rozhodnutie"]["dalej"], out["rozhodnutie"]["vyhodnotene"]),
+                         ("v pásme", "ponechať", "2026-12-11"))
+        self.assertEqual(pc.load("obchod")["zmeny"][0]["verdikt"], "v pásme")                # aj vo fronte, kým tam je
+        with self.assertRaisesRegex(pc.Invalid, "--force"):
+            pc.verdict("obchod", z["id"], "potvrdene", "náklady +12 %, ROAS 430 %")
+        pc.verdict("obchod", z["id"], "nevyhodnotene", "o tri dni neskôr zmena cieľa, okná sa prekryli", force=True)
+        self.assertEqual(pc.read_decisions("obchod")[0]["verdikt"], "nevyhodnotené")
+
+    def test_prehlad_rozhodnuti(self):
+        a, b = self.uploaded(), self.uploaded({**BUDGET, "resource_name": "customers/1/campaignBudgets/8"})
+        pc.record_decisions("obchod", [a], [{"datum": "2026-12-10", "co": "x", "ids": [a["id"]]}], NOW.date())
+        pc.record_decisions("obchod", [b], [{"datum": "2026-12-28", "co": "x", "ids": [b["id"]]}], NOW.date())
+        out = pc.decisions_overview(["obchod", "bez-suboru"], NOW.date())
+        self.assertEqual([(r["id"], r["po_termine"]) for r in out["cakaju"]], [(a["id"], True), (b["id"], False)])
+        pc.verdict("obchod", a["id"], "potvrdene", "náklady +9 %, ROAS 420 %")
+        out = pc.decisions_overview(["obchod"], NOW.date())
+        self.assertEqual((len(out["cakaju"]), len(out["hotove"]), out["suhrn"]), (1, 1, {"rozpocet": {"potvrdené": 1}}))
+        self.assertEqual(pc.decisions_overview(["obchod"], NOW.date(), only_open=True)["hotove"], [])
 
 
 if __name__ == "__main__":
