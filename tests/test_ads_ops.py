@@ -367,5 +367,50 @@ class Strom(unittest.TestCase):
                          ["field_error: REQUIRED. The required field was not present. [create.cpc_bid_micros] (2×)"])
 
 
+class SkupinaARsa(unittest.TestCase):
+    def test_slovo_a_zhoda(self):
+        self.assertEqual(ops.parse_keyword("solárne panely"), ("solárne panely", "PHRASE"))
+        self.assertEqual(ops.parse_keyword("[solárny panel]"), ("solárny panel", "EXACT"))
+        self.assertEqual(ops.parse_keyword('"solárny panel"'), ("solárny panel", "PHRASE"))
+        self.assertEqual(ops.parse_keyword("klimatizácia|Broad"), ("klimatizácia", "BROAD"))
+        self.assertEqual(ops.parse_keyword("klimatizácia", "exact"), ("klimatizácia", "EXACT"))
+        self.assertEqual(ops.parse_keyword("[panel]|phrase"), ("panel", "PHRASE"))      # výslovná zhoda má prednosť
+        for bad in ("", "[]", "panel|presne", "panel!", " ".join(["slovo"] * 11), "x" * 81):
+            with self.assertRaises(ops.Stop):
+                ops.parse_keyword(bad)
+
+    def test_vyber_reklamy_zo_suboru(self):
+        class Ad:
+            def __init__(self, name, channel="rsa"):
+                self.name, self.channel = name, channel
+        ads = [Ad("1. Reflektory"), Ad("PMax skupina", "pmax"), Ad("2. Brand (Svetloshop)")]
+        self.assertEqual(ops.pick_ad(ads, "2").name, "2. Brand (Svetloshop)")              # poradie medzi RSA, nie v súbore
+        self.assertEqual(ops.pick_ad(ads, "brand").name, "2. Brand (Svetloshop)")
+        self.assertEqual(ops.pick_ad(ads[:2], None).name, "1. Reflektory")
+        with self.assertRaisesRegex(ops.Stop, "práve jednu"):
+            ops.pick_ad(ads, None)
+        with self.assertRaisesRegex(ops.Stop, "práve jednu"):
+            ops.pick_ad(ads, "pmax")
+
+    def test_pin(self):
+        self.assertEqual(ops.pin_name("nadpis", 1), "HEADLINE_1")
+        self.assertEqual(ops.pin_name("popis", 2), "DESCRIPTION_2")
+        self.assertIsNone(ops.pin_name("nadpis", None))
+        with self.assertRaises(ops.Stop):
+            ops.pin_name("popis", 3)
+
+    def test_rozdiel_textov_a_zaniknuty_pin(self):
+        diff = ops.text_diff([("a", "HEADLINE_1"), ("b", None), ("c", "HEADLINE_2")],
+                             [("a", None), ("c", "HEADLINE_2"), ("d", None)])
+        self.assertEqual(diff, {"removed": ["b"], "added": ["d"], "kept": ["a", "c"], "pins_lost": ["a"]})
+
+    def test_parser_rsa_a_skupiny(self):
+        a = ops.build_parser().parse_args(["rsa", "--client", "x", "--file", "t.md", "--ad-id", "5"])
+        self.assertEqual((a.rsa_file, a.ad_id, a.ad_group_id, a.enabled), ("t.md", "5", None, False))
+        a = ops.build_parser().parse_args(["skupina", "--client", "x", "--campaign-id", "1", "--name", "N",
+                                           "--keyword", "[a b]"])
+        self.assertEqual((a.campaign_id, a.enabled, a.match, a.rsa_file), (["1"], False, "phrase", None))
+
+
 if __name__ == "__main__":
     unittest.main()

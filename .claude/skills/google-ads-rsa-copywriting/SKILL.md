@@ -645,6 +645,9 @@ Ulož schválené RSA texty ako `clients/[klient]/ads/[YYYY-MM]-rsa-[ad-group].m
 - **Nové texty ako celok** (nová skupina, iná ponuka, prepis od základu): nová reklama v stave pozastavená v tej
   istej skupine, zapnúť po kontrole v rozhraní. Starú pozastav, keď je nová schválená a zobrazuje sa, nie v tom
   istom kroku. Cieľom je jedna RSA na skupinu: druhá delí zobrazenia a dáta (`ppc-audit-skill.md`, krok 5).
+- **Čím:** `python3 scripts/ads_ops.py rsa --client <klient> --file <súbor textov> --ad <reklama>` s `--ad-id`
+  (úprava na mieste) alebo `--ad-group-id` a `--final-url` (nová pozastavená reklama); novú skupinu so slovami
+  a reklamou založí `ads_ops.py skupina`. Operácia pred odoslaním pustí `rsa_lint.py` a ukáže, čo pribudne a zmizne.
 - **Dve reklamy vedľa seba nie sú test.** Google ich nezobrazuje rovnomerne, rozdiel medzi nimi je náznak, nie
   dôkaz. Keď klient chce istotu, ktorý text je lepší, navrhni experiment (variant reklamy) a vyhodnoť ho cez
   `/experiment-readout` (`operations/playbooks/rsa-review-skill.md`, časti 4 a 5).

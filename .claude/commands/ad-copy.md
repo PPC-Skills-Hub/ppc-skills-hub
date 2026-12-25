@@ -76,6 +76,7 @@ Výstup ulož podľa konvencie skillu do `clients/[názov-klienta]/ads/[YYYY-MM]
 Pred odovzdaním používateľovi ho skontroluj `python3 scripts/rsa_lint.py <súbor> --facts clients/[názov-klienta]/brief.md
 --url <landing page> --keyword "<slovo>"` (skill, sekcia 8, „Kontrola skriptom“) a opravuj do 0 FAIL.
 
-Texty do účtu nasaď až po schválení používateľom. Po nasadení zapíš navrch do `clients/[názov-klienta]/log.md` (skupina,
+Texty do účtu nasaď až po schválení používateľom, operáciou `python3 scripts/ads_ops.py rsa` (náhľad je predvolený;
+postup v skille, „Nasadenie do účtu“). Po nasadení zapíš navrch do `clients/[názov-klienta]/log.md` (skupina,
 ID novej reklamy, čo sa zmenilo a prečo, odkaz na súbor v `ads/`). Ak sa majú texty vyhodnotiť (napr. `/rsa-review`
 o 4 týždne), zapíš termín cez `python3 scripts/terminy.py add`.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.87 (25. 12. 2026)
+
+- **Nová skupina ako hotová operácia** (`scripts/ads_ops.py skupina`): skupina vo vyhľadávacej kampani so slovami
+  (`--keyword "text"`, `"[text]"`, `"text|broad"`, aj zo súboru), voliteľne s ponukou a s RSA zo súboru textov
+  v tej istej požiadavke. Vzniká pozastavená a zapína sa cez frontu čakajúcich zmien; rovnaký názov v kampani
+  zastaví, to isté slovo v inej zapnutej skupine je upozornenie.
+- **RSA zo súboru textov** (`scripts/ads_ops.py rsa`): nová pozastavená reklama v skupine (`--ad-group-id`,
+  `--final-url`) alebo úprava nadpisov, popisov a ciest existujúcej reklamy na mieste (`--ad-id`). Pred odoslaním
+  pustí `rsa_lint.py` oproti briefu a cieľovej stránke, FAIL zastaví. Pri úprave ukáže, čo pribudne a zmizne,
+  ktoré piny zaniknú, a upozorní na výmenu viac ako štyroch nadpisov naraz.
+- Skill `google-ads-rsa-copywriting` („Nasadenie do účtu“) a príkaz `/ad-copy` na operáciu odkazujú.
+
 ## 1.0.86 (25. 12. 2026)
 
 - **Strom produktov ako hotová operácia** (`scripts/ads_ops.py strom`, model v `scripts/product_tree.py`): pre

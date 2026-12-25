@@ -29,9 +29,15 @@ Hotové operácie zápisu do Google Ads (nad scripts/ads_write.py)
                      a počtom produktov; so zmenou zahrnie alebo vylúči hodnoty (ID produktu, brand, typ produktu,
                      vlastný štítok), rozdelí jednotku, otočí ju alebo zmení ponuku. Pred odoslaním povie, ktoré
                      produkty pribudnú a vypadnú a v ktorých iných zapnutých kampaniach nové produkty už bežia.
+      skupina        nová skupina vo vyhľadávacej kampani so slovami, voliteľne aj s RSA zo schváleného súboru textov.
+                     Vzniká pozastavená (zapnutie cez frontu čakajúcich zmien, ktorá otvorí stránky a prečíta texty),
+                     s --enabled rovno zapnutá.
+      rsa            responzívna reklama zo súboru textov (`clients/<klient>/ads/*.md` alebo CSV pre rsa_lint): nová
+                     reklama v skupine, alebo úprava nadpisov, popisov a ciest existujúcej reklamy na mieste. Pred
+                     odoslaním pustí kontrolu `rsa_lint.py` oproti briefu a cieľovej stránke; FAIL zastaví.
 
     Bežná operatíva (rozpočet, cieľ, stav, vylučujúce slová) ostáva vo fronte `pending_changes.py`. Čo tu nie je
-    (nová kampaň, texty reklám, konverzné akcie), sa píše ako doteraz samostatným skriptom nad
+    (nová kampaň, konverzné akcie), sa píše ako doteraz samostatným skriptom nad
     ads_write.py. Schválenie platí rovnako: najprv náhľad a návrh, --apply až po súhlase s konkrétnou zmenou.
 
 POUŽITIE
@@ -65,6 +71,13 @@ POUŽITIE
         --replace                                                                        # rozdelenie jednotky 777
     python3 scripts/ads_ops.py strom --client <klient> --ad-group-id 333 --node 777 --flip --replace
     python3 scripts/ads_ops.py strom --client <klient> --ad-group-id 333 --node 777 --bid 0.35
+    python3 scripts/ads_ops.py skupina --client <klient> --campaign-id 111 --name "Solárne panely" \
+        --keyword "solárne panely" --keyword "[solárny panel]" --keyword "klimatizácia|broad" --keyword-file slova.txt \
+        [--bid 0.60] [--rsa-file clients/<klient>/ads/2026-12-rsa.md --ad "Solárne" --final-url https://e.sk/solarne]
+    python3 scripts/ads_ops.py rsa --client <klient> --file clients/<klient>/ads/2026-12-rsa.md --ad 2 \
+        --ad-group-id 333 --final-url https://e.sk/solarne [--enabled]                       # nová reklama
+    python3 scripts/ads_ops.py rsa --client <klient> --file clients/<klient>/ads/2026-12-rsa.md --ad "Brand" \
+        --ad-id 444                                                                          # úprava na mieste
 
     Spoločné: --client (klient z operations/daily-check-config.json), pri účte mimo konfigurácie navyše
     --customer-id a --login-customer-id; --why dôvod do logu; --apply zapíše; --no-label bez dátumového štítku.
@@ -97,6 +110,22 @@ OBMEDZENIA
       skupina toho istého Merchant Center, nie ktorá kampaň v aukcii vyhrá. Pri ručnom CPC musí mať nová zahrnutá
       jednotka ponuku (--bid, v mene účtu), ak ju nemá po kom zdediť. Demand Gen s feedom má strom na skupine ako
       Shopping; operácia ho prijme, na živom účte je preň neoverená.
+    - skupina: len vyhľadávacia kampaň (skupina Shoppingu potrebuje strom produktov, PMax má skupiny podkladov).
+      Slovo sa zadáva ako „text“ (zhoda z --match, predvolene frázová), „[text]“ presná, „"text"“ frázová alebo
+      „text|exact / phrase / broad“. Skupina s rovnakým názvom v kampani zastaví; to isté slovo v inej zapnutej
+      skupine kampane je upozornenie. Ponuka skupiny (--bid) má zmysel pri ručnom CPC a stratégii so stropom.
+      Bez reklamy skupina nič nezobrazí: pridaj --rsa-file, alebo potom operáciu rsa.
+    - rsa: súbor musí po výbere (--ad poradie alebo časť názvu) dať práve jednu RSA; PMax a Demand Gen bloky sa
+      neberú. Kontrola textov berie ako podklady brief klienta, text cieľovej stránky a súbory z --facts; číslo
+      alebo tvrdenie mimo nich je FAIL a operácia sa zastaví (oprav text alebo doplň podklad). Stránka, ktorá sa
+      nedá otvoriť, je upozornenie. Piny sa berú zo súboru; pri úprave na mieste sa nadpisy a popisy nahradia celé,
+      takže piny, ktoré v súbore nie sú, zaniknú (náhľad to povie). Cesty a cieľová adresa sa pri úprave menia
+      len vtedy, keď ich súbor alebo --final-url uvádza. Nová reklama vzniká pozastavená a zapína sa po kontrole
+      (fronta čakajúcich zmien, `add stav --level ad`); starú pozastav až potom, nie v tom istom kroku (skill
+      google-ads-rsa-copywriting, „Nasadenie do účtu“). --enabled ju založí rovno zapnutú, ak skupina nemá už
+      3 zapnuté RSA. Pri úprave na mieste upozorní na výmenu viac ako 4 nadpisov naraz (ten istý skill: po väčšej
+      výmene sa nedá povedať, čo zmena spravila). Úprava na mieste zachová históriu reklamy, Google ju však
+      posúdi znova. Či texty zodpovedajú zadaniu z /rsa-review, operácia nevie: to je vec schválenia súboru.
     - page-feed: nová DSA kampaň sa tu nezakladá. Google tvorbu DSA v januári 2027 končí a zvyšné vo februári
       2027 prevedie sám (skill google-ads-search-campaigns, sekcia 3). Zoznam stránok ostáva užitočný pre AI Max.
       Adresa, ktorá v zozname už je, sa preskočí aj s inými štítkami (štítky existujúcej stránky sa nemenia).
@@ -136,6 +165,11 @@ PLACEMENT_SK = {"placement.url": "web", "mobile_application.app_id": "aplikácia
                 "youtube_channel.channel_id": "kanál YouTube", "youtube_video.video_id": "video YouTube"}
 
 
+MATCHES = {"exact": "EXACT", "presna": "EXACT", "phrase": "PHRASE", "frazova": "PHRASE", "broad": "BROAD",
+           "volna": "BROAD"}
+KEYWORD_MAX, KEYWORD_WORDS = 80, 10
+RSA_PER_GROUP = 3            # najviac zapnutých RSA v skupine (limit Googlu)
+RSA_SWAP_MAX = 4             # skill google-ads-rsa-copywriting: pri úprave bežiacej reklamy najviac 3 až 4 nadpisy naraz
 TEXTS, URL_EXPANSION = "TEXT_ASSET_AUTOMATION", "FINAL_URL_EXPANSION_TEXT_ASSET_AUTOMATION"
 CONVERSION_BIDDING = {"MAXIMIZE_CONVERSIONS", "MAXIMIZE_CONVERSION_VALUE", "TARGET_CPA", "TARGET_ROAS"}
 PAGE_LABEL_MAX = 80
@@ -331,6 +365,55 @@ def automation_plan(current: list[tuple[str, str]], enabled_now: bool, enable: b
 def restrictions_with_audience(current: list[tuple[str, bool]], observation: bool) -> list[tuple[str, bool]]:
     """Nastavenie cielenia so zmeneným rozmerom AUDIENCE; ostatné rozmery ostávajú, ako sú."""
     return [(d, b) for d, b in current if d != "AUDIENCE"] + [("AUDIENCE", observation)]
+
+
+def parse_keyword(spec: str, default: str = "phrase") -> tuple[str, str]:
+    """„text“, „[text]“, „"text"“ alebo „text|zhoda“ → (text, EXACT | PHRASE | BROAD)."""
+    text, _, match = spec.strip().partition("|")
+    text, match = text.strip(), fold(match.strip()) or None
+    if text.startswith("[") and text.endswith("]"):
+        text, match = text[1:-1].strip(), match or "exact"
+    elif len(text) > 1 and text[0] == text[-1] == '"':
+        text, match = text[1:-1].strip(), match or "phrase"
+    match = match or fold(default)
+    if match not in MATCHES:
+        raise Stop(f"Zhodu „{match}“ nepoznám; možnosti: exact, phrase, broad.")
+    if not text or len(text) > KEYWORD_MAX or len(text.split()) > KEYWORD_WORDS or re.search(r"[!@%^*()={};~`<>?\\|]", text):
+        raise Stop(f"Slovo „{spec}“ je prázdne, nad {KEYWORD_MAX} znakov, nad {KEYWORD_WORDS} slov alebo má "
+                   f"nepovolený znak.")
+    return text, MATCHES[match]
+
+
+def pick_ad(ads: list, selector: str | None):
+    """Jedna RSA zo súboru textov: podľa poradia alebo časti názvu; bez výberu musí byť v súbore jediná."""
+    rsa = [ad for ad in ads if ad.channel == "rsa"]
+    if selector:
+        rsa = [ad for i, ad in enumerate(rsa, 1)
+               if (selector == str(i) if selector.isdigit() else fold(selector) in fold(ad.name))]
+    if len(rsa) != 1:
+        names = "; ".join(f"{i}. {ad.name}" for i, ad in enumerate([a for a in ads if a.channel == "rsa"], 1))
+        raise Stop(f"Výber „{selector or ''}“ dal {len(rsa)} RSA, treba práve jednu (--ad poradie alebo časť názvu). "
+                   f"V súbore: {names or 'žiadna RSA'}.")
+    return rsa[0]
+
+
+def pin_name(kind: str, pin: int | None) -> str | None:
+    """Pin zo súboru → názov poľa Googlu (nadpis 1–3, popis 1–2)."""
+    if not pin:
+        return None
+    limit, prefix = (3, "HEADLINE") if kind == "nadpis" else (2, "DESCRIPTION")
+    if not 1 <= pin <= limit:
+        raise Stop(f"Pin {pin} pri {'nadpise' if kind == 'nadpis' else 'popise'} neexistuje (1 až {limit}).")
+    return f"{prefix}_{pin}"
+
+
+def text_diff(old: list[tuple[str, str | None]], new: list[tuple[str, str | None]]) -> dict:
+    """Rozdiel textov reklamy: {"removed", "added", "kept", "pins_lost"}; položky sú (text, pin alebo None)."""
+    old_texts, new_texts = [t for t, _ in old], [t for t, _ in new]
+    new_pins = dict(new)
+    return {"removed": [t for t in old_texts if t not in new_texts], "added": [t for t in new_texts if t not in old_texts],
+            "kept": [t for t in old_texts if t in new_texts],
+            "pins_lost": [t for t, pin in old if pin and t in new_pins and not new_pins[t]]}
 
 
 def google_errors(exc) -> list[str]:
@@ -1055,6 +1138,225 @@ def op_strom(args) -> int:
     return 0
 
 
+def _load_rsa(args, final_url: str | None):
+    """Reklama zo súboru textov po kontrole rsa_lint oproti briefu, stránke a --facts. FAIL zastaví."""
+    import rsa_lint
+    path = Path(args.rsa_file)
+    if not path.is_file():
+        raise Stop(f"Súbor textov {path} neexistuje.")
+    ads = (rsa_lint.parse_csv(path) if path.suffix.lower() == ".csv"
+           else rsa_lint.parse_markdown(path.read_text(encoding="utf-8")))
+    ad = pick_ad(ads, args.ad)
+    parts, sources = [], []
+    brief = ROOT / "clients" / args.client / "brief.md"
+    for fact in [brief] * brief.is_file() + [Path(f) for f in (args.facts or [])]:
+        if not fact.is_file():
+            raise Stop(f"Podklad {fact} neexistuje.")
+        parts.append(fact.read_text(encoding="utf-8", errors="replace"))
+        sources.append(str(fact.relative_to(ROOT)) if fact.is_relative_to(ROOT) else str(fact))
+    if final_url:
+        try:
+            parts.append(rsa_lint.page_text(final_url))
+            sources.append(final_url)
+        except Exception as exc:
+            print(f"  UPOZORNENIE: cieľovú stránku {final_url} sa nepodarilo otvoriť ({str(exc)[:120]}); over ju ručne, "
+                  f"jej text nie je medzi podkladmi kontroly.")
+    found = rsa_lint.check_ad(ad, "\n".join(parts) if parts else None, [], set())
+    fails, warns = [m for lv, m in found if lv == "FAIL"], [m for lv, m in found if lv == "WARN"]
+    print(f"Texty: {path} › {ad.name} ({len(ad.of('nadpis'))} nadpisov, {len(ad.of('popis'))} popisov); kontrola "
+          f"rsa_lint: {len(fails)} FAIL, {len(warns)} WARN; podklady: {', '.join(sources) or 'žiadne'}")
+    for m in warns:
+        print(f"  WARN  {m}")
+    if fails:
+        raise Stop("texty neprešli kontrolou rsa_lint:\n" + "\n".join(f"  FAIL  {m}" for m in fails))
+    return ad
+
+
+def _print_texts(ad) -> None:
+    """Texty novej reklamy do náhľadu (výpis operácie ich neukazuje)."""
+    for label, kind in (("Nadpisy", "nadpis"), ("Popisy", "popis"), ("Cesty", "cesta")):
+        lines = ad.of(kind)
+        if lines:
+            print(f"  {label}: " + " · ".join(ln.text + (f" [pin {ln.pin}]" if ln.pin else "") for ln in lines))
+
+
+def _assets(run, lines) -> list:
+    out = []
+    for ln in lines:
+        asset = run.client.get_type("AdTextAsset")
+        asset.text = ln.text
+        pin = pin_name(ln.kind, ln.pin)
+        if pin:
+            asset.pinned_field = run.client.enums.ServedAssetFieldTypeEnum[pin]
+        out.append(asset)
+    return out
+
+
+def _new_rsa(run, group_rn: str, ad, final_url: str, paused: bool):
+    if not re.match(r"^https?://\S+$", final_url or ""):
+        raise Stop("Nová reklama potrebuje cieľovú adresu: --final-url https://…")
+    mop = run.client.get_type("MutateOperation")
+    aga = mop.ad_group_ad_operation.create
+    aga.ad_group = group_rn
+    aga.status = run.client.enums.AdGroupAdStatusEnum["PAUSED" if paused else "ENABLED"]
+    aga.ad.final_urls.append(final_url)
+    rsa = aga.ad.responsive_search_ad
+    rsa.headlines.extend(_assets(run, ad.of("nadpis")))
+    rsa.descriptions.extend(_assets(run, ad.of("popis")))
+    paths = [ln.text for ln in ad.of("cesta")][:2]
+    if paths:
+        rsa.path1 = paths[0]
+    if len(paths) > 1:
+        rsa.path2 = paths[1]
+    return mop
+
+
+def _pins(assets) -> list[tuple[str, str | None]]:
+    return [(a.text, a.pinned_field.name if a.pinned_field.name not in ("UNSPECIFIED", "UNKNOWN") else None)
+            for a in assets]
+
+
+def op_skupina(args) -> int:
+    if not args.campaign_id or len(args.campaign_id) != 1:
+        raise Stop("Zadaj jednu kampaň: --campaign-id.")
+    name = (args.name or "").strip()
+    if not name:
+        raise Stop("Zadaj názov skupiny: --name.")
+    keywords = list(dict.fromkeys(parse_keyword(k, args.match) for k in read_items(args.keyword, args.keyword_file)))
+    if not keywords:
+        raise Stop("Zadaj aspoň jedno kľúčové slovo (--keyword alebo --keyword-file).")
+    if args.bid is not None and args.bid <= 0:
+        raise Stop("--bid musí byť kladná suma v mene účtu.")
+    if bool(args.rsa_file) != bool(args.final_url):
+        raise Stop("Reklamu ku skupine zadaj celú: --rsa-file aj --final-url.")
+    run = make_run(args, f"Nová skupina „{name}“ ({len(keywords)} slov{', RSA' if args.rsa_file else ''}, "
+                         f"{'zapnutá' if args.enabled else 'pozastavená'})")
+    camp = named(run, "campaign", args.campaign_id)[args.campaign_id[0]]
+    if camp["channel"] != "SEARCH":
+        raise Stop(f"{camp['name']} je {camp['channel']}; táto operácia zakladá skupinu len vo vyhľadávacej kampani.")
+    wanted = {(t.lower(), m) for t, m in keywords}
+    same = []
+    for r in run._search(
+            "SELECT ad_group.name, ad_group.status, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, "
+            "ad_group_criterion.status, ad_group_criterion.negative, ad_group_criterion.type FROM ad_group_criterion "
+            f"WHERE campaign.id = {ids_sql(args.campaign_id)} AND ad_group_criterion.type = 'KEYWORD' "
+            "AND ad_group_criterion.negative = FALSE AND ad_group_criterion.status = 'ENABLED' "
+            "AND ad_group.status = 'ENABLED'"):
+        k = r.ad_group_criterion.keyword
+        if (k.text.lower(), k.match_type.name) in wanted:
+            same.append(f"{k.text} ({k.match_type.name.lower()}) v skupine {r.ad_group.name}")
+    if list(run._search(f"SELECT ad_group.id, ad_group.name, ad_group.status FROM ad_group WHERE campaign.id = "
+                        f"{ids_sql(args.campaign_id)} AND ad_group.status != 'REMOVED' AND ad_group.name = '"
+                        + name.replace("\\", "\\\\").replace("'", "\\'") + "'")):
+        raise Stop(f"Skupina „{name}“ v kampani {camp['name']} už je.")
+    ad = _load_rsa(args, args.final_url) if args.rsa_file else None
+    print(f"{camp['name']}: nová skupina „{name}“, slová: "
+          + ", ".join(f"{t} ({m.lower()})" for t, m in keywords))
+    if same:
+        print("  UPOZORNENIE: to isté slovo už beží v inej zapnutej skupine kampane: " + "; ".join(same[:8])
+              + ("…" if len(same) > 8 else ""))
+    if not ad:
+        print("  UPOZORNENIE: skupina bez reklamy nič nezobrazí; reklamu doplň operáciou rsa.")
+    else:
+        _print_texts(ad)
+    temp = f"customers/{run.customer_id}/adGroups/-1"
+    fields = {"resource_name": temp, "campaign": camp["rn"], "name": name, "type_": "SEARCH_STANDARD",
+              "status": "ENABLED" if args.enabled else "PAUSED"}
+    if args.bid is not None:
+        fields["cpc_bid_micros"] = round(args.bid * 1e6)
+    ops = [run.create("ad_group", fields)]
+    ops += [run.create("ad_group_criterion", {"ad_group": temp, "status": "ENABLED", "keyword.text": t,
+                                              "keyword.match_type": m}) for t, m in keywords]
+    if ad:
+        ops.append(_new_rsa(run, temp, ad, args.final_url, False))
+    run.execute(ops)
+    if not run.apply and not args.enabled:
+        print("Po zápise skupinu zapni cez frontu: pending_changes.py add stav --level ad_group --status ENABLED.")
+    return 0
+
+
+def op_rsa(args) -> int:
+    if bool(args.ad_id) == bool(args.ad_group_id):
+        raise Stop("Zadaj práve jedno: --ad-group-id (nová reklama v skupine) alebo --ad-id (úprava na mieste).")
+    if args.ad_id and args.enabled:
+        raise Stop("--enabled patrí k novej reklame, nie k úprave na mieste.")
+    if args.ad_id:
+        run = make_run(args, f"RSA {args.ad_id}: úprava textov na mieste zo súboru {Path(args.rsa_file).name}")
+        rows = list(run._search(
+            "SELECT ad_group_ad.ad.resource_name, ad_group_ad.ad.type, ad_group_ad.ad.final_urls, ad_group_ad.status, "
+            "ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.ad.responsive_search_ad.descriptions, "
+            "ad_group_ad.ad.responsive_search_ad.path1, ad_group_ad.ad.responsive_search_ad.path2, ad_group.name, "
+            "campaign.name, campaign.experiment_type FROM ad_group_ad "
+            f"WHERE ad_group_ad.ad.id = {ids_sql([args.ad_id])} AND ad_group_ad.status != 'REMOVED' "
+            "AND campaign.experiment_type = 'BASE'"))
+        if not rows:
+            raise Stop(f"Reklama {args.ad_id} v účte nie je alebo je odstránená.")
+        cur = rows[0].ad_group_ad.ad
+        if cur.type_.name != "RESPONSIVE_SEARCH_AD":
+            raise Stop(f"Reklama {args.ad_id} je {cur.type_.name}, nie responzívna reklama vo vyhľadávaní.")
+        url = args.final_url or (cur.final_urls[0] if cur.final_urls else None)
+        ad = _load_rsa(args, url)
+        rsa = cur.responsive_search_ad
+        new_h = [(ln.text, pin_name("nadpis", ln.pin)) for ln in ad.of("nadpis")]
+        new_d = [(ln.text, pin_name("popis", ln.pin)) for ln in ad.of("popis")]
+        old_h, old_d = _pins(rsa.headlines), _pins(rsa.descriptions)
+        print(f"{rows[0].campaign.name} › {rows[0].ad_group.name}, reklama {args.ad_id} "
+              f"({rows[0].ad_group_ad.status.name.lower()})")
+        fields: dict = {}
+        for label, old, new, field_name, lines in (("Nadpisy", old_h, new_h, "headlines", ad.of("nadpis")),
+                                                  ("Popisy", old_d, new_d, "descriptions", ad.of("popis"))):
+            diff = text_diff(old, new)
+            if old == new:
+                print(f"  {label}: bez zmeny")
+                continue
+            fields[f"responsive_search_ad.{field_name}"] = _assets(run, lines)
+            print(f"  {label}: {len(old)} → {len(new)}, ostáva {len(diff['kept'])}")
+            for sign, items in (("−", diff["removed"]), ("+", diff["added"])):
+                for text in items:
+                    print(f"    {sign} {text}")
+            moved = [t for t in diff["kept"] if dict(old)[t] != dict(new)[t]]
+            if moved:
+                print(f"    piny sa menia pri: {', '.join(moved)}")
+            if field_name == "headlines" and len(diff["added"]) > RSA_SWAP_MAX:
+                print(f"    UPOZORNENIE: mení sa {len(diff['added'])} nadpisov naraz; pri bežiacej reklame najviac "
+                      f"{RSA_SWAP_MAX}, inak sa pri ďalšom /rsa-review nedá povedať, čo zmena spravila.")
+            if diff["pins_lost"]:
+                print(f"    UPOZORNENIE: pin zanikne pri {len(diff['pins_lost'])} textoch, súbor ho neuvádza: "
+                      + ", ".join(diff["pins_lost"]))
+        paths = [ln.text for ln in ad.of("cesta")][:2]
+        if paths and (paths + [""])[:2] != [rsa.path1, rsa.path2]:
+            fields["responsive_search_ad.path1"], fields["responsive_search_ad.path2"] = (paths + [""])[:2]
+            print(f"  Cesty: {rsa.path1 or '–'} / {rsa.path2 or '–'} → {' / '.join(paths)}")
+        if args.final_url and list(cur.final_urls) != [args.final_url]:
+            fields["final_urls"] = [args.final_url]
+            print(f"  Cieľová adresa: {', '.join(cur.final_urls) or '–'} → {args.final_url}")
+        return finish(run, [run.update("ad", cur.resource_name, fields)] if fields else [], [])
+
+    run = make_run(args, f"Nová RSA v skupine {args.ad_group_id} zo súboru {Path(args.rsa_file).name} "
+                         f"({'zapnutá' if args.enabled else 'pozastavená'})")
+    group = named(run, "ad_group", [args.ad_group_id])[args.ad_group_id]
+    if group["channel"] != "SEARCH":
+        raise Stop(f"{group['name']} je {group['channel']}; RSA patrí do vyhľadávacej kampane.")
+    ad = _load_rsa(args, args.final_url)
+    live = [str(r.ad_group_ad.ad.id) for r in run._search(
+        "SELECT ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.status FROM ad_group_ad "
+        f"WHERE ad_group.id = {ids_sql([args.ad_group_id])} AND ad_group_ad.status = 'ENABLED' "
+        "AND ad_group_ad.ad.type = 'RESPONSIVE_SEARCH_AD'")]
+    print(f"{group['name']}: zapnutých RSA dnes {len(live)} ({', '.join(live) or 'žiadna'}); nová reklama "
+          f"{'zapnutá' if args.enabled else 'pozastavená'}, cieľ {args.final_url}")
+    _print_texts(ad)
+    if args.enabled and len(live) + 1 > RSA_PER_GROUP:
+        raise Stop(f"Skupina má {len(live)} zapnutých RSA, Google dovolí {RSA_PER_GROUP}. Založ novú pozastavenú "
+                   f"(bez --enabled) a staršiu pozastav cez frontu.")
+    if args.enabled and live:
+        print("  UPOZORNENIE: dve zapnuté RSA v skupine si delia zobrazenia a nie sú test; cieľom je jedna RSA na skupinu.")
+    run.execute([_new_rsa(run, group["rn"], ad, args.final_url, not args.enabled)])
+    if not run.apply and not args.enabled:
+        print("Po zápise reklamu zapni cez frontu (pending_changes.py add stav --level ad --status ENABLED); "
+              "starú pozastav, až keď je nová schválená a zobrazuje sa.")
+    return 0
+
+
 # ---------- príkazový riadok ----------
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1132,6 +1434,27 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--url-expansion", choices=["on", "off"])
     p.add_argument("--group-off", action="append", help="ID skupiny, v ktorej rozširovanie dopytov vypnúť")
     p.add_argument("--group-on", action="append", help="ID skupiny, v ktorej rozširovanie znova zapnúť")
+
+    p = base("skupina", op_skupina, "c")
+    p.add_argument("--name", help="názov novej skupiny")
+    p.add_argument("--keyword", action="append", help="slovo: text, [text], \"text\" alebo text|exact/phrase/broad")
+    p.add_argument("--keyword-file")
+    p.add_argument("--match", default="phrase", help="zhoda slov bez označenia (predvolene phrase)")
+    p.add_argument("--bid", type=float, help="ponuka skupiny v mene účtu")
+    p.add_argument("--enabled", action="store_true", help="založiť zapnutú (predvolene pozastavená)")
+    p.add_argument("--rsa-file", help="súbor textov s reklamou pre skupinu")
+    p.add_argument("--ad", help="ktorá reklama zo súboru: poradie alebo časť názvu")
+    p.add_argument("--final-url")
+    p.add_argument("--facts", action="append", help="ďalší podklad pre kontrolu textov")
+
+    p = base("rsa", op_rsa, "")
+    p.add_argument("--file", dest="rsa_file", required=True, help="súbor textov (markdown zo skillu alebo CSV)")
+    p.add_argument("--ad", help="ktorá reklama zo súboru: poradie alebo časť názvu")
+    p.add_argument("--ad-group-id", help="skupina, do ktorej pribudne nová reklama")
+    p.add_argument("--ad-id", help="existujúca reklama, ktorej texty sa upravia na mieste")
+    p.add_argument("--final-url")
+    p.add_argument("--enabled", action="store_true", help="novú reklamu založiť zapnutú (predvolene pozastavená)")
+    p.add_argument("--facts", action="append", help="ďalší podklad pre kontrolu textov")
 
     p = base("strom", op_strom, "")
     p.add_argument("--ad-group-id", help="skupina Shoppingu")

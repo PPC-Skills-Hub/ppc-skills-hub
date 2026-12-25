@@ -362,7 +362,7 @@ a povedz to jednou vetou; pri rozpore má prednosť playbook a brief klienta.
   `daily-check-config.json` (nový účet pridaj do konfigurácie alebo povoľ `allow_account`). `allow_remove`, `allow_large`, `allow_bidding_change` a `allow_account` zapni
   len pre zmenu, ktorú používateľ schválil; v skripte ostanú ako záznam.
   Zmenená kampaň dostane štítok „zmena D.M.RRRR“. Opakované zápisy (umiestnenia, publiká, assety, rozvrh, kanály
-  Demand Gen, strom produktov Shoppingu a PMax): `scripts/ads_ops.py`, nie nový skript.
+  Demand Gen, strom produktov Shoppingu a PMax, nová skupina a RSA zo súboru textov): `scripts/ads_ops.py`, nie nový skript.
 - **Fronta čakajúcich zmien** (`scripts/pending_changes.py`, postup v hlavičke): bežnú operatívu, ktorú navrhuješ
   (denný rozpočet, cieľ tROAS či tCPA do 20 %, pozastavenie či zapnutie kampane, skupiny, slova, reklamy, vylučujúce slovo),
   vlož príkazom `add` s dôvodom z dát (`--why`) a zdrojom (`--source`) a v zhrnutí povedz, čo čaká; do účtu sa nič
