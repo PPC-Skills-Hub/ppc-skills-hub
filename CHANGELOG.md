@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.86 (25. 12. 2026)
+
+- **Strom produktov ako hotová operácia** (`scripts/ads_ops.py strom`, model v `scripts/product_tree.py`): pre
+  skupinu Shoppingu (`--ad-group-id`) alebo skupinu podkladov PMax (`--asset-group-id`). Bez zmeny vypíše strom
+  s ID uzlov, ponukami a počtom produktov katalógu v každom uzle. So zmenou zahrnie alebo vylúči hodnoty podľa ID
+  produktu, brandu, typu produktu alebo vlastného štítku (`--by`, `--include`, `--exclude`, aj zo súboru), rozdelí
+  jednotku a zvyšok nechá, ako bola, otočí jednotku (`--flip`) alebo zmení ponuku (`--bid`). Pred odoslaním povie,
+  ktoré produkty pribudnú a vypadnú, upozorní na hodnotu, do ktorej nepadne žiadny produkt (preklep, zlá úroveň),
+  a vypíše, v ktorých iných zapnutých kampaniach nové produkty už bežia. Odstránenie pôvodného uzla ide len
+  s `--replace` po schválení; po zápise porovná strom v účte s plánom. Všetky poistky `ads_write.py` platia.
+- **Chyby Googlu v hotových operáciách** sa vypíšu ako krátke riadky (kód, správa, pole), nie ako výpis zásobníka.
+- Poznámka k API: zahrnutá jednotka Shoppingu musí mať ponuku aj pri automatickej stratégii
+  (`references/google-ads-api-updates.md`).
+
 ## 1.0.85 (24. 12. 2026)
 
 - **Zjednotené pokyny, ktoré si odporovali:** kanály skupín Demand Gen mení `scripts/ads_ops.py dg-kanaly`, nie

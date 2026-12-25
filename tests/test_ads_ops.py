@@ -329,5 +329,43 @@ class Operacie(unittest.TestCase):
         self.assertIs(fields[ops.DG_BASE + "gmail"], True)
 
 
+class Strom(unittest.TestCase):
+    def test_parser_stromu_berie_hodnotu_s_pomlckou_cez_rovna_sa(self):
+        args = ops.build_parser().parse_args(
+            ["strom", "--client", "x", "--ad-group-id", "1", "--by", "id", "--exclude=-228_par/feo/9016"])
+        self.assertEqual((args.exclude, args.replace, args.flip, args.bid), (["-228_par/feo/9016"], False, False, None))
+
+    def test_chyby_googlu_su_kratke_a_rovnake_sa_spocitaju(self):
+        class Enum:  # noqa: D401
+            name = "REQUIRED"
+
+        class Code:
+            field_error = Enum()
+
+            class _pb:
+                @staticmethod
+                def WhichOneof(_):
+                    return "field_error"
+
+        class Part:
+            def __init__(self, name):
+                self.field_name = name
+
+        class Error:
+            error_code, message = Code(), "The required field was not present."
+
+            class location:
+                field_path_elements = [Part("mutate_operations"), Part("create"), Part("cpc_bid_micros")]
+
+        class Failure:
+            errors = [Error(), Error()]
+
+        class Exc(Exception):
+            failure = Failure()
+
+        self.assertEqual(ops.google_errors(Exc()),
+                         ["field_error: REQUIRED. The required field was not present. [create.cpc_bid_micros] (2×)"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -25,8 +25,13 @@ Hotové operácie zápisu do Google Ads (nad scripts/ads_write.py)
       ai-max         AI Max vyhľadávacej kampane po častiach: rozširovanie dopytov (--on / --off), prispôsobenie
                      textu (--texts), rozšírenie URL (--url-expansion) a vyňatie skupiny (--group-off / --group-on)
 
+      strom          strom produktov skupiny Shoppingu alebo skupiny podkladov PMax: bez zmeny ho vypíše s ID uzlov
+                     a počtom produktov; so zmenou zahrnie alebo vylúči hodnoty (ID produktu, brand, typ produktu,
+                     vlastný štítok), rozdelí jednotku, otočí ju alebo zmení ponuku. Pred odoslaním povie, ktoré
+                     produkty pribudnú a vypadnú a v ktorých iných zapnutých kampaniach nové produkty už bežia.
+
     Bežná operatíva (rozpočet, cieľ, stav, vylučujúce slová) ostáva vo fronte `pending_changes.py`. Čo tu nie je
-    (nová kampaň, texty reklám, strom produktov, konverzné akcie), sa píše ako doteraz samostatným skriptom nad
+    (nová kampaň, texty reklám, konverzné akcie), sa píše ako doteraz samostatným skriptom nad
     ads_write.py. Schválenie platí rovnako: najprv náhľad a návrh, --apply až po súhlase s konkrétnou zmenou.
 
 POUŽITIE
@@ -49,6 +54,17 @@ POUŽITIE
     python3 scripts/ads_ops.py ai-max --client <klient> --campaign-id 111 --texts on    # ďalší krok, až keď prvý obstojí
     python3 scripts/ads_ops.py ai-max --client <klient> --campaign-id 111 --group-off 333
     python3 scripts/ads_ops.py ai-max --client <klient> --campaign-id 111 --off
+    python3 scripts/ads_ops.py strom --client <klient> --ad-group-id 333                 # výpis stromu, nič nemení
+    python3 scripts/ads_ops.py strom --client <klient> --asset-group-id 555              # to isté pre PMax
+    python3 scripts/ads_ops.py strom --client <klient> --ad-group-id 333 --node 2424881814360 --by id \
+        --exclude=-228_par/feo/9016 --exclude-file vylucit.txt                           # jednotky pod rozdelenie
+        # hodnotu, ktorá sa začína pomlčkou, píš s rovná sa (--exclude=-228…) alebo ju daj do súboru
+    python3 scripts/ads_ops.py strom --client <klient> --asset-group-id 555 --node 1000933350 --by typ \
+        --include "príslušenstvo k reflektorom"
+    python3 scripts/ads_ops.py strom --client <klient> --ad-group-id 333 --node 777 --by brand --exclude lumex \
+        --replace                                                                        # rozdelenie jednotky 777
+    python3 scripts/ads_ops.py strom --client <klient> --ad-group-id 333 --node 777 --flip --replace
+    python3 scripts/ads_ops.py strom --client <klient> --ad-group-id 333 --node 777 --bid 0.35
 
     Spoločné: --client (klient z operations/daily-check-config.json), pri účte mimo konfigurácie navyše
     --customer-id a --login-customer-id; --why dôvod do logu; --apply zapíše; --no-label bez dátumového štítku.
@@ -70,6 +86,17 @@ OBMEDZENIA
     - dg-kanaly: posiela sa vždy všetkých šesť kanálov skupiny. Skupina, ktorá kanály nemá vybrané (beží na
       všetkých), sa číta ako všetko zapnuté. Aspoň jeden kanál musí ostať zapnutý.
 
+    - strom: jedna operácia mení jeden uzol jedným smerom (--node, predvolene koreň). Pod rozdelenie pridá jednotky
+      v jeho rozmere; jednotku rozdelí podľa --by a zvyšok („ostatné“) nechá, ako bola. Rozdelenie jednotky, otočenie
+      (--flip) a zmena zahrnutia existujúcej hodnoty odstraňujú pôvodný uzol, preto idú len s --replace po schválení.
+      Presun vetvy a odstránenie rozdelenia aj s deťmi operácia nerobí. Rozmery: id, brand, typ (úroveň si odvodí
+      z vetvy, inak --level), label0 až label4; kategóriu Google, stav a kanál strom číta, nové uzly podľa nich
+      nevytvára. Počty a zoznamy produktov sú z katalógu účtu (`shopping_product`) bez ohľadu na to, či je produkt
+      schválený a skladom; hodnota, ktorá nesedí na žiadny produkt, je upozornenie, nie zastavenie. Filter produktov
+      na úrovni kampane (inventory filter) model nepozná. Prekrytie hovorí len to, že produkt zahŕňa aj iná zapnutá
+      skupina toho istého Merchant Center, nie ktorá kampaň v aukcii vyhrá. Pri ručnom CPC musí mať nová zahrnutá
+      jednotka ponuku (--bid, v mene účtu), ak ju nemá po kom zdediť. Demand Gen s feedom má strom na skupine ako
+      Shopping; operácia ho prijme, na živom účte je preň neoverená.
     - page-feed: nová DSA kampaň sa tu nezakladá. Google tvorbu DSA v januári 2027 končí a zvyšné vo februári
       2027 prevedie sám (skill google-ads-search-campaigns, sekcia 3). Zoznam stránok ostáva užitočný pre AI Max.
       Adresa, ktorá v zozname už je, sa preskočí aj s inými štítkami (štítky existujúcej stránky sa nemenia).
@@ -304,6 +331,18 @@ def automation_plan(current: list[tuple[str, str]], enabled_now: bool, enable: b
 def restrictions_with_audience(current: list[tuple[str, bool]], observation: bool) -> list[tuple[str, bool]]:
     """Nastavenie cielenia so zmeneným rozmerom AUDIENCE; ostatné rozmery ostávajú, ako sú."""
     return [(d, b) for d, b in current if d != "AUDIENCE"] + [("AUDIENCE", observation)]
+
+
+def google_errors(exc) -> list[str]:
+    """Chyby z odpovede Googlu ako krátke riadky: kód, správa a pole, ktorého sa týka (rovnaké raz, s počtom)."""
+    seen: dict[str, int] = {}
+    for e in exc.failure.errors:
+        code = e.error_code._pb.WhichOneof("error_code") or "chyba"
+        name = getattr(getattr(e.error_code, code, None), "name", "")
+        path = ".".join(x.field_name for x in e.location.field_path_elements if x.field_name != "mutate_operations")
+        text = f"{code}: {name}. {e.message}" + (f" [{path}]" if path else "")
+        seen[text] = seen.get(text, 0) + 1
+    return [t + (f" ({n}×)" if n > 1 else "") for t, n in seen.items()]
 
 
 def scope_of(args) -> tuple[str, list[str]]:
@@ -843,6 +882,179 @@ def op_ai_max(args) -> int:
     return finish(run, ops, skipped)
 
 
+TREE_LIST = 15            # koľko produktov vypíše náhľad zmeny stromu v každom smere
+
+
+def _tree_ops(run, pmax: bool, group_rn: str, group_id: str, plan: dict) -> list:
+    """Plán z product_tree.plan_change → operácie: odstránenia, potom nové uzly od rodiča k deťom, potom ponuky."""
+    import product_tree as pt
+    res = "asset_group_listing_group_filter" if pmax else "ad_group_criterion"
+    coll = "assetGroupListingGroupFilters" if pmax else "adGroupCriteria"
+    enums, temp = run.client.enums, {}
+    ops = [run.remove(res, n["rn"]) for n in plan["remove"]]
+    for i, n in enumerate(plan["create"], 1):
+        temp[n["id"]] = f"customers/{run.customer_id}/{coll}/{group_id}~-{i}"
+        mop = run.client.get_type("MutateOperation")
+        c = getattr(mop, f"{res}_operation").create
+        c.resource_name, parent = temp[n["id"]], temp.get(n["parent"], n["parent"])
+        if pmax:
+            c.asset_group = group_rn
+            c.type_ = enums.ListingGroupFilterTypeEnum[
+                {"split": "SUBDIVISION", "in": "UNIT_INCLUDED", "out": "UNIT_EXCLUDED"}[n["kind"]]]
+            c.listing_source = enums.ListingGroupFilterListingSourceEnum.SHOPPING
+            if parent:
+                c.parent_listing_group_filter = parent
+            case = c.case_value
+        else:
+            c.ad_group, c.status = group_rn, enums.AdGroupCriterionStatusEnum.ENABLED
+            c.listing_group.type_ = enums.ListingGroupTypeEnum["SUBDIVISION" if n["kind"] == "split" else "UNIT"]
+            if parent:
+                c.listing_group.parent_ad_group_criterion = parent
+            if n["kind"] == "out":
+                c.negative = True
+            if n["kind"] == "in" and n["bid"]:
+                c.cpc_bid_micros = n["bid"]
+            case = c.listing_group.case_value
+        pt.set_case(case, n)
+        ops.append(mop)
+    return ops + [run.update("ad_group_criterion", n["rn"], {"cpc_bid_micros": bid}) for n, bid in plan["update"]]
+
+
+def _tree_overlap(run, pmax: bool, group_id: str, merchant: int, products: dict, added: set) -> list[str]:
+    """V ktorých iných zapnutých skupinách toho istého Merchant Center sú novo zahrnuté produkty už zahrnuté."""
+    import product_tree as pt
+    live = "campaign.status = 'ENABLED' AND campaign.experiment_type = 'BASE'"
+    same_mc = {str(r.campaign.id) for r in run._search(
+        "SELECT campaign.id, campaign.status, campaign.experiment_type, campaign.shopping_setting.merchant_id "
+        f"FROM campaign WHERE {live} AND campaign.shopping_setting.merchant_id = {int(merchant)}")}
+    lines = []
+    for other_pmax, group in ((False, "ad_group"), (True, "asset_group")):
+        trees = pt.read_trees(run._search, other_pmax, f"{live} AND {group}.status = 'ENABLED'")
+        campaign_of = {str(getattr(r, group).id): str(r.campaign.id) for r in run._search(
+            f"SELECT campaign.id, campaign.status, campaign.experiment_type, {group}.id, {group}.status "
+            f"FROM {group} WHERE {live} AND {group}.status = 'ENABLED'")} if trees else {}
+        for gid, tree in trees.items():
+            if (other_pmax == pmax and gid == group_id) or campaign_of.get(gid) not in same_mc:
+                continue
+            hit = added & pt.included(tree["nodes"], {i: products[i] for i in added})
+            if hit:
+                lines.append((len(hit), f"{tree['campaign']} › {tree['name']} ({'PMax' if other_pmax else 'Shopping'}): "
+                                        f"{len(hit)} z {len(added)}"))
+    return [text for _, text in sorted(lines, reverse=True)]
+
+
+def op_strom(args) -> int:
+    import product_tree as pt
+    if bool(args.ad_group_id) == bool(args.asset_group_id):
+        raise Stop("Zadaj práve jedno: --ad-group-id (Shopping) alebo --asset-group-id (PMax).")
+    pmax = bool(args.asset_group_id)
+    group_id, group = (args.asset_group_id or args.ad_group_id), ("asset_group" if pmax else "ad_group")
+    include, exclude = read_items(args.include, args.include_file), read_items(args.exclude, args.exclude_file)
+    if include and exclude:
+        raise Stop("Jedna operácia mení strom jedným smerom: --include alebo --exclude. Druhý smer pusti zvlášť.")
+    values, sign = (include or exclude), ("in" if include else "out" if exclude else None)
+    if values and not args.by:
+        raise Stop(f"K hodnotám zadaj rozmer: --by {' | '.join(pt.BY)}.")
+    if pmax and args.bid is not None:
+        raise Stop("PMax ponuky na produktoch nemá; --bid platí len pre Shopping.")
+    if args.bid is not None and args.bid <= 0:
+        raise Stop("--bid musí byť kladná suma v mene účtu.")
+    changing = bool(values or args.flip or args.bid is not None)
+    what = (f"{'zahrnúť' if include else 'vylúčiť'} {len(values)} podľa {args.by}" if values
+            else "otočenie jednotky" if args.flip else "ponuka" if changing else "výpis")
+    run = make_run(args, f"Strom produktov skupiny {group_id}: {what}", allow_remove=bool(args.replace))
+
+    rows = list(run._search(
+        f"SELECT {group}.id, {group}.name, {group}.resource_name, {group}.status, campaign.name, campaign.status, "
+        "campaign.advertising_channel_type, campaign.bidding_strategy_type, campaign.shopping_setting.merchant_id, "
+        f"campaign.shopping_setting.feed_label, customer.currency_code FROM {group} WHERE {group}.id = {ids_sql([group_id])}"))
+    if not rows or getattr(rows[0], group).status.name == "REMOVED" or rows[0].campaign.status.name == "REMOVED":
+        raise Stop(f"Skupina {group_id} v účte nie je alebo je odstránená.")
+    row, g = rows[0], getattr(rows[0], group)
+    channel, merchant = row.campaign.advertising_channel_type.name, row.campaign.shopping_setting.merchant_id
+    if channel not in (("PERFORMANCE_MAX",) if pmax else ("SHOPPING", "DEMAND_GEN")):
+        raise Stop(f"{row.campaign.name} je {channel}; strom produktov tu táto operácia nemení.")
+    if not merchant:
+        raise Stop(f"{row.campaign.name} nemá pripojený Merchant Center, strom produktov nemá mať.")
+    currency = row.customer.currency_code
+
+    def money(micros: int) -> str:
+        return f"{micros / 1e6:.2f} {currency}".replace(".", ",")
+
+    nodes = pt.read_trees(run._search, pmax, f"{group}.id = {ids_sql([group_id])}").get(str(group_id), {}).get("nodes", [])
+    products = pt.catalog(run._search, merchant, row.campaign.shopping_setting.feed_label)
+    before = pt.included(nodes, products)
+    print(f"{row.campaign.name} › {g.name} ({row.campaign.status.name.lower()} / {g.status.name.lower()}), "
+          f"Merchant Center {merchant}: katalóg {len(products)} produktov, strom zahŕňa {len(before)}")
+    print("\n".join("  " + line for line in pt.render(nodes, pt.node_counts(nodes, products), money=money)))
+    if not changing:
+        return 0
+
+    try:
+        field, sub = pt.parse_by(args.by, args.level) if args.by else (None, None)
+        plan = pt.plan_change(nodes, args.node, field, sub, values, sign,
+                              round(args.bid * 1e6) if args.bid is not None else None, args.replace, args.flip)
+        _tree_ops(run, pmax, g.resource_name, str(group_id), plan)      # skúška, či sa uzly dajú zložiť
+    except pt.TreeStop as stop:
+        raise Stop(str(stop)) from None
+    # Shopping chce ponuku na každej zahrnutej jednotke, aj keď ju automatická stratégia nepoužije (bez nej
+    # FieldError.REQUIRED, overené náhľadom 25. 12. 2026). Jednotka bez dediča vezme jedinú ponuku stromu, ak je len jedna.
+    tree_bids = {n["bid"] for n in nodes if n["kind"] == "in" and n["bid"]}
+    for n in plan["create"]:
+        if channel == "SHOPPING" and n["kind"] == "in" and not n["bid"] and len(tree_bids) == 1:
+            n["bid"] = next(iter(tree_bids))
+    no_bid = [n for n in plan["create"] if channel == "SHOPPING" and n["kind"] == "in" and not n["bid"]]
+    if no_bid:
+        manual = row.campaign.bidding_strategy_type.name in ("MANUAL_CPC", "ENHANCED_CPC")
+        raise Stop(f"{len(no_bid)} nových zahrnutých jednotiek nemá po kom zdediť ponuku (strom má "
+                   f"{len(tree_bids) or 'žiadnu'} rôznych): zadaj --bid v {currency}. "
+                   + ("Kampaň má ručné CPC, ponuka rozhoduje." if manual else
+                      "Google ju pri Shoppingu vyžaduje, aj keď ju automatická stratégia nepoužije."))
+    ops = _tree_ops(run, pmax, g.resource_name, str(group_id), plan)
+
+    after = pt.included(plan["after"], products)
+    added, removed = after - before, before - after
+    print(f"\nPlán: odstrániť {len(plan['remove'])} uzlov, vytvoriť {len(plan['create'])}, "
+          f"zmeniť ponuku {len(plan['update'])}. Zahrnutých produktov {len(before)} → {len(after)}.")
+    for n in plan["create"]:
+        print(f"  + {pt.dim_text(n['dim'])}: {pt.KIND_SK[n['kind']]}" + (f", ponuka {money(n['bid'])}" if n["bid"] else ""))
+    for n, bid in plan["update"]:
+        change = f" ({(bid - n['bid']) / n['bid'] * 100:+.0f} %)" if n["bid"] else ""
+        print(f"  ~ {pt.dim_text(n['dim'])}: ponuka {money(n['bid'])} → {money(bid)}{change}")
+    for title, ids in (("Pribudnú", added), ("Vypadnú", removed)):
+        if ids:
+            print(f"  {title} ({len(ids)}):")
+            for i in sorted(ids)[:TREE_LIST]:
+                print(f"    {i}  {products[i]['title'][:70]}")
+            if len(ids) > TREE_LIST:
+                print(f"    … a ďalších {len(ids) - TREE_LIST}")
+    landing = pt.node_counts(plan["after"], products)
+    empty = [n for n in plan["create"] if n["kind"] != "split" and n["dim"] and n["dim"][2] is not None
+             and not landing.get(n["id"])]
+    if empty:
+        print(f"  UPOZORNENIE: do {len(empty)} nových jednotiek nepadne žiadny produkt katalógu "
+              f"({', '.join('„' + n['dim'][2] + '“' for n in empty[:8])}{'…' if len(empty) > 8 else ''}): hodnota "
+              "v katalógu nie je (preklep, úroveň), alebo produkt patrí do inej vetvy stromu.")
+    if not after:
+        print("  UPOZORNENIE: po zmene strom nezahŕňa žiadny produkt katalógu.")
+    if added:
+        overlap = _tree_overlap(run, pmax, str(group_id), merchant, products, added)
+        if overlap:
+            print("  Nové produkty už zahŕňa iná zapnutá skupina:")
+            print("\n".join("    " + line for line in overlap))
+        else:
+            print("  Nové produkty nezahŕňa žiadna iná zapnutá skupina tohto Merchant Center.")
+    print()
+
+    finish(run, ops, plan["skipped"])
+    if run.apply and ops:
+        now = pt.read_trees(run._search, pmax, f"{group}.id = {ids_sql([group_id])}").get(str(group_id), {}).get("nodes", [])
+        if pt.signature(now) != pt.signature(plan["after"]):
+            sys.exit("STROM PO ZÁPISE NESEDÍ S PLÁNOM (zápis prebehol): pozri ho výpisom tejto operácie a over v účte.")
+        print(f"Strom po zápise sedí s plánom: {len(now)} uzlov, zahrnutých produktov {len(pt.included(now, products))}.")
+    return 0
+
+
 # ---------- príkazový riadok ----------
 
 def build_parser() -> argparse.ArgumentParser:
@@ -920,6 +1132,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--url-expansion", choices=["on", "off"])
     p.add_argument("--group-off", action="append", help="ID skupiny, v ktorej rozširovanie dopytov vypnúť")
     p.add_argument("--group-on", action="append", help="ID skupiny, v ktorej rozširovanie znova zapnúť")
+
+    p = base("strom", op_strom, "")
+    p.add_argument("--ad-group-id", help="skupina Shoppingu")
+    p.add_argument("--asset-group-id", help="skupina podkladov PMax")
+    p.add_argument("--node", help="ID uzla z výpisu (predvolene koreň)")
+    p.add_argument("--by", help="rozmer nových jednotiek: id, brand, typ, label0 až label4")
+    p.add_argument("--level", type=int, help="úroveň typu produktu, keď sa nedá odvodiť z vetvy")
+    p.add_argument("--include", action="append", help="hodnota, ktorú zahrnúť")
+    p.add_argument("--exclude", action="append", help="hodnota, ktorú vylúčiť")
+    p.add_argument("--include-file")
+    p.add_argument("--exclude-file")
+    p.add_argument("--flip", action="store_true", help="otočiť jednotku (zahrnutá ↔ vylúčená)")
+    p.add_argument("--bid", type=float, help="ponuka zahrnutej jednotky v mene účtu (len Shopping)")
+    p.add_argument("--replace", action="store_true", help="povoliť odstránenie pôvodného uzla (po schválení)")
     return ap
 
 
@@ -929,6 +1155,13 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     except Stop as stop:
         print(f"ZASTAVENÉ, nič neodoslané: {stop}")
+        return 1
+    except Exception as exc:
+        if type(exc).__name__ != "GoogleAdsException":
+            raise
+        print("GOOGLE ZMENU ODMIETOL, nič nezapísané:")      # požiadavka je jedna, prejde celá alebo nič
+        for line in google_errors(exc):
+            print(f"  - {line}")
         return 1
 
 
