@@ -58,7 +58,7 @@ Dotaz, ktorý API odmietne alebo ticho vráti niečo iné. Prejdi pred prvým be
 Prepúšťa aj **arm-kampane ukončených experimentov** (`status = ENABLED`, `serving_status = ENDED`): neserverujú, v UI ich
 nevidno a v prehľadoch vyzerajú ako „zabudnuté kampane s 0 €“. Pre zoznam reálnych kampaní vždy pridaj
 `campaign.experiment_type = 'BASE'`. Dátumy experimentov ťahaj z `FROM experiment` (`campaign.start_date` / `end_date`
-cez `FROM campaign` v aktuálnej verzii API nie sú).
+cez `FROM campaign` v aktuálnej verzii API nie sú; dátumy kampane sú v `campaign.start_date_time` / `end_date_time`).
 
 ### Pozor: `field_mask` pri update na hodnotu `False` / `0` / prázdnu
 

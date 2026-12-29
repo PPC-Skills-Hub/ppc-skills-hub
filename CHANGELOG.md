@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.90 (29. 12. 2026)
+
+- **Demand Gen s rozpočtom na obdobie cez API** (`references/google-ads-api-updates.md`): overený postup založenia
+  celej kampane jednou požiadavkou (rozpočet na obdobie, dátumy, vylúčenia, publikum s vekom a pohlavím, skupina,
+  kanály) a čo API odmietne: limit frekvencie na kampani Demand Gen sa nastavuje len v rozhraní.
+- **Dátumy kampane** (`CLAUDE.md`): polia `campaign.start_date_time` / `end_date_time`.
+
 ## 1.0.89 (25. 12. 2026)
 
 - **Chyba po prijatom zápise** (`scripts/ads_ops.py`): keď Google zmenu prijme a zlyhá až krok po nej (napr. čítanie
