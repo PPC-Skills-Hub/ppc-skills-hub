@@ -56,7 +56,7 @@ Manuál nie je prieskum značky. Persóny, konkurencia a tón textov sú v `brie
 ## Krok 2: sada bannerov
 
 **Najprv vzhľad podľa čísla.** Používateľovi (najmä novému) ukáž knižnicu `operations/bannery/sablony.html`: z popisu
-rozloženie jasné nie je. Odporuč jedno až dve čísla podľa fotiek (produkt na bielom s cenou → 3, bez ceny → 6, silná fotka z prostredia → 4,
+rozloženie jasné nie je. Odporuč jedno až dve čísla podľa fotiek (produkt na bielom s cenou → 3, bez ceny → 6, produkt, ktorý treba vysvetliť vlastnosťami → 7, silná fotka z prostredia → 4,
 služba a ľudia → 5, krátka ponuka → 2, výrazný nadpis → 1) a nechaj ho vybrať.
 
 Sada je súbor `clients/<klient>/brand/sady/<sada>.json` (vzor v `operations/bannery/`). Fotky ukladá človek do
@@ -145,8 +145,23 @@ nálepku do 15: dlhší text skript zmenší a kontrola ho označí ako ťažko 
   pri splátkach) a `tlacidlo`. Štítok a poznámka patria k sebe: keď sa do malého formátu nezmestia, vypadnú obe. Bez ceny;
   na cenu je `produkt`. Splátky, zľavu a podmienky píš len podľa klienta, povinný text nevynechávaj.
 
+- `popisky`: vyrezaný produkt na čistej farbe a okolo neho dve až štyri krátke vlastnosti na plôškach; čiara vedie
+  k miestu produktu, ktorého sa vlastnosť týka. Hodí sa na produkt, ktorý treba vysvetliť (materiál, rozmer, funkcia).
+  - **Polia:** `nadpis`, `podnadpis`, `popisky` a `tlacidlo`. Popisok je `{"text": "Tichý chod", "bod": [0.7, 0.75]}`; `bod`
+    je miesto na **celej zdrojovej fotke** (podiely 0–1 zľava a zhora), nie vo výreze. Bez `bod` je popisok bez čiary: tak
+    zapíš vlastnosť, ktorú na fotke nevidno (záruka, pamäť). Bod mimo produktu kontrola ohlási a čiaru vynechá.
+  - **Texty:** do asi 24 znakov, jedna vlastnosť na popisok, len pravdivé a so zdrojom ako pri RSA. Vlastnosť musí platiť
+    pre produkt na fotke. Poradie = dôležitosť: v malých formátoch vypadávajú popisky od konca.
+  - **Pozadie:** svetlý odtieň primárnej farby; `podklad` (napr. `primarna`) ho zmení. Fotka na bielom alebo priehľadnom pozadí.
+  - **Rozloženie** si vyberie sám (vedľa produktu alebo nad a pod ním, podľa toho, kde je produkt väčší). V 160×600 je
+    namiesto čiar zoznam, v 728×90 a 320×100 riadok vlastností. Pri dlhých textoch je produkt v 300×250 a 336×280
+    drobný (kontrola hlási POZOR): skráť texty alebo formát vynechaj.
+  - Google pre responzívne reklamy v Obsahovej sieti odporúča fotky bez vloženého textu a loga a bez umelého pozadia
+    (answer/9823397, overené 30. 12. 2026; odporúčanie, nie zákaz). Šablóna preto patrí najmä do nahrávaných bannerov,
+    v PMax a Demand Gen len ako doplnok k čistým fotkám.
+
 **Nahrávané bannery Obsahovej siete (`kanal: gdn`):** rozmery 300×600, 160×600, 300×250, 336×280, 970×250, 728×90
-a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok`, `panel`, `produkt`, `karta`, `vrstvy` a `plagat`. Tlačidlo v nich je bežné.
+a 320×100, súbor do 150 kB (skript kvalitu zníži sám). Len šablóny `blok`, `panel`, `produkt`, `karta`, `vrstvy`, `plagat` a `popisky`. Tlačidlo v nich je bežné.
 V obrázkoch pre PMax a Demand Gen tlačidlo nedávaj (kontrola upozorní): Google ho k reklame pridáva sám a samostatné
 tlačidlá v obrázku zamieta. Do malého pásu sa tlačidlo nemusí zmestiť, skript ho vtedy vynechá a napíše to.
 

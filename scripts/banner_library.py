@@ -41,7 +41,7 @@ GDN = ("300x250", "300x600", "160x600", "970x250", "728x90", "320x100")
 LABEL = {"square": "Štvorec 1:1", "landscape": "Na šírku 1,91:1", "portrait": "Na výšku 4:5", "vertical": "Na výšku 9:16"}
 # „Akú fotku mám?“ na prehľade: fotka alebo ponuka → číslo šablóny
 CHOOSE = (("Produkt na bielom pozadí s cenou", 3), ("Produkt na bielom, bez ceny", 6), ("Silná fotka miesta alebo interiéru", 4), ("Človek, služba, realizácia", 5),
-          ("Ponuka na dve-tri slová", 2), ("Nadpis má byť čo najvýraznejší", 1))
+          ("Produkt na bielom, dôležité sú jeho vlastnosti", 7), ("Ponuka na dve-tri slová", 2), ("Nadpis má byť čo najvýraznejší", 1))
 TEXT = {"nadpis": "Nadpis bannera", "podnadpis": "Podnadpis s jednou výhodou"}
 PRODUCT = {"stitok": "Štítok", "nadpis": "Názov produktu", "podnadpis": "parameter 1 · parameter 2", "cena": "99 €",
            "cena_povodna": "129 €", "cena_poznamka": "s DPH"}
@@ -86,6 +86,16 @@ LIBRARY = [
      "tlacidlo": True, "gdn": True, "foto": "produkt",
      "variants": [("6a", "svetlé pozadie", {"podklad": "#e9ecf8"}, "produkt", "podklad: farba"),
                   ("6b", "len nadpis", {"podnadpis": "", "stitok": "", "poznamka": ""}, "produkt", "bez štítka a poznámky")]},
+    {"cislo": 7, "obsah": "Logo, nadpis, podnadpis, dva až štyri popisky, tlačidlo (len v Obsahovej sieti)",
+     "prekryv": "popisky", "nazov": "Popisky", "podtitul": "produkt a jeho vlastnosti s čiarami",
+     "kedy": "Produkt, ktorý treba vysvetliť: materiál, rozmer, funkcia. Potrebuje fotku na bielom alebo priehľadnom pozadí.",
+     "polia": "nadpis, podnadpis, popisky (text a bod na fotke), tlacidlo, podklad, vyrez_diery",
+     "banner": {"nadpis": "Nadpis bannera", "podnadpis": "Podnadpis s jednou výhodou",
+                "popisky": [{"text": "Vlastnosť 1", "bod": [0.46, 0.12]}, {"text": "Vlastnosť 2", "bod": [0.62, 0.30]},
+                            {"text": "Vlastnosť 3", "bod": [0.40, 0.58]}, {"text": "Vlastnosť 4", "bod": [0.60, 0.84]}]},
+     "tlacidlo": True, "gdn": True, "foto": "produkt",
+     "variants": [("7a", "pozadie vo farbe značky", {"podklad": "primarna"}, "produkt", "podklad: primarna"),
+                  ("7b", "dva popisky bez čiar", {"popisky": ["Vlastnosť 1", "Vlastnosť 2"]}, "produkt", "popisky bez poľa bod")]},
     {"cislo": "P1", "obsah": "Nadpis, podnadpis, logo", "prekryv": "pruh", "nazov": "Pruh", "podtitul": "farebný pruh s textom a logom",
      "kedy": "Jednoduchá možnosť, keď má fotka ostať takmer celá.",
      "polia": "nadpis, podnadpis, logo", "banner": TEXT},

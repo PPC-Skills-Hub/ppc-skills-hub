@@ -8,7 +8,8 @@ farebný pruh s textom a logom, nálepku s logom, len logo, nič, alebo šablón
 a tlačidlo na farebnej ploche so šikmou hranou), panel (jednofarebná plocha s logom, veľkým nadpisom, podnadpisom
 a tlačidlom vo farbe akcentu) produkt (fotka produktu s logom, štítok, názov, parametre, cena a tlačidlo), karta (fotka cez celý banner, logo
 na plôške a texty v samostatnej karte), vrstvy (farebný podklad, fotka v zaoblenom ráme a cez ňu prekrývajúce sa
-karty s nadpisom a podnadpisom) či plagat (jednofarebné pozadie a vyrezaný produkt, nadpis, štítok s ponukou). Šablóny volia rozloženie podľa pomeru strán. Obrázky negeneruje, len skladá; žiadna
+karty s nadpisom a podnadpisom) či plagat (jednofarebné pozadie a vyrezaný produkt, nadpis, štítok s ponukou) či popisky (vyrezaný produkt a okolo
+neho krátke vlastnosti s čiarou k miestu, ktorého sa týkajú). Šablóny volia rozloženie podľa pomeru strán. Obrázky negeneruje, len skladá; žiadna
 platená služba. Účty nečíta ani nemení, nahratie do účtu je samostatný krok po schválení.
 
 Použitie:
@@ -22,9 +23,9 @@ Použitie:
         # ukážky prekryvov na neutrálnom podklade do brand/ukazky/ (pre brand kartu)
 
 Sada (JSON): {"kanal": "pmax" | "demand-gen" | "gdn", "formaty": [...], "bannery": [{"id", "fotka", "rezim": "cover" |
-"contain" | "vyrez" (len blok a produkt; "vyrez_diery": true vyreže aj uzavreté biele miesta), "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt" | "karta" | "vrstvy" | "plagat", "nadpis", "podnadpis", "nalepka",
+"contain" | "vyrez" (len blok a produkt; "vyrez_diery": true vyreže aj uzavreté biele miesta), "stred": [x, y], "prekryv": "pruh" | "nalepka" | "logo" | "ziadny" | "blok" | "panel" | "produkt" | "karta" | "vrstvy" | "plagat" | "popisky", "nadpis", "podnadpis", "nalepka",
 "tlacidlo" (len šablóny), "tlacidlo_na_fotke": true, "plocha_hore": true, "web" (len panel),
-"stitok", "cena", "cena_povodna", "cena_poznamka", "stitok_farba", "poznamka" (len plagat), "podklad": farba z manuálu alebo "#rrggbb" (len produkt; ceny aj karta),
+"stitok", "cena", "cena_povodna", "cena_poznamka", "stitok_farba", "poznamka" (len plagat), "popisky": [{"text", "bod": [x, y]}] (len popisky; bod = miesto na celej fotke, podiely 0–1), "podklad": farba z manuálu alebo "#rrggbb" (len produkt; ceny aj karta),
 "farba": "primarna" | "akcent" | "zlava" | "pozadie", "text_farba", "formaty": [...], "logo": "bottom-left" | "bottom-right" | "top-left" | "top-right" |
 "none", "logo_podklad": true, "nalepka_pozicia": "top-left" | "top-right", "pozadie": "#ffffff"}]}. Vzor: operations/bannery/sada-vzor.json.
 
@@ -94,7 +95,7 @@ BUTTON_WHITE_MIN = 2.9                  # šablóna panel: od tohto kontrastu m�
 PREPOSITIONS = ("na", "do", "od", "po", "zo", "ze", "so", "se", "vo", "ve", "ku", "ke", "za", "pre", "pro", "pri", "bez", "aj")
 CONTRAST_LARGE, LARGE_TEXT_PX = 3.0, 24  # WCAG AA pre veľký text
 JPEG_QUALITY = 92
-TEMPLATES = ("blok", "panel", "produkt", "karta", "vrstvy", "plagat")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
+TEMPLATES = ("blok", "panel", "produkt", "karta", "vrstvy", "plagat", "popisky")           # šablóny: rozloženie podľa pomeru strán, vlastné kreslenie
 PRODUCT_FIELDS = ("stitok", "cena", "cena_povodna", "cena_poznamka")      # polia s cenou: šablóny produkt a karta
 PRICE_TEMPLATES = ("produkt", "karta")
 PRODUCT_WEIGHT = 700                    # váha názvu a ceny, keď je písmo nadpisu variabilné (inak váha z manuálu)
@@ -105,6 +106,11 @@ SHADOW_STEP = 44                        # väčší skok medzi susednými bodmi 
 SHADOW_MIN_PX = 5                       # kratší prechod je len vyhladený okraj produktu
 CUT_MIN_SHARE = 0.35                    # menší podiel produktu v jeho obdĺžniku = vyrezanie zobralo aj produkt
 PRODUCT_TINT = 0.10                     # podiel primárnej farby v podklade pod produktom (rezim contain)
+CALLOUTS_MIN, CALLOUTS_MAX = 2, 4       # šablóna popisky: počet popiskov (naša hodnota, viac už nečitateľné)
+CALLOUT_CHARS = 24                      # dlhší popisok sa v malých formátoch nezmestí (naša hodnota)
+CALLOUT_TINT = 0.16                     # podiel primárnej farby v predvolenom svetlom pozadí šablóny popisky
+CALLOUT_PRODUCT_MIN = 0.05              # menší podiel produktu v banneri = upozornenie (naša hodnota)
+CUT_TEMPLATES = ("blok", "produkt", "vrstvy", "plagat", "popisky")        # šablóny, ktoré vedia rezim vyrez
 OVERLAYS = ("pruh", "nalepka", "logo", "ziadny") + TEMPLATES
 LOGO_POS = ("bottom-left", "bottom-right", "top-left", "top-right", "none")
 # Slová, pri ktorých nálepka pôsobí ako tlačidlo (zásada „Misleading ad design“: samostatné tlačidlá bez kontextu).
@@ -238,8 +244,47 @@ def blok_layout(size):
     return "stacked" if r <= 1.25 else "side" if r <= 3 else "strip"
 
 
+def callouts(b):
+    """Popisky bannera ako [(text, bod alebo None)]; v sade môže byť popisok text alebo {"text", "bod"}."""
+    raw = b.get("popisky")
+    out = []
+    for c in raw if isinstance(raw, list) else []:
+        text, point = (c.get("text"), c.get("bod")) if isinstance(c, dict) else (c, None)
+        if isinstance(text, str) and text.strip():
+            out.append((text.strip(), tuple(point) if valid_point(point) else None))
+    return out
+
+
+def valid_point(point):
+    return (isinstance(point, (list, tuple)) and len(point) == 2
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 for v in point))
+
+
 def banner_texts(b):
-    return [t for t in (b.get(k) for k in ("nadpis", "podnadpis", "nalepka", "tlacidlo", "poznamka") + PRODUCT_FIELDS) if t]
+    fields = ("nadpis", "podnadpis", "nalepka", "tlacidlo", "poznamka") + PRODUCT_FIELDS
+    return [t for t in (b.get(k) for k in fields) if t] + [t for t, _ in callouts(b)]
+
+
+def check_callouts(b):
+    """Nálezy k poľu popisky: [(závažnosť, text)]."""
+    raw = b.get("popisky")
+    if b.get("prekryv") != "popisky":
+        return [("POZOR", "pole popisky číta len šablóna popisky")] if raw else []
+    if not isinstance(raw, list) or len(callouts(b)) != len(raw):
+        return [("CHYBA", "šablóna popisky potrebuje pole popisky: zoznam textov alebo {\"text\", \"bod\"}, žiadny prázdny")]
+    out = []
+    if not CALLOUTS_MIN <= len(raw) <= CALLOUTS_MAX:
+        out.append(("CHYBA", f"popiskov musí byť {CALLOUTS_MIN} až {CALLOUTS_MAX}, v sade je {len(raw)}"))
+    if any(isinstance(c, dict) and c.get("bod") is not None and not valid_point(c["bod"]) for c in raw):
+        out.append(("CHYBA", "bod popisku musí byť [x, y], podiely fotky od 0 do 1"))
+    for text, _ in callouts(b):
+        if len(text) > CALLOUT_CHARS:
+            out.append(("POZOR", f"popisok „{text}“ má {len(text)} znakov, drž ho do {CALLOUT_CHARS}: inak v malých "
+                                 f"formátoch vypadne"))
+    missing = [t for t, point in callouts(b) if point is None]
+    if missing:
+        out.append(("INFO", f"bez poľa bod, teda bez čiary k produktu: {', '.join(missing)}"))
+    return out
 
 
 def unverified_numbers(texts, facts):
@@ -314,12 +359,13 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
             out.append(("CHYBA", bid, f"prekryv {ov!r} nepoznám (známe: {', '.join(OVERLAYS)})"))
         if b.get("rezim", "cover") not in ("cover", "contain", "vyrez"):
             out.append(("CHYBA", bid, "rezim musí byť cover, contain alebo vyrez"))
-        if b.get("rezim") == "vyrez" and ov not in ("blok", "produkt", "vrstvy", "plagat"):
-            out.append(("CHYBA", bid, "rezim vyrez vedia len šablóny blok, produkt, vrstvy a plagat"))
-        if ov == "plagat" and b.get("rezim", "vyrez") != "vyrez":
-            out.append(("CHYBA", bid, "šablóna plagat kladie na farbu vyrezaný produkt, rezim musí byť vyrez (alebo chýbať)"))
+        if b.get("rezim") == "vyrez" and ov not in CUT_TEMPLATES:
+            out.append(("CHYBA", bid, f"rezim vyrez vedia len šablóny {', '.join(CUT_TEMPLATES)}"))
+        if ov in ("plagat", "popisky") and b.get("rezim", "vyrez") != "vyrez":
+            out.append(("CHYBA", bid, f"šablóna {ov} kladie na farbu vyrezaný produkt, rezim musí byť vyrez (alebo chýbať)"))
         if b.get("poznamka") and ov != "plagat":
             out.append(("POZOR", bid, "pole poznamka číta len šablóna plagat"))
+        out += [(s, bid, t) for s, t in check_callouts(b)]
         if ov == "karta" and b.get("rezim", "cover") != "cover":
             out.append(("CHYBA", bid, "šablóna karta má fotku cez celý banner, potrebuje fotku z prostredia a rezim cover"))
         if b.get("logo", "bottom-left") not in LOGO_POS:
@@ -341,8 +387,8 @@ def check_spec(spec, brand, facts, photo_exists=lambda p: True):
                 out.append(("POZOR", bid, f"pole {key} číta len šablóna panel"))
         if b.get("stitok_farba") and b["stitok_farba"] not in brand.get("farby", {}):
             out.append(("CHYBA", bid, f"stitok_farba {b['stitok_farba']!r} v brand.json nie je"))
-        if b.get("podklad") and ov not in ("blok", "produkt", "vrstvy", "plagat"):
-            out.append(("POZOR", bid, "pole podklad čítajú len šablóny blok, produkt, vrstvy a plagat"))
+        if b.get("podklad") and ov not in CUT_TEMPLATES:
+            out.append(("POZOR", bid, f"pole podklad čítajú len šablóny {', '.join(CUT_TEMPLATES)}"))
         for key in PRODUCT_FIELDS + ("stitok_farba",):
             if b.get(key) and not (ov == "produkt" or ov == "karta" and key.startswith("cena")
                                       or ov == "plagat" and key.startswith("stitok")):
@@ -544,6 +590,8 @@ def render(banner, fmt, brand, client, photo):
         return render_vrstvy(banner, fmt, brand, client, photo)
     if overlay == "plagat":
         return render_plagat(banner, fmt, brand, client, photo)
+    if overlay == "popisky":
+        return render_popisky(banner, fmt, brand, client, photo)
     band, band_zone = band_px(fmt, size)
 
     # 1) fotka
@@ -711,7 +759,9 @@ def cut_product(src, holes=False):
     ready = src.info.get("cutout")
     if ready is not None:
         box = ready.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox() or (0, 0) + ready.size
-        return ready.crop(box), 1.0
+        done = ready.crop(box)
+        done.info["cut_box"] = box
+        return done, 1.0
     w, h = src.size
     white = Image.new("RGB", src.size, (255, 255, 255))
     diff = ImageChops.difference(src, white).convert("L")
@@ -747,6 +797,7 @@ def cut_product(src, holes=False):
         out = Image.alpha_composite(under, out)
         box = ImageChops.lighter(solid, shade.point(lambda v: 255 if v > 6 else 0)).getbbox() or box
     got = out.crop(box), share
+    got[0].info["cut_box"] = box                            # kde výrez na fotke leží (body popiskov)
     if cache is not None:
         cache[holes] = got
     return got
@@ -2283,6 +2334,351 @@ def render_plagat(banner, fmt, brand, client, photo):
             place_product((px0, 0.05 * H, right, H - 0.05 * H))
             banner = {key: v for key, v in banner.items() if key != "tlacidlo"}
             texts((lx, 0.06 * H, px0 - 0.015 * W, H - 0.06 * H), 0.30 * H, 2, False)
+
+    canvas.alpha_composite(front)
+    out = canvas.convert("RGB").resize((w, h), Image.LANCZOS)
+    scale_box = lambda b: tuple(round(v / k) for v in b)
+    info["content_boxes"] = [scale_box(b) for b in info["content_boxes"]]
+    if info.get("logo_box"):
+        info["logo_box"] = scale_box(info["logo_box"])
+    info["text_px"] = [round(v) for v in info["text_px"]]
+    return out, info
+
+
+def callout_slots(points, layout):
+    """Priradí popisky k miestam tak, aby sa čiary nekrížili. points = body v produkte (podiely 0–1), layout „cols“
+    (stĺpce vľavo a vpravo) alebo „rows“ (riadky nad a pod produktom). Vracia (poradie prvej skupiny, druhej skupiny)."""
+    across, along = (0, 1) if layout == "cols" else (1, 0)
+    order = sorted(range(len(points)), key=lambda i: points[i][across])
+    first = order[:(len(order) + 1) // 2]
+    second = order[len(first):]
+    return sorted(first, key=lambda i: points[i][along]), sorted(second, key=lambda i: points[i][along])
+
+
+def render_popisky(banner, fmt, brand, client, photo):
+    """Šablóna popisky: jednofarebné pozadie, vyrezaný produkt a okolo neho krátke vlastnosti na plôškach. Čiara vedie
+    od plôšky k miestu produktu (bod na fotke); popisok bez bodu je bez čiary. Popisky sú v stĺpcoch vedľa produktu alebo
+    v riadkoch nad a pod ním, podľa toho, kde produkt vyjde väčší. V úzkych formátoch sú ako zoznam bez čiar.
+    Vracia (obrázok RGB, info) ako render."""
+    from PIL import Image, ImageDraw
+    w, h = FORMATS[fmt]
+    k = 2 if min(w, h) >= 600 else 4
+    W, H = w * k, h * k
+    short, ratio, gdn = min(W, H), w / h, fmt in GDN_FORMATS
+    colors = brand["farby"]
+    paper = norm_hex(banner.get("pozadie") or colors.get("pozadie")) or "#ffffff"
+    text_col = norm_hex(colors.get("text")) or "#222222"
+    main = norm_hex(colors["primarna"])
+    tint = banner.get("podklad") or banner.get("farba")
+    base = norm_hex(colors.get(tint, tint)) if tint else "#%02x%02x%02x" % mix(paper, main, CALLOUT_TINT)
+    best = lambda fill: main if contrast(main, fill) >= CONTRAST_MIN else text_on(fill, text_col)[0]
+    ink, pill_ink = best(base), text_on(paper, text_col)[0]
+    line_col = main if contrast(main, base) >= 1.5 and contrast(main, paper) >= 1.5 else pill_ink
+    btn_fill = main if contrast(main, base) >= 1.5 else paper
+    btn_ink = "#ffffff" if contrast("#ffffff", btn_fill) >= BUTTON_WHITE_MIN else text_on(btn_fill, text_col)[0]
+    radius = float(brand.get("rohy", 0))
+    floor = round((GDN_MIN_TEXT_PX if gdn else MIN_TEXT_SHARE * min(w, h) + 1) * k)
+    sx0, sy0, sx1, sy1 = (v * k for v in safe_px(fmt, (w, h)))
+    info = {"format": fmt, "template": "popisky", "boxes": [], "content_boxes": [], "text_px": [], "findings": [],
+            "contrast": min(contrast(ink, base), contrast(pill_ink, paper)), "photo_box": (0, 0, w, h), "scale": 0}
+    canvas = Image.new("RGBA", (W, H), hex_rgb(base) + (255,))
+    front = Image.new("RGBA", (W, H), (0, 0, 0, 0))         # čiary, plôšky, texty a logo ležia nad produktom
+    draw = ImageDraw.Draw(front)
+    src = photo.convert("RGB")
+    bold_at, text_at = measurer(brand, client, "nadpis", PRODUCT_WEIGHT), measurer(brand, client, "text")
+    cut, share = cut_product(src, bool(banner.get("vyrez_diery")))
+    if "cutout" not in src.info and edge_diff(src, (255, 255, 255)) > EDGE_DIFF_WARN:
+        info["findings"].append(("CHYBA", "šablóna popisky potrebuje produkt na bielom alebo priehľadnom pozadí, táto fotka "
+                                          "ho nemá. Pre fotku z prostredia použi šablónu karta alebo vrstvy"))
+    elif share < CUT_MIN_SHARE:
+        info["findings"].append(("CHYBA", "vyrezanie ubralo veľkú časť produktu (biely alebo veľmi svetlý produkt): použi "
+                                          "fotku s priehľadným pozadím"))
+    cb = cut.info.get("cut_box") or (0, 0) + src.size
+    items = []                                              # (text, bod v produkte alebo None)
+    for text, point in callouts(banner):
+        if point:
+            point = ((point[0] * src.width - cb[0]) / (cb[2] - cb[0]), (point[1] * src.height - cb[1]) / (cb[3] - cb[1]))
+            if not all(-0.02 <= v <= 1.02 for v in point):
+                info["findings"].append(("POZOR", f"bod popisku „{text}“ leží mimo produktu, čiara je vynechaná: oprav pole bod"))
+                point = None
+        items.append((text, point))
+
+    def note(box, px):
+        info["content_boxes"].append(tuple(round(v) for v in box))
+        info["text_px"].append(px / k)
+
+    def dropped(names):
+        if names:
+            info["findings"].append(("INFO", f"do formátu {fmt} sa čitateľne nezmestí: {', '.join(names)} (vynechané)"))
+
+    def put_product(box):
+        """Vyrezaný produkt vpísaný do box; vracia jeho obdĺžnik."""
+        target, scale = contain_box(cut.size, box)
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        layer.paste(cut.resize((target[2] - target[0], target[3] - target[1]), Image.LANCZOS), target[:2])
+        canvas.alpha_composite(layer)
+        info["scale"] = scale / k
+        return target
+
+    def put_logo(max_w, lh, x, y, align="left"):
+        """Logo na farbe, pri splývaní na plôške. Vracia spodok loga (bez loga y)."""
+        logo = None if banner.get("logo") == "none" else logo_image(brand, client, hex_rgb(base))
+        if logo is None:
+            if banner.get("logo") != "none":
+                info["findings"].append(("POZOR", "brand manuál nemá logo, banner je bez neho"))
+            return y
+        r = logo.width / logo.height
+        compact = r < COMPACT_LOGO
+        if logo_lost(logo, hex_rgb(base)) >= LOGO_LOST_SHARE:
+            side = 0.22 if compact else 0.55
+            full = min(lh * (COMPACT_LOGO_GROW if compact else 1) * (r + 2 * side), max_w)
+            logo_pill(front, info, banner, brand, client, paper, paper, (max_w, lh, x - full / 2 if align == "center" else x, y, False))
+            return info["logo_box"][3] + 0.3 * lh
+        lh = min(lh * (1.8 if compact else 1.3), max_w / r)
+        left = x - lh * r / 2 if align == "center" else x
+        front.alpha_composite(logo.resize((round(lh * r), round(lh)), Image.LANCZOS), (round(left), round(y)))
+        info["logo_box"] = (round(left), round(y), round(left + lh * r), round(y + lh))
+        return y + lh
+
+    def head_plan(bw, bh, start, lines, skip=()):
+        """Najväčší nadpis s podnadpisom do bw × bh: (px, riadky, malé px, riadky podnadpisu, výška) alebo None."""
+        sub = "" if "podnadpis" in skip else banner.get("podnadpis")
+        for px in range(round(start), floor - 1, -1):
+            head = wrap_lines(banner["nadpis"], bw, bold_at(px), lines, PREPOSITIONS)
+            small = max(round(px * 0.5), floor)
+            extra = wrap_lines(sub, bw, text_at(small), 2, PREPOSITIONS) if sub else []
+            if head and extra is not None:
+                tall = len(head) * px * 1.12 + (px * 0.2 + len(extra) * small * 1.25 if extra else 0)
+                if tall <= bh:
+                    return px, head, small, extra, tall
+        return None
+
+    def put_head(box, start, lines, center=False, middle=False):
+        """Nadpis a podnadpis; keď sa oboje nezmestí, vypadne podnadpis. Vracia spodok textu."""
+        x0, y0, x1, y1 = box
+        plan = head_plan(x1 - x0, y1 - y0, start, lines)
+        if not plan:
+            plan = head_plan(x1 - x0, y1 - y0, start, lines, ("podnadpis",))
+            if plan:
+                dropped(["podnadpis"])
+        if not plan:
+            info["findings"].append(("CHYBA", f"text „{banner['nadpis']}“ sa do šablóny popisky vo formáte {fmt} nezmestí, skráť ho"))
+            return y0
+        px, head, small, extra, tall = plan
+        y = y0 + (y1 - y0 - tall) / 2 if middle else y0
+        for rows, size, role in ((head, px, "nadpis"), (extra, small, "text")):
+            if not rows:
+                continue
+            font = load_font(brand, client, role, size, PRODUCT_WEIGHT if role == "nadpis" else None)
+            step = size * (1.12 if role == "nadpis" else 1.25)
+            tw = max(font.getlength(t) for t in rows)
+            left = (x0 + x1 - tw) / 2 if center else x0
+            for i, row in enumerate(rows):
+                draw.text(((x0 + x1) / 2 if center else x0, y + (i + 0.5) * step), row, font=font, fill=hex_rgb(ink) + (255,),
+                          anchor="mm" if center else "lm")
+            note((left, y, left + tw, y + len(rows) * step), size)
+            y += len(rows) * step + (px * 0.2 if role == "nadpis" and extra else 0)
+        return y
+
+    def put_button(x, y, px, align="left"):
+        """Tlačidlo; x je ľavý okraj, stred alebo pravý okraj, y horný okraj. Vracia jeho obdĺžnik."""
+        tw, th = bold_at(px)(banner["tlacidlo"]) + 2.2 * px, 2.2 * px
+        left = x - tw / 2 if align == "center" else x - tw if align == "right" else x
+        draw.rounded_rectangle((left, y, left + tw, y + th), radius=round(min(0.5, radius * 1.4) * th), fill=hex_rgb(btn_fill) + (255,))
+        draw.text((left + tw / 2, y + th / 2), banner["tlacidlo"], font=load_font(brand, client, "nadpis", px, PRODUCT_WEIGHT),
+                  fill=hex_rgb(btn_ink) + (255,), anchor="mm")
+        note((left, y, left + tw, y + th), px)
+        return left, y, left + tw, y + th
+
+    def pill_size(text, max_w, px, lines=2):
+        """(šírka, výška, riadky) plôšky alebo None, keď sa text do max_w nezmestí."""
+        rows = wrap_lines(text, max_w - 1.2 * px, bold_at(px), lines, PREPOSITIONS)
+        return rows and (max(bold_at(px)(t) for t in rows) + 1.2 * px, len(rows) * px * 1.2 + 0.75 * px, rows)
+
+    def arrange(layout, box, wide, chosen, px):
+        """Rozmiestni popisky (indexy chosen) pri veľkosti písma px. box = zóna pre texty, wide = (ľavý, pravý) okraj, po
+        ktorý smie produkt. Vracia (mierka produktu, plocha produktu, [(index, obdĺžnik, riadky)]) alebo None."""
+        x0, y0, x1, y1 = box
+        gap = px * 1.1
+        spots = ((0.1, 0.25), (0.9, 0.25), (0.1, 0.75), (0.9, 0.75))
+        points = [items[i][1] or spots[n] for n, i in enumerate(chosen)]
+        groups = [[chosen[j] for j in g] for g in callout_slots(points, layout)]
+        out = []
+        if layout == "cols":
+            sizes = [[pill_size(items[i][0], 0.32 * (x1 - x0), px) for i in g] for g in groups]
+            if any(s is None for g in sizes for s in g):
+                return None
+            for g, sz, left in zip(groups, sizes, (True, False)):
+                room = (y1 - y0) - sum(s[1] for s in sz)
+                if room < px * 0.6 * (len(g) + 1):
+                    return None
+                y = y0
+                for i, (pw, ph, rows) in zip(g, sz):
+                    y += room / (len(g) + 1)
+                    x = x0 if left else x1 - pw
+                    out.append((i, (x, y, x + pw, y + ph), rows))
+                    y += ph
+            area_in = (x0 + max(s[0] for s in sizes[0]) + gap, y0, x1 - max([s[0] for s in sizes[1]] or [0]) - gap, y1)
+        else:
+            tops = []
+            for g in groups:
+                cell = (x1 - x0 - px * 0.7 * (len(g) - 1)) / max(1, len(g))
+                sz = [pill_size(items[i][0], cell, px) for i in g]
+                if any(s is None for s in sz):
+                    return None
+                tops.append((g, sz, cell, max([s[1] for s in sz] or [0])))
+            area_in = (wide[0], y0 + tops[0][3] + gap, wide[1], y1 - tops[1][3] - gap)
+            for (g, sz, cell, tall), upper in zip(tops, (True, False)):
+                for n, (i, (pw, ph, rows)) in enumerate(zip(g, sz)):
+                    x = x0 + n * (cell + px * 0.7) + (cell - pw) / 2
+                    y = y0 + (tall - ph) / 2 if upper else y1 - tall + (tall - ph) / 2
+                    out.append((i, (x, y, x + pw, y + ph), rows))
+        if area_in[2] - area_in[0] < 0.2 * (x1 - x0) or area_in[3] - area_in[1] < 0.35 * (y1 - y0):
+            return None
+        return contain_box(cut.size, area_in)[1], area_in, out
+
+    def scene(box, wide, start):
+        """Produkt s popiskami do box: najprv všetky, potom o jeden menej. Vyhrá najväčšie písmo, pri ktorom má produkt
+        aspoň 80 % veľkosti, akú by mal pri najmenšom písme."""
+        start = max(start, floor)
+        for count in range(len(items), 0, -1):
+            chosen = list(range(count))
+            sizes = dict.fromkeys(round(v) for v in (start, (start + floor) / 2, floor))
+            found = [(px,) + f for px in sizes for f in (arrange(n, box, wide, chosen, px) for n in ("cols", "rows")) if f]
+            if found:
+                break
+        else:
+            put_product(box)
+            dropped([f"popisok „{t}“" for t, _ in items])
+            return
+        dropped([f"popisok „{t}“" for t, _ in items[count:]])
+        limit = 0.8 * max(f[1] for f in found)
+        px, _, area_in, pills = max((f for f in found if f[1] >= limit), key=lambda f: (f[0], f[1]))
+        prod = put_product(area_in)
+        if area(prod) < CALLOUT_PRODUCT_MIN * W * H:
+            info["findings"].append(("POZOR", f"produkt zaberá vo formáte {fmt} len {100 * area(prod) / (W * H):.0f} % plochy: "
+                                              f"skráť popisky alebo nadpis, prípadne formát vynechaj"))
+        thick = max(1.4 * k, 0.0032 * short)
+        dot = 2.6 * thick
+        for i, b, _ in pills:                               # najprv čiary, plôšky ležia nad nimi
+            if not items[i][1]:
+                continue
+            tx = prod[0] + items[i][1][0] * (prod[2] - prod[0])
+            ty = prod[1] + items[i][1][1] * (prod[3] - prod[1])
+            sx, sy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+            for color, grow in ((paper, thick), (line_col, 0)):         # svetlý lem: čiaru vidno aj na tmavom produkte
+                draw.line((sx, sy, tx, ty), fill=hex_rgb(color) + (255,), width=round(thick + 2 * grow))
+                r = dot + grow
+                draw.ellipse((tx - r, ty - r, tx + r, ty + r), fill=hex_rgb(color) + (255,))
+        font = load_font(brand, client, "nadpis", px, PRODUCT_WEIGHT)
+        for i, b, rows in pills:
+            draw.rounded_rectangle(b, radius=round(min(0.5, radius * 1.2) * min(b[3] - b[1], px * 2)), fill=hex_rgb(paper) + (255,))
+            for n, row in enumerate(rows):
+                draw.text(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2 + (n - (len(rows) - 1) / 2) * px * 1.2), row, font=font,
+                          fill=hex_rgb(pill_ink) + (255,), anchor="mm")
+            note(b, px)
+
+    def put_list(box, px, center=False):
+        """Popisky ako zoznam s bodkami, bez čiar (úzke formáty a pásy). Vracia spodok zoznamu."""
+        x0, y, x1, y1 = box
+        font, gone = load_font(brand, client, "text", px), []
+        for text, _ in items:
+            rows = wrap_lines(text, x1 - x0 - px, text_at(px), 2, PREPOSITIONS)
+            if not rows or y + len(rows) * px * 1.25 > y1 + 1:
+                gone.append(f"popisok „{text}“")
+                continue
+            r = 0.17 * px
+            draw.ellipse((x0, y + 0.62 * px - r, x0 + 2 * r, y + 0.62 * px + r), fill=hex_rgb(ink) + (255,))
+            for n, row in enumerate(rows):
+                draw.text((x0 + px * 0.8, y + (n + 0.5) * px * 1.25), row, font=font, fill=hex_rgb(ink) + (255,), anchor="lm")
+            tall = len(rows) * px * 1.25
+            note((x0, y, x0 + px * 0.8 + max(font.getlength(t) for t in rows), y + tall), px)
+            y += tall + px * 0.35
+        dropped(gone)
+        return y
+
+    button = banner.get("tlacidlo")
+    m = max(0.05 * short, sx0) if gdn else sx0
+    if w < 200:                                             # 160×600: logo, nadpis, produkt, zoznam, tlačidlo
+        y = put_logo(W - 2 * m, 0.032 * H, W / 2, m, "center") + 0.03 * H
+        y = put_head((m, y, W - m, y + 0.24 * H), 0.16 * W, 4, True) + 0.03 * H
+        bottom = H - m
+        if button:
+            px = max(floor, round(0.085 * W))
+            bottom = put_button(W / 2, bottom - 2.2 * px, px, "center")[1] - 0.03 * H
+        px = max(floor, round(0.08 * W))
+        need = sum(len(wrap_lines(t, W - 2 * m - px, text_at(px), 2, PREPOSITIONS) or ()) * 1.25 * px + 0.35 * px for t, _ in items)
+        top = max(bottom - need, y + 0.2 * H)
+        gap = 0.03 * H
+        tall = contain_box(cut.size, (0.05 * W, y, 0.95 * W, top - gap))[1] * cut.height
+        spare = (top - gap - y - tall) / 3                  # nízky produkt: voľné miesto rozdeľ okolo neho a pod zoznam
+        put_product((0.05 * W, y + spare, 0.95 * W, y + spare + tall))
+        put_list((m, y + 2 * spare + tall + gap, W - m, bottom), px)
+    elif ratio <= 1.3:                                      # štvorec a na výšku: nadpis hore, produkt s popiskami pod ním
+        x0, x1 = (m, W - m) if gdn else (sx0, sx1)
+        small = h <= 300
+        top = m if gdn else BLOK_LOGO_TOP.get(fmt, BLOK_LOGO_TOP["default"]) * H
+        lh = (0.075 if small else 0.036 if ratio < 0.7 else 0.045) * H
+        y = put_logo(0.5 * (x1 - x0), lh, (x0 + x1) / 2, top, "center") + (0.03 if small else 0.022) * H
+        y = y if gdn else max(y, sy0)
+        head = 0.1 * H if small else 0.2 * H
+        y = put_head((x0, y, x1, y + head), (0.075 if small else 0.085) * W, 1 if small else 2, True) + 0.025 * H
+        bottom = H - m if gdn else sy1
+        if button:
+            px = max(floor, round((0.045 if small else 0.05) * W))
+            bottom = put_button((x0 + x1) / 2, bottom - 2.2 * px, px, "center")[1] - 0.025 * H
+        scene((x0, y, x1, bottom), (0.04 * W, 0.96 * W), 0.047 * W if gdn else (0.044 if fmt == "vertical" else 0.036) * short)
+    elif ratio <= 2.2:                                      # na šírku: nadpis vľavo, produkt s popiskami vpravo
+        y = put_logo(0.28 * W, 0.075 * H, sx0, BLOK_LOGO_TOP["default"] * H)
+        split = 0.40 * W
+        bottom = sy1
+        if button:
+            px = max(floor, round(0.045 * H))
+            bottom = put_button(sx0, sy1 - 2.2 * px, px)[1] - 0.04 * H
+        put_head((sx0, max(sy0, y + 0.03 * H), split, bottom), 0.12 * H, 4, middle=True)
+        scene((split + 0.03 * W, sy0, sx1, sy1), (split + 0.02 * W, 0.97 * W), 0.045 * H)
+    elif h >= 200:                                          # 970×250: logo a nadpis vľavo, produkt s popiskami vpravo
+        y = put_logo(0.2 * W, 0.13 * H, m, m)
+        bottom = H - m
+        if button:
+            px = max(floor, round(0.068 * H))
+            bottom = put_button(m, H - m - 2.2 * px, px)[1] - 0.04 * H
+        put_head((m, y + 0.04 * H, 0.36 * W, bottom), 0.17 * H, 3, middle=True)
+        scene((0.40 * W, m, W - m, H - m), (0.40 * W, W - m), 0.075 * H)
+    else:                                                   # 728×90 a 320×100: logo a produkt, nadpis nad zoznamom, tlačidlo
+        tiny, right = w < 600, W - m
+        if button and not tiny:
+            px = max(floor, round(0.15 * H))
+            right = put_button(W - m, (H - 2.2 * px) / 2, px, "right")[0] - 0.015 * W
+        elif button:
+            dropped(["tlačidlo"])
+        lx = m
+        if tiny:
+            info["findings"].append(("INFO", f"do formátu {fmt} sa čitateľne nezmestí: logo (vynechané)"))
+        else:
+            put_logo(0.17 * W, 0.26 * H, m, 0.33 * H)
+            lx = (info["logo_box"][2] if info.get("logo_box") else m) + 0.03 * W
+        prod = 0.30 * W if tiny else 1.5 * H
+        put_product((right - prod, 0.06 * H, right, 0.94 * H))
+        tx1 = right - prod - 0.015 * W
+        if banner.get("podnadpis"):                         # v páse majú prednosť vlastnosti
+            dropped(["podnadpis"])
+            banner = {key: v for key, v in banner.items() if key != "podnadpis"}
+        y = put_head((lx, 0.13 * H, tx1, 0.47 * H), 0.27 * H, 2 if tiny else 1) + 0.06 * H
+        rows, gone = [], []
+        for count in range(len(items), 0, -1):              # vlastnosti v riadkoch „a · b“, zalomené len medzi nimi
+            rows = wrap_segments(" · ".join(t for t, _ in items[:count]), tx1 - lx, text_at(floor), 2)
+            if rows and y + len(rows) * floor * 1.25 <= H - m * 0.5:
+                gone = items[count:]
+                break
+            rows = []
+        else:
+            gone = items
+        for n, row in enumerate(rows):
+            draw.text((lx, y + (n + 0.5) * floor * 1.25), row, font=load_font(brand, client, "text", floor),
+                      fill=hex_rgb(ink) + (255,), anchor="lm")
+            note((lx, y + n * floor * 1.25, lx + text_at(floor)(row), y + (n + 1) * floor * 1.25), floor)
+        dropped([f"popisok „{t}“" for t, _ in gone])
 
     canvas.alpha_composite(front)
     out = canvas.convert("RGB").resize((w, h), Image.LANCZOS)

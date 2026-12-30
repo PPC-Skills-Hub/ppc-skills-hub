@@ -125,6 +125,15 @@ aby sa zahodila. Manuálne prebudovanie má zmysel len tam, kde kampaň aj tak c
   Nahrávané bannery v pevných rozmeroch sú doplnok pre klienta, ktorý chce kontrolu nad vzhľadom v obsahovej
   sieti; príkaz `/bannery`, kanál `gdn`.
 
+#### Obrázky a formáty bannerov (30. 12. 2026)
+
+- Google pri obrázkoch responzívnych reklám odporúča fotky **bez vloženého loga a textu** a bez umelého pozadia vrátane
+  čisto bieleho. Je to odporúčanie, nie zákaz. Bannery so šablónou preto patria najmä medzi nahrávané bannery; v podkladoch
+  nech prevažujú čisté fotky.
+- **Najprv formát, potom vzhľad:** čo banner hovorí a čím to dokazuje (vlastnosti produktu, zoznam výhod, recenzia, porovnanie,
+  ponuka). Formát bez skutočného podkladu nepoužívaj. Prax autorov najmä z Mety, vplyv na výkon v Google Ads neoverený.
+- Výroba: `/bannery`, šablóna podľa čísla v `operations/bannery/sablony.html`.
+
 #### Checklist pred migráciou
 
 1. **Audit Display kampaní podľa účelu** — prospecting / remarketing / retencia. Nemiešaj nesúvisiace ciele

@@ -337,6 +337,45 @@ class SpecCheck(unittest.TestCase):
         self.assertIn("CHYBA", severities(bm.check_spec(spec(rezim="cover"), BRAND, "")))
         self.assertTrue(any("poznamka" in t for _, _, t in bm.check_spec(spec(prekryv="blok"), BRAND, "")))
 
+    def test_callouts_template_spec(self):
+        b = {"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "popisky", "nadpis": "Brána",
+             "popisky": [{"text": "Tichý chod", "bod": [0.2, 0.5]}, {"text": "Pevný rám", "bod": [0.8, 0.5]}]}
+        check = lambda **k: bm.check_spec({"kanal": "gdn", "bannery": [dict(b, **k)]}, BRAND, "")
+        self.assertEqual(check(), [])
+        self.assertEqual(severities(check(popisky=["Tichý chod", "Pevný rám"])), ["INFO"])     # bez bodu je bez čiary
+        for bad in (None, "Tichý chod", ["Jeden"], ["a", "b", "c", "d", "e"], ["a", " "],
+                    [{"text": "a", "bod": [2, 0]}, "b"]):
+            self.assertIn("CHYBA", severities(check(popisky=bad)), bad)
+        self.assertIn("CHYBA", severities(check(rezim="cover")))
+        self.assertTrue(any("číta len šablóna popisky" in t for _, _, t in check(prekryv="blok")))
+        # texty popiskov prechádzajú rovnakou kontrolou ako ostatné: neoverené číslo, zakázaný výraz
+        self.assertTrue(any("77" in t for _, _, t in check(popisky=["Záruka 77 rokov", "Pevný rám"])))
+        self.assertIn("CHYBA", severities(check(popisky=["Najlacnejšia", "Pevný rám"])))
+
+    def test_callout_lines_do_not_cross(self):
+        points = [(0.9, 0.9), (0.1, 0.8), (0.8, 0.1), (0.2, 0.2)]
+        self.assertEqual(bm.callout_slots(points, "cols"), ([3, 1], [2, 0]))    # vľavo a vpravo, každý stĺpec zhora
+        self.assertEqual(bm.callout_slots(points, "rows"), ([3, 2], [1, 0]))    # nad a pod, každý riadok zľava
+        self.assertEqual(bm.callout_slots(points[:1], "cols"), ([0], []))
+
+    def test_callouts_render_in_every_format(self):
+        """Texty v bezpečnej zóne, písmo nad minimom a vyrezaný produkt pozná svoje miesto na fotke."""
+        from unittest import mock
+        import banner_library as bl
+        entry = next(e for e in bl.LIBRARY if e["prekryv"] == "popisky")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "brand"
+            bl.demo_brand_dir(folder)
+            photo = bl.demo_photos()["produkt"]
+            photo.info["cut_cache"] = {}
+            box = bm.cut_product(photo)[0].info["cut_box"]
+            self.assertTrue(0 < box[0] < box[2] < 1600 and 0 < box[1] < box[3] < 1600)
+            with mock.patch.object(bm, "brand_dir", lambda client: folder):
+                for fmt, size in bm.FORMATS.items():
+                    image, info = bm.render(bl.banner_for(entry, fmt), fmt, bl.DEMO_BRAND, "x", photo)
+                    self.assertEqual(image.size, size)
+                    self.assertEqual([f for f in bm.lint_render(info, size) if f[0] != "INFO"], [], fmt)
+
     def test_cut_mode_only_in_two_templates(self):
         b = {"id": "a", "fotka": "zdroj/a.jpg", "prekryv": "panel", "nadpis": "N", "rezim": "vyrez"}
         self.assertIn("CHYBA", severities(bm.check_spec({"kanal": "gdn", "bannery": [b]}, BRAND, "")))

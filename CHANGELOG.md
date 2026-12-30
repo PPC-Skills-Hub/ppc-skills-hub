@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.92 (30. 12. 2026)
+
+- **Bannery, nová šablóna 7 `popisky`** (`/bannery`, `scripts/banner_maker.py`): vyrezaný produkt na čistej farbe a okolo
+  neho dve až štyri krátke vlastnosti s čiarou k miestu na produkte (pole `popisky`, `bod` = miesto na fotke). V úzkych
+  rozmeroch je namiesto čiar zoznam. Náčrt je v `operations/bannery/sablony.html`.
+- **Obrázky v Obsahovej sieti** (`references/gdn-tactics.md`): Google pri responzívnych reklamách odporúča fotky bez
+  vloženého textu a loga; najprv formát bannera a skutočný podklad, potom vzhľad.
+
 ## 1.0.91 (30. 12. 2026)
 
 - **Učenie Smart Biddingu podľa dnešnej nápovede Googlu** (`references/bidding-tactics.md`, playbooky biddingu
