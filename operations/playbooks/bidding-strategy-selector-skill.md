@@ -394,7 +394,8 @@ kampani s tROAS a 30 až 49 konverziami verdikt nechá a v dôvode uvedie, že j
 - **Učenie dlhšie, než by malo.** Keď Google hlási učenie dlhšie ako 1,5× odhadu z „Realita obdobia učenia“
   (min(50 / denné konverzie, 3 × priemerné oneskorenie)) a aspoň 14 dní, verdikt je PREVERIŤ, nie ČAKAŤ: ďalšie
   čakanie nepomôže. Príčiny v poradí: cieľ príliš ďaleko od výkonu, málo konverzií (konsolidácia; mäkká akcia
-  v biddingu len ako vedomá výnimka, viď „KRITICKÉ: add-to-cart“), opakované zmeny (aj na portfóliu, tie archív nevidí). Začiatok učenia berie skript z archívu zmien.
+  v biddingu len ako vedomá výnimka, viď „KRITICKÉ: add-to-cart“), opakované zmeny (aj na portfóliu, tie archív nevidí). Začiatok učenia berie skript z archívu zmien: posledná zmena
+  stratégie, stavu kampane alebo konverzných cieľov (zmena cieľa, stropu ani rozpočtu učenie podľa Googlu nespúšťa).
 - **Konverzné okno a počítanie nákupu** (hlavička): okno, na ktorého konci ešte prichádza 10 %+ konverzií, a nákup
   s „jedna“ na e-shope. Obe sú zmena merania (schvaľuje používateľ), nie biddingu.
 - **Malá zmena rozpočtu čakaciu dobu nespúšťa.** Čaká sa, len keď sa rozpočet za posledných
@@ -558,8 +559,12 @@ PORTFÓLIOVÉ BIDDINGOVÉ STRATÉGIE:
 
 === REALITA OBDOBIA UČENIA ===
 
-Google (nápoveda, 09/2026): kalibrácia trvá AŽ približne 50 konverzií ALEBO 3 konverzné cykly, podľa toho, čo príde
-skôr; pri dostatku historických dát rýchlejšie. Odhad pre konkrétnu kampaň:
+Google (nápoveda, overené 30. 12. 2026): stav „Učenie“ spúšťa len nová alebo znova zapnutá stratégia, zmena zloženia
+stratégie a výrazná zmena konverzných cieľov; trvá najviac 7 dní. Zmena rozpočtu ani cieľa ho nespúšťa, výkon sa po
+nej usadzuje 1–2 konverzné cykly. Štandard nástroja na vyhodnotenie je opatrnejší (znenie Googlu z 09/2026, dnes už
+nie citát): AŽ približne 50 konverzií ALEBO 3 konverzné cykly, podľa toho, čo príde skôr; pri dostatku historických
+dát rýchlejšie. Kroky do 20 % a čakacie doby preto nie sú kvôli „reštartu učenia“, ale preto, že sa výsledok zmeny
+skôr nedá posúdiť. Odhad pre konkrétnu kampaň:
 odhad učenia (dni) ≈ min(50 / denné konverzie, 3 × konverzný cyklus v dňoch)
 Konverzný cyklus zisti z `segments.conversion_lag_bucket`. Detail: references/bidding-tactics.md, sekcia „Dĺžka učenia".
 

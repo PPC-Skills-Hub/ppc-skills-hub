@@ -63,6 +63,21 @@ class Learning(unittest.TestCase):
         self.assertIsNone(ba.learning_check(5.0, None, date(2026, 10, 1), date(2026, 10, 20)))
         self.assertIsNone(ba.learning_check(5.0, 2.0, None, date(2026, 10, 20)))
 
+    def test_target_change_does_not_restart_learning(self):
+        # Stratégia zmenená 1. 10., cieľ upravený 15. 10. a rozpočet 18. 10.: učenie beží od 1. 10. Cieľ, strop ani
+        # rozpočet stav „Učenie“ podľa Googlu nespúšťajú, takže začiatok neposúvajú a dlhé učenie neskryjú.
+        rows = [{"event_id": "a", "paka": "strategia", "kampan_id": "1", "cas": "2026-10-01 09:00:00"},
+                {"event_id": "b", "paka": "troas", "kampan_id": "1", "cas": "2026-10-15 09:00:00"},
+                {"event_id": "c", "paka": "max_cpc", "kampan_id": "1", "cas": "2026-10-16 09:00:00"},
+                {"event_id": "d", "paka": "rozpocet", "kampan_id": "1", "cas": "2026-10-18 09:00:00"},
+                {"event_id": "e", "paka": "tcpa", "kampan_id": "2", "cas": "2026-10-10 09:00:00"}]
+        changes = ba.last_changes("x", ba.LEARNING_LEVERS, rows)
+        self.assertEqual(changes["1"], (date(2026, 10, 1), ["strategia"]))
+        self.assertNotIn("2", changes)   # len zmena cieľa: začiatok učenia sa berie zo začiatku archívu
+        self.assertTrue(ba.learning_check(5.0, 2.0, changes["1"][0], date(2026, 10, 21))["overdue"])
+        for lever in ("troas", "tcpa", "max_cpc", "tis", "rozpocet"):
+            self.assertNotIn(lever, ba.LEARNING_LEVERS)
+
 
 def dev(clicks, conv):
     return {"clicks": clicks, "conv": conv}

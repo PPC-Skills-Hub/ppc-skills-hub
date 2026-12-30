@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.91 (30. 12. 2026)
+
+- **Učenie Smart Biddingu podľa dnešnej nápovede Googlu** (`references/bidding-tactics.md`, playbooky biddingu
+  a auditu, skilly PMax, GDN a Demand Gen): stav „Učenie“ spúšťa len nová stratégia, zmena zloženia a zmena
+  konverzných cieľov a trvá najviac 7 dní; zmena rozpočtu ani cieľa ho nespúšťa, výkon sa po nej 1–2 konverzné
+  cykly usadzuje. Texty už netvrdia, že krok nad 20 % „reštartuje učenie“. Kroky do 20 % a čakacie doby ostávajú.
+- **„50 konverzií alebo 3 konverzné cykly“** je odteraz označené ako štandard nástroja na vyhodnotenie zmeny, nie
+  ako citát Googlu (Google toto znenie z nápovede odstránil).
+- **Učenie dlhšie, než by malo** (`scripts/budget_advisor.py`): začiatok učenia sa berie len od zmeny stratégie,
+  stavu kampane a konverzných cieľov. Zmena cieľa počas učenia ho už neposunie, takže dlhé učenie neskryje.
+
 ## 1.0.90 (29. 12. 2026)
 
 - **Demand Gen s rozpočtom na obdobie cez API** (`references/google-ads-api-updates.md`): overený postup založenia

@@ -108,7 +108,8 @@ SIGNÁL PRE BIDDING (kontroly pred verdiktom)
       spred 91–180 dní, od 30 konverzií), má okno kratšie než predajný cyklus.
     - Učenie dlhšie, než by malo: Google hlási učenie dlhšie ako 1,5× očakávanej dĺžky (min(50 / denné konverzie,
       3 × priemerné oneskorenie)) a aspoň 14 dní → PREVERIŤ namiesto ČAKAŤ. Začiatok = posledná zmena stratégie,
-      cieľa, stropu, stavu alebo konverzných cieľov v archíve, inak „najmenej od“ začiatku archívu.
+      stavu kampane alebo konverzných cieľov v archíve, inak „najmenej od“ začiatku archívu. Zmena cieľa, stropu
+      ani rozpočtu učenie podľa Googlu nespúšťa (nápoveda „About Smart Bidding learning“, overené 30. 12. 2026).
     - Stav stratégie podľa Googlu (`bidding_strategy_system_status`): brzdí strop CPC (so stropom a priemerným CPC),
       málo vyhľadávaní, učenie, chybné nastavenie. Ide do dôvodu kampane.
     - Portfólio: cieľ a strop sa čítajú z portfóliovej stratégie; krok cieľa mení všetky jej kampane. Preto sa
@@ -283,12 +284,15 @@ START_BUFFER = (0.10, 0.20)
 UNEVEN_WEEK = 0.5
 # Učenie dlhšie, než by malo (references/bidding-tactics.md, „Dĺžka učenia“): očakávané ≈ min(50 / denné konverzie,
 # 3 × konverzný cyklus). Upozorní sa, keď trvá viac ako 1,5× toľko a aspoň 14 dní. Začiatok = posledná zmena
-# stratégie, cieľa, stavu alebo konverzných cieľov v archíve (rozpočet učenie nespúšťa).
+# stratégie, stavu kampane alebo konverzných cieľov v archíve. Rozpočet, cieľ (tROAS, tCPA, podiel zobrazení) ani
+# strop CPC stav „Učenie“ podľa Googlu nespúšťajú (overené 30. 12. 2026), preto medzi pákami nie sú: zmena cieľa
+# počas učenia by inak začiatok posunula a dlhé učenie skryla. Odhad 50 konverzií / 3 cykly je náš štandard, Google
+# dnes uvádza stav najviac 7 dní.
 LEARNING_CONV = 50
 LEARNING_CYCLES = 3
 LEARNING_SLACK = 1.5
 LEARNING_MIN_DAYS = 14
-LEARNING_LEVERS = {"troas", "tcpa", "max_cpc", "tis", "strategia", "stav", "ciele_konverzii"}
+LEARNING_LEVERS = {"strategia", "stav", "ciele_konverzii"}
 # Konverzné okno: keď aspoň 10 % konverzií akcie príde v poslednej tretine okna, okno odrezáva neskoré konverzie.
 # Oneskorenie z klikov spred 91–180 dní (aj 90-dňové okno je dozreté), od 30 konverzií akcie.
 WINDOW_TAIL = 0.10
@@ -1186,7 +1190,7 @@ def decide(c: dict, today: date) -> tuple[str, str]:
     if wait is None and ("BIDDING_STRATEGY_LEARNING" in c["reasons"] or system_status.startswith("LEARNING")):
         lc = c.get("learning")
         if lc and lc["overdue"]:
-            since = (f"od {lc['since'].isoformat()} (posledná zmena stratégie či cieľa)" if lc["known"] else
+            since = (f"od {lc['since'].isoformat()} (posledná zmena stratégie, stavu či konverzných cieľov)" if lc["known"] else
                      f"najmenej od {lc['since'].isoformat()} (začiatok archívu zmien)")
             return "PREVERIŤ", (f"Google hlási učenie {since}, teda {lc['days']} dní; očakávané ~{lc['expected']:.0f} "
                                 f"dní (menšie z {LEARNING_CONV} konverzií pri {sk_num(lc['daily'], 1)} denne a "
@@ -2314,7 +2318,7 @@ def main() -> int:
         c["conv_series"] = c.get("pool_series") or {day: m["conv"] for day, m in series.items()}
         c["series_end"] = end
         c["late_share"] = late_shares.get(cid)
-        # Začiatok učenia: posledná zmena stratégie či cieľa z archívu, inak aspoň začiatok archívu.
+        # Začiatok učenia: posledná zmena stratégie, stavu či konverzných cieľov z archívu, inak začiatok archívu.
         since, known = (learning_changes[cid][0], True) if cid in learning_changes else (archive_since, False)
         conv_per_day = c.get("pool_conv", c["main"]["conv"]) / WINDOW_DAYS
         lc = learning_check(conv_per_day, cycle, since, today)
@@ -2438,7 +2442,7 @@ def main() -> int:
     if freeze:
         waiting = sum(1 for c in rows if c["verdict"] == "ČAKAŤ")
         print(f"\n**Zmrazenie:** {waiting} z {len(rows)} kampaní je v čakacej dobe. Ďalšie zásahy do rozpočtov a cieľov "
-              f"zbierať a urobiť naraz od {freeze.isoformat()}; každý zásah medzitým reštartuje učenie.")
+              f"zbierať a urobiť naraz od {freeze.isoformat()}; každý zásah medzitým posúva deň, od ktorého sa výsledok dá vyhodnotiť.")
 
     noted: dict[tuple, list[str]] = defaultdict(list)
     for c in rows:

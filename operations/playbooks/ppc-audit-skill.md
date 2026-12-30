@@ -33,7 +33,7 @@ klienta je prázdny alebo nový). Nové kampane, ktoré pri nástupe pribudnú, 
   a archív zmien.
 - **Prvé dva týždne bez štruktúrnych zmien:** stratégie, ciele, rozpočty kampaní (mimo dohody s klientom),
   zlučovanie a delenie kampaní, typy zhody a pozastavovanie slov podľa výkonu počkajú. Kým nevieme, čo funguje,
-  zmena reštartuje učenie a zakryje východisko.
+  zmena rozkolíše výkon a zakryje východisko.
 - **Hneď (po schválení) len jasné opravy:** meranie (nefunkčná akcia, mäkké konverzie v cieľoch, duplicitné
   počítanie), nastavenia s jednoznačnou chybou (krok 8: obsahová sieť pri Search, lokalita „záujem“), zjavný odpad
   v dopytoch (`core-ppc-reasoning.md`, sekcia 4, výnimka pre zjavný odpad), zamietnutia a pravidlá.

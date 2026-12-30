@@ -76,7 +76,7 @@ porucha, je to nová norma.
 
 - **Odporúčaná kadencia +10 % / +20 % je z veľkých účtov.** Na SK/CZ objemoch je 1–2 týždňové okno často
   **štatisticky bezcenné** — počítaj skôr s **3–4 týždňami** na iteráciu a rob **menej, väčších** krokov, nie
-  týždenné mikroúpravy (inak reštartuješ learning phase častejšie, než nazbieraš signál).
+  týždenné mikroúpravy (inak meníš cieľ skôr, než sa predošlá zmena usadí a dá vyhodnotiť).
 - **Ak kampaň nemá 30 konverzií mesačne (tCPA) / 50 (tROAS), cieľ aj tak nemá byť nasadený** (viď prah v `CLAUDE.md`) —
   pri takých kampaniach je táto zmena z veľkej časti irelevantná a odpoveď je Maximize Conversions/Clicks.
 - **Malé účty sú budget-limited takmer vždy** → podiel dotknutých kampaní je na SK/CZ vyšší než na veľkých trhoch.
@@ -104,8 +104,8 @@ záverov ich over na dátach po 1. 9. 2026.
 
 Celú tému ber ako **prípravu na sezónu**: prenastavenie targetov treba spraviť **s dostatočným
 predstihom pred sezónou**, na reálnych dátach, a po významnejšej zmene počkať pred vyhodnotením. Pôvodne sa
-hovorilo o 1–2 konverzných cykloch, Google od 09/2026 uvádza **až ~50 konverzií alebo 3 cykly** (viď sekcia *Dĺžka učenia*
-nižšie). Na SK/CZ objemoch to znamená, že úprava spravená v októbri sa už nestihne usadiť do Black Friday —
+hovorilo o 1–2 konverzných cykloch (tak to píše aj Google, overené 30. 12. 2026), štandard nástroja je opatrnejší:
+**~50 konverzií alebo 3 cykly** (viď sekcia *Dĺžka učenia* nižšie). Na SK/CZ objemoch to znamená, že úprava spravená v októbri sa už nestihne usadiť do Black Friday —
 kto to nemá spravené do konca septembra, mal by zvážiť, či do sezóny zasahovať vôbec.
 
 #### Interakcia so seasonality adjustments
@@ -336,6 +336,8 @@ Rozšírený pohľad z e-commerce na väčších trhoch; **orientačne, nestojí
 
 - **Škálovanie ziskových kampaní po krokoch ≤ +20 % týždenne**, s 3–7 dňami pozorovania po každej zmene. Príliš
   prudké navýšenie rozhodí bidding stratégiu a resetuje fázu učenia (7–14 dní), čo výsledok dočasne zhorší.
+  (Tvrdenie zdroja; Google uvádza, že zmena rozpočtu učenie nespúšťa, viď sekcia *Dĺžka učenia*. Výkyv po veľkom
+  kroku tým nemizne, krok do 20 % ostáva.)
   Kandidát na škálovanie = kampaň, ktorá čerpá takmer celý rozpočet a drží cieľ, pri Lost IS (budget) nad prahom.
 - **Zero-sum presuny rozpočtu.** Prerozdelenie `campaign_budget.amount_micros` pri **nezmenenom celkovom rozpočte**:
   zo slabých kampaní (nízke čerpanie, výkon pod cieľom) do tých, čo sú na strope a zarábajú. Najbezpečnejší spôsob,
@@ -460,13 +462,23 @@ Postup pre účty s veľmi širokým katalógom (tisíce produktov alebo trás);
 
 ### Dĺžka učenia: až ~50 konverzií alebo 3 konverzné cykly, nie týždne
 
-Podľa oficiálnej nápovede Googlu (znenie od 09/2026).
+Hranica je zo znenia oficiálnej nápovede Googlu z 09/2026; Google článok medzičasom prepísal (overené 30. 12. 2026).
 
-- **Pravidlo od Google:** kalibrácia stratégie po zmene (nová stratégia, nový cieľ, zmena konverzného cieľa) trvá
-  **až približne 50 konverzných udalostí alebo 3 konverzné cykly**, pri dostatku historických dát rýchlejšie.
-  Predtým Google písal „až 3 týždne“ alebo 1–2 cykly. Je to **horná hranica, nie podmienka**.
-- **Ako to čítať:** dĺžku učenia odhaduj z **konverzií a dĺžky konverzného cyklu kampane**, nie z kalendára.
-  Prakticky: `odhad učenia ≈ min(50 / denné konverzie, 3 × konverzný cyklus)` v dňoch. Konverzný cyklus zisti
+- **Čo Google píše dnes** (nápoveda „About Smart Bidding learning“):
+  - Stav „Učenie“ spúšťajú len **nová alebo znova zapnutá stratégia, zmena zloženia stratégie** (pridané či
+    odobraté kampane, skupiny, slová) a **výrazná zmena konverzných cieľov**. Trvá najviac 7 dní.
+  - **Zmena rozpočtu, cieľa, kreatív ani cielenia učenie nespúšťa** a históriu nemaže; prejaví sa v najbližšej aukcii.
+  - Výkon sa po zmene cieľa usadzuje **1–2 konverzné cykly**; vyhodnocovať potom za 2 cykly alebo 2 týždne,
+    podľa toho, čo je dlhšie. Viac zmien cieľa v jednom cykle Google neodporúča.
+  - „50 konverzií alebo 3 cykly“ v článku už nie je.
+- **Štandard nástroja ostáva opatrnejší:** výsledok zmeny stratégie, cieľa alebo konverzného cieľa sa vyhodnocuje
+  po **~50 konverziách alebo 3 konverzných cykloch**, pri dostatku historických dát skôr. Nie je to citát Googlu:
+  pri malých objemoch je 1–2 cykly často pár dní a pár konverzií. Je to **horná hranica, nie podmienka**. Čakacie
+  doby v playbooku biddingu sa nemenia.
+- **Dôvod krokov do 20 % a čakania nie je „reštart učenia“**, ale to, že sa výkon po zmene usadzuje a výsledok sa
+  dovtedy nedá posúdiť.
+- **Ako to čítať:** čas do vyhodnotenia odhaduj z **konverzií a dĺžky konverzného cyklu kampane**, nie z kalendára.
+  Prakticky: `odhad ≈ min(50 / denné konverzie, 3 × konverzný cyklus)` v dňoch. Konverzný cyklus zisti
   z oneskorenia konverzií (`segments.conversion_lag_bucket`, prípadne „Days to conversion“ v UI).
   - E-shop s 5 konverziami denne a lagom 1–2 dni: rádovo dni až týždeň.
   - Lead gen s 10 konverziami mesačne a cyklom 14 dní: 3 cykly ≈ 6 týždňov, 50 konverzií ≈ 5 mesiacov — teda
@@ -490,8 +502,9 @@ Podľa oficiálnej nápovede Googlu (znenie od 09/2026).
   návštevnosti nejde zo Search alebo Shoppingu (Display, YouTube, Discover).
 - **Sezóna:** novú stratégiu alebo nový konverzný cieľ nespúšťaj tesne pred Q4. Rátaj späť od Black Friday
   s odhadom učenia vyššie; pri nízkoobjemových účtoch to znamená zmenu najneskôr v septembri.
-- **Pre klienta:** namiesto „učenie trvá 2–3 týždne“ hovor „učenie trvá, kým kampaň nazbiera zhruba 50 konverzií
-  alebo prejde tromi nákupnými cyklami, podľa toho, čo príde skôr“ a uveď konkrétny odhad pre jeho objem.
+- **Pre klienta:** namiesto „učenie trvá 2–3 týždne“ hovor „výsledok zmeny vyhodnotíme, keď kampaň nazbiera zhruba
+  50 konverzií alebo prejde tromi nákupnými cyklami, podľa toho, čo príde skôr“ a uveď konkrétny odhad pre jeho
+  objem. Googlu túto hranicu nepripisuj (viď vyššie).
 
 ### Ciele podľa inkrementality, nie podľa vykázaného ROAS
 

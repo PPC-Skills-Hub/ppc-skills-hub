@@ -133,7 +133,7 @@ Až 50 tém na Asset Group (limit Google od 2025). Pomáhajú algoritmu rýchlej
 ### Rozpočtové pravidlá
 
 - **Denný budget:** taký, aby kampaň mohla dosiahnuť prah pre cieľ; očakávané konverzie mesačne = rozpočet ÷ CPC × miera konverzie (`google-ads-campaign-planner`, Krok 2). Pri bežiacej kampani rozpočet posudzuje `scripts/budget_advisor.py`.
-- **Fáza učenia:** podľa Google (09/2026) trvá **až ~50 konverzií alebo 3 konverzné cykly**, čo príde skôr. Pri SK/CZ objemoch to býva **2–6 týždňov**, pri malých objemoch aj dlhšie. PMax s väčšinou trafficu mimo Search/Shopping sa učí dlhšie. Počas učenia cieľ ani stratégiu nemeň vôbec (každá zmena cieľa spúšťa čakanie znova), rozpočet najviac o 20 % a nikdy nie rozpočet a cieľ naraz (`operations/playbooks/rozbeh-kampane-skill.md`, „Čo počas rozbehu nerobiť“). Detail: `references/bidding-tactics.md`, sekcia *Dĺžka učenia*.
+- **Fáza učenia:** stav „Učenie“ podľa Google (overené 30. 12. 2026) trvá najviac 7 dní, výkon sa potom usadzuje 1–2 konverzné cykly. Náš štandard na vyhodnotenie je opatrnejší: **~50 konverzií alebo 3 konverzné cykly**, čo príde skôr. Pri SK/CZ objemoch to býva **2–6 týždňov**, pri malých objemoch aj dlhšie. PMax s väčšinou trafficu mimo Search/Shopping potrebuje dlhšie. Počas rozbehu cieľ ani stratégiu nemeň vôbec (každá zmena cieľa spúšťa čakanie znova), rozpočet najviac o 20 % a nikdy nie rozpočet a cieľ naraz (`operations/playbooks/rozbeh-kampane-skill.md`, „Čo počas rozbehu nerobiť“). Detail: `references/bidding-tactics.md`, sekcia *Dĺžka učenia*.
 - **Consent Mode v2 + Enhanced Conversions (EÚ/SK trh):** bez správnej implementácie PMax nebudú mať dosť signálov — zvlášť kritické pre Maximize Conversion Value a tROAS, kde sa algoritmus spolieha na konverzné dáta.
 
 ---
@@ -193,7 +193,7 @@ Až 50 tém na Asset Group (limit Google od 2025). Pomáhajú algoritmu rýchlej
 - **Lead Gen bez OCT** → algoritmus optimalizuje na objem lacných e-mailov, nie na uzavreté obchody.
 - **Lead Gen bez anti-spam ochrany** → PMax generuje stovky spam leadov z Display siete. reCAPTCHA + kvalifikačné otázky sú nutnosť.
 - **Auto-created assets zapnuté pri citlivom klientovi** → Google vymyslí texty, ktoré nezodpovedajú brand guidelinom alebo právnym požiadavkám.
-- **Zmeny >20 % počas fázy učenia** → reštart algoritmu, učenie začína znova (až ~50 konverzií alebo 3 konverzné cykly).
+- **Zmena rozpočtu alebo cieľa nad 20 % naraz** → učenie podľa Googlu nereštartuje, ale výkon sa 1–2 konverzné cykly usadzuje a výsledok sa dovtedy nedá posúdiť. Učenie znova spúšťa len nová stratégia, zmena zloženia stratégie a zmena konverzných cieľov.
 - **Ignorovanie reportu výkonu kanálov** → nevieš kde PMax míňa, platíš za nekvalitný Display traffic bez vedomia. Po spustení `/pmax-asset-group-analyzer`.
 - **Bez vylúčených umiestnení v účte** → PMax s obrázkami ide na mobilné MFA weby a do aplikácií. Lead Gen s klikom na telefón či e-mail ako cieľom to ešte zosilní (konverzie sú potom takmer samé ťuknutia v obsahovej sieti a veľká časť zobrazení ide na pár MFA webov).
 - **Chýbajúci Consent Mode v2** → PMax nemá dosť konverzných signálov, bidding nefunguje, CPA vyletí.

@@ -179,7 +179,7 @@ Vyber obchodný cieľ (Sales, Leads, Traffic, Awareness) → Google predvyberie 
   - TOFU: Maximize Clicks alebo Target CPC (Demand Gen), vCPM len Display
   - MOFU: Maximize Clicks pri cieli návštevnosť; pri konverznom cieli Maximize Conversions bez cieľa, tCPA až od nameraných 30 konverzií za 30 dní
   - BOFU: v Demand Gen štart vždy Maximize Conversions / Conversion Value bez cieľa, Target CPA od nameraných 30 a Target ROAS od 50 konverzií za 30 dní (`operations/playbooks/bidding-strategy-selector-skill.md`); pri lead gene tCPA len s offline konverziami alebo overenou kvalitou dopytov
-- **Fáza učenia:** pri Smart Biddingu podľa Google (09/2026) **až ~50 konverzií alebo 3 konverzné cykly**, čo príde skôr. Pri vyšších objemoch to býva **7–14 dní**, pri SK/CZ nízkych objemoch aj niekoľko týždňov (detail: `references/bidding-tactics.md`, sekcia *Dĺžka učenia*). Počas učenia cieľ ani stratégiu nemeň vôbec, rozpočet najviac o 20 % a nikdy nie oboje naraz (`operations/playbooks/rozbeh-kampane-skill.md`), inak fázu učenia reštartuješ. Plný výkon často nastupuje až po 60–90 dňoch.
+- **Fáza učenia:** stav „Učenie“ pri Smart Biddingu podľa Google (overené 30. 12. 2026) trvá najviac 7 dní, výkon sa potom usadzuje 1–2 konverzné cykly. Náš štandard na vyhodnotenie je opatrnejší: **~50 konverzií alebo 3 konverzné cykly**, čo príde skôr. Pri vyšších objemoch to býva **7–14 dní**, pri SK/CZ nízkych objemoch aj niekoľko týždňov (detail: `references/bidding-tactics.md`, sekcia *Dĺžka učenia*). Počas rozbehu cieľ ani stratégiu nemeň vôbec, rozpočet najviac o 20 % a nikdy nie oboje naraz (`operations/playbooks/rozbeh-kampane-skill.md`), inak nevieš, ktorá zmena čo spôsobila. Učenie reštartuje len nová stratégia, zmena zloženia stratégie a zmena konverzných cieľov, rozpočet ani cieľ nie. Plný výkon často nastupuje až po 60–90 dňoch.
 
 ### Krok 3 — Cielenie
 
@@ -359,7 +359,7 @@ Bez pravidelného čistenia kampane minú budget na MFA (Made for Advertising) w
 - **Nečistenie "Where ads showed" reportu** → budget na MFA weby bez konverzií.
 - **Optimized Targeting zapnuté pri remarketingu** → znehodnotený remarketing, budget na studené publikum.
 - **Príliš veľa malých kampaní** → Smart Bidding nemá dosť dát, výkon kolíše.
-- **Zmena rozpočtu/CPA o viac ako 20 % naraz** → reštart fázy učenia.
+- **Zmena rozpočtu/CPA o viac ako 20 % naraz** → výkyv výkonu na 1–2 konverzné cykly, výsledok sa dovtedy nedá posúdiť (učenie podľa Googlu nereštartuje).
 - **RDA len s 2–3 assetmi** → algoritmus nemá čo testovať, výkon o ~10 % nižší.
 - **Vyhodnocovanie GDN len cez klikové konverzie** → ignoruje View-through conversions, GDN pôsobí ako strata peňazí aj keď reálne asistuje.
 - **Generický remarketing bez produktového feedu (e-commerce)** → výrazne slabší výkon oproti dynamickému remarketingu.
@@ -381,7 +381,7 @@ Keď používateľ pýta návrh GDN kampane, doruč vždy:
 5. **Bidding a budget split** medzi kampane.
 6. **Cielenie a vylúčenia** — vrátane appiek, MFA webov, content exclusions.
 7. **Kreatívny brief** — aké obrázky, nadpisy a popisy pripraviť, koľko assetov.
-8. **KPI a očakávania** — vrátane VTC metriky a reálneho časového rámca: učenie trvá, kým kampaň nazbiera ~50 konverzií alebo 3 konverzné cykly (pri SK/CZ objemoch často týždne, nie 7–14 dní; formulácia pre klienta v `references/bidding-tactics.md`, sekcia *Dĺžka učenia*), plný výkon často po 60–90 dňoch.
+8. **KPI a očakávania** — vrátane VTC metriky a reálneho časového rámca: výsledok vyhodnocujeme, až keď kampaň nazbiera ~50 konverzií alebo prejde 3 konverznými cyklami (pri SK/CZ objemoch často týždne, nie 7–14 dní; formulácia pre klienta v `references/bidding-tactics.md`, sekcia *Dĺžka učenia*), plný výkon často po 60–90 dňoch.
 9. **Naming a UTM** — na záver pomenuj všetky kampane, ad groups a reklamy podľa skillu `google-ads-naming-conventions` a pripoj UTM parametre.
 10. **Plán rozbehu** — najprv **brána B0 pred spustením**: kampaň vzniká pozastavená a zapína sa ako posledný krok; v cieľoch konverzií kampane len nákup alebo dopyt (nová kampaň inak preberie predvolené ciele účtu); lokalita „prítomnosť“; cieľový vek, zoznam vylúčených umiestnení pripojený (alebo platný na účte), strop frekvencie; porovnanie lokalít, cieľov a vylúčení s kampaňou, ktorá v účte funguje. **Nový účet bez histórie:** porovnávať nie je s čím a zoznamy ešte neexistujú; platí `operations/playbooks/novy-ucet-skill.md` (základ účtu pred prvou kampaňou a tabuľka, čím nahradiť vstupy z histórie). Potom brány po spustení s dňami od spustenia (overenie, prvý týždeň, prechod na cieľ, prvé hodnotenie, koniec rozbehu), odhad, kedy kampaň dosiahne prah pre cieľ, a veta pre klienta, čo čakať. Kampaň na povedomie bez konverzného cieľa má namiesto prechodu na cieľ a hodnotenia prvkov kontrolu umiestnení, frekvencie a nárastu hľadania brandu. Postup: `operations/playbooks/rozbeh-kampane-skill.md`; termíny sa zapíšu do `operations/terminy.csv` až pri spustení.
 11. **Uložiť výstup (povinné)** — ulož ako `clients/[klient]/campaigns/[YYYY-MM]-gdn-[tema].md` s hlavičkou (Skill, Stav, Poznámky).

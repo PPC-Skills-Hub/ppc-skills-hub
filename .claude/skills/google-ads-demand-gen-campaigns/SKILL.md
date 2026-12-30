@@ -312,7 +312,7 @@ Ak klient nemá dostatočný budget na plný konverzný Demand Gen (100+ €/de�
 - **Lead Gen bez OCT** → algoritmus optimalizuje na objem, nie kvalitu. Výsledok: stovky lacných, ale bezcenných leadov.
 - **Produkt na bielom pozadí v kreatíve** → nefunguje v Demand Gen. Lifestyle + kontext použitia.
 - **AI generované videá** → generický look, žiadna dôvera. UGC natočené na mobil vždy vyhrá.
-- **Očakávanie okamžitého ROAS** → Demand Gen potrebuje 2–6 týždňov na učenie (podľa Google až ~50 konverzií alebo 3 konverzné cykly, pri nízkych objemoch aj dlhšie). Klient musí byť informovaný vopred.
+- **Očakávanie okamžitého ROAS** → Demand Gen potrebuje 2–6 týždňov, kým sa výsledok dá vyhodnotiť (náš štandard ~50 konverzií alebo 3 konverzné cykly, pri nízkych objemoch aj dlhšie). Klient musí byť informovaný vopred.
 - **Chýbajúci Consent Mode v2 na SK/EÚ trhu** → nedostatok dát pre algoritmus, slabý výkon Lookalikes.
 
 ---
