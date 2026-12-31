@@ -106,7 +106,8 @@ zásah za účet v `monthly_report.py` (časť 6), automatika podkladov po rekla
   a „beta“ uvádza výstup `bidding_events.py season` a `promo_readiness.py`. Zápis neoverený (ani `validate_only`).
 - **Automatika podkladov na úrovni reklamy Demand Gen sa dá čítať aj vypnúť** (zápis overený 2026-12-31, v26: update
   `ad_group_ad` s celým zoznamom `ad_group_ad_asset_automation_settings` a cestou v maske, všetky typy `OPTED_OUT`;
-  schválené reklamy ostali `APPROVED`): `ad_group_ad.ad_group_ad_asset_automation_settings`
+  schválené reklamy ostali `APPROVED`; video reklama v kampani Video Target Frequency automatiku nemá, zoznam je prázdny
+  a zápis vráti `field_error: VALUE_MUST_BE_UNSET`, pri Efficient Reach sa číta zvislá a kratšia verzia): `ad_group_ad.ad_group_ad_asset_automation_settings`
   vracia pri každej reklame typy a stav (`OPTED_IN` / `OPTED_OUT`). Predtým sa to dalo skontrolovať len v UI (plán rozbehu,
   B1; na úrovni kampane API `asset_automation_settings` pri Demand Gen odmieta). Carousel reklamy nastavenie nemajú. Zápis cez API neoverený.
 - **Nový typ `AssetAutomationType.OVERLAY_TEXT_ON_VIDEOS`** (text z nadpisov cez video, len video responzívne reklamy

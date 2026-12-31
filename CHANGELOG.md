@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.96 (31. 12. 2026)
+
+- **Automatika podkladov vo Video kampaniach** (`references/google-ads-api-updates.md`): reklamy v kampani Target
+  Frequency ju nemajú (zápis API odmietne), pri Efficient Reach sa číta zvislá a kratšia verzia videa.
+
 ## 1.0.95 (31. 12. 2026)
 
 - **Responzívna reklama Display bez generovaných videí a vylepšení** (`references/google-ads-api-updates.md`): obe
