@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.97 (31. 12. 2026)
+
+- **Demand Gen nemá limit frekvencie** (skill Demand Gen, nová sekcia „Frekvencia“; skill GDN, audit 8.5,
+  `references/`): Google ho nepodporuje ani v rozhraní (Google Ads Help), API ho odmietne na kampani, skupine aj
+  reklame. Prázdny limit v Demand Gen už nie je nález auditu; frekvencia sa riadi veľkosťou publika a rozpočtom,
+  pevný strop patrí do Video alebo Display kampane.
+
 ## 1.0.96 (31. 12. 2026)
 
 - **Automatika podkladov vo Video kampaniach** (`references/google-ads-api-updates.md`): reklamy v kampani Target

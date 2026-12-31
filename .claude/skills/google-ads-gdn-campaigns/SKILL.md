@@ -60,7 +60,7 @@ Toto je prvé rozhodnutie. Od oznámenia konca Display kampaní (úvod skillu) j
 | Vlastné vylúčenia obsahu len pre túto kampaň | **Display** (výnimka 3) |
 
 Návrh Demand Gen kampane rob podľa skillu `google-ads-demand-gen-campaigns`; z tohto skillu prevezmi cielenie
-(sekcia 5, krok 3), vylúčenia (krok 4), strop frekvencie (krok 5), kreatívne pravidlá (sekcia 6; logo v Demand Gen len štvorcové, pomery a počty podľa `references/demand-gen-tactics.md`) a remarketingovú logiku. Zvyšok tohto
+(sekcia 5, krok 3), vylúčenia (krok 4), kreatívne pravidlá (sekcia 6; logo v Demand Gen len štvorcové, pomery a počty podľa `references/demand-gen-tactics.md`) a remarketingovú logiku. Strop frekvencie (krok 5) Demand Gen nemá (skill `google-ads-demand-gen-campaigns`, „Frekvencia“). Zvyšok tohto
 skillu sa týka klasickej Display kampane pri výnimke a bežiacich Display kampaní pred migráciou.
 
 ---
@@ -104,7 +104,7 @@ Kampane **vždy oddeľuj podľa fázy lievika**. Miešanie publík a cieľov v j
 - **Bidding:** Maximize Clicks pre získanie prvých dát (v Demand Gen aj Target CPC); viewable CPM (vCPM) **(len Display)**
 - **Cielenie:** Affinity audiences, Topics, Custom Segments (URL konkurentov, záujmové kľúčové slová)
 - **KPI:** Impressions, Reach, CTR, CPM
-- **Frequency cap:** 3–5 zobrazení / deň / user
+- **Frequency cap (len Display):** 3–5 zobrazení / deň / user
 
 ### MOFU — Zvažovanie
 
@@ -320,7 +320,7 @@ Na slovenskom a českom trhu vylúč konšpiračné a dezinformačné weby cez z
 Bez pravidelného čistenia kampane minú budget na MFA (Made for Advertising) weby — generujú kliknutia, ale žiadne konverzie. Prahy a časovanie sú v `/display-video-review` (`operations/playbooks/display-video-review-skill.md`): omylom kliknuté umiestnenia vylúč hneď, vylúčenie pre náklady bez konverzie (od 3× ceny za konverziu) až pri bráne B5 plánu rozbehu, umiestnenie s konverziou nikdy, YouTube kanály jednotlivo pre vysoké CTR nevylučuj. V návrhu uveď, ktorý zoznam vylúčení sa pripojí ku kampani alebo platí na účte: zoznam bez pripojenia nechráni nič.
 
 ### Krok 5 — Frekvencia a zariadenia
-- **Frequency capping:** východisko 3–5 zobrazení / deň / user pre prospecting. Pre remarketing môže byť vyšší (5–7/deň), ale sleduj, kedy nastupuje bannerová slepota. Pri malých publikách a dlhom nákupnom cykle zváž konzervatívny strop ~5/týždeň (viď `references/gdn-tactics.md`). Sú to kontextové hypotézy, nie pevné prahy.
+- **Frequency capping (len Display; Demand Gen limit nemá):** východisko 3–5 zobrazení / deň / user pre prospecting. Pre remarketing môže byť vyšší (5–7/deň), ale sleduj, kedy nastupuje bannerová slepota. Pri malých publikách a dlhom nákupnom cykle zváž konzervatívny strop ~5/týždeň (viď `references/gdn-tactics.md`). Sú to kontextové hypotézy, nie pevné prahy.
 - **Device bidding (len Display):** ak B2B produkt konvertuje primárne na desktopoch, zníž bid adjustment pre mobil. Ak e-commerce, mobil väčšinou dominuje — over v dátach. Pri Smart Biddingu Google úpravy ponúk ignoruje, platí len −100 %. V Demand Gen úpravy ponúk nie sú; zariadenia sa nastavujú v cielení reklamnej skupiny.
 - **TV obrazovky:** GDN sa zobrazuje aj na TV obrazovkách (Smart TV, konzoly). Pri konverzných kampaniach to nedáva zmysel — objednávku či formulár cez TV ovládač takmer nikto nedokončí. Pre traffic/konverzné kampane TV vypni: v Display úpravou ponuky **-100 %**, v Demand Gen v cielení zariadení. TV nechaj zapnuté len pri čistých brandingových kampaniach.
 

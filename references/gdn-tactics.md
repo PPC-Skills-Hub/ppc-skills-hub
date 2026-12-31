@@ -194,7 +194,7 @@ Demand Gen sa to týka aj bývalých Display kampaní. Pri návrhu alebo revízi
 - **Vylúčenie mobilných appiek a hier na úrovni účtu.** Kategórie `mobileappcategory` + jednotlivé appky cez
   `customer_negative_criterion`. Reklama v appkách generuje záplavu omylom kliknutých bannerov, ktoré stoja peniaze
   a nekonvertujú.
-- **Frequency cap** ~5 zobrazení na používateľa týždenne (`campaign.frequency_caps`). Bez stropu ten istý človek
+- **Frequency cap** ~5 zobrazení na používateľa týždenne (`campaign.frequency_caps`; Display a Video, Demand Gen limit nemá). Bez stropu ten istý človek
   uvidí reklamu desiatky ráz — plytvanie aj poškodzovanie vnímania značky.
 - **Audit remarketingu.** Dve veci naraz: má kampaň priradené správne publikum (`ad_group_criterion`
   USER_LIST/AUDIENCE) a je vypnuté optimalizované cielenie (`ad_group.optimized_targeting_enabled = false`)? Inak sa

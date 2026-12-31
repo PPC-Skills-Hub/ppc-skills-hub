@@ -10,6 +10,16 @@
 
 ## Taktiky
 
+### Frekvencia: v Demand Gen sa nedá obmedziť (fakt platformy, overené 31. 12. 2026)
+
+Google Ads Help: „Frequency capping isn't supported in Demand Gen campaigns.“ a vo FAQ na otázku, či sa dá
+riadiť frekvencia zobrazení: „No. The system automatically controls impression frequency…“; na kontrolu odporúča
+jedinečný zásah kampane a zobrazenia ([Use frequency capping](https://support.google.com/google-ads/answer/6034106?hl=en), [Demand Gen FAQ](https://support.google.com/google-ads/answer/14509385?hl=en)). Limit frekvencie majú Display a Video kampane. API ho pri Demand Gen
+odmietne na kampani, skupine aj reklame. Skupina video kampaní s cieľovou frekvenciou ráta Demand Gen do súčtu,
+cieľ je priemer len na YouTube, nie strop. Tvrdenia agentúrnych blogov o limite v Demand Gen sú s dokumentáciou
+v rozpore. Dôsledok pre návrh: malé remarketingové publikum v Demand Gen znamená vysokú frekvenciu bez možnosti
+stropu.
+
 
 ### Kreatívna špecifikácia — image assety (4 pomery)
 

@@ -45,7 +45,7 @@ odpaľuje. Typické príčiny: zmenená ďakovná stránka, update CMS, expirova
 - **Vypnutá automatická tvorba assetov v PMax** — `campaign.asset_automation_settings` (text, `final_url_expansion`,
   extrakcia/vylepšovanie obrázkov, enhanced videá).
 - **Vylúčené mobilné appky a hry** — kategórie `mobileappcategory` + jednotlivé appky cez `customer_negative_criterion`.
-- **Frequency cap** ~5 zobrazení na používateľa/týždeň (`campaign.frequency_caps`) na Display a remarketingu.
+- **Frequency cap** ~5 zobrazení na používateľa/týždeň (`campaign.frequency_caps`) na Display a remarketingu vo Video kampaniach; Demand Gen limit nemá.
 - **Content exclusions** na úrovni účtu cez `customer_negative_criterion`. Pozor, občas uvádzané
   `TRAGEDY_AND_CONFLICT` v API neexistuje — reálne enum hodnoty sú `SEXUALLY_SUGGESTIVE`,
   `PROFANITY`, `TRAGEDY`, `SOCIAL_ISSUES`, `JUVENILE`, `PARKED_DOMAIN`, `BELOW_THE_FOLD`, `EMBEDDED_VIDEO`,

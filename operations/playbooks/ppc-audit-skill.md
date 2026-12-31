@@ -483,10 +483,12 @@ Kontroluj dve veci:
 ```sql
 SELECT campaign.name, campaign.frequency_caps, campaign.advertising_channel_type
 FROM campaign
-WHERE campaign.advertising_channel_type IN ('DISPLAY', 'VIDEO', 'DEMAND_GEN')
+WHERE campaign.advertising_channel_type IN ('DISPLAY', 'VIDEO')
   AND campaign.status = 'ENABLED'
 ```
-Prázdne `frequency_caps` pri remarketingu je nález. **Výška stropu je kontextová, nie pevný prah:** východisko
+Prázdne `frequency_caps` pri remarketingu je nález. **Demand Gen sa nepočíta:** limit frekvencie Google v nej
+nepodporuje (skill `google-ads-demand-gen-campaigns`, „Frekvencia“); pri Demand Gen remarketingu posúď frekvenciu
+z jedinečného zásahu a veľkosti zoznamu. **Výška stropu je kontextová, nie pevný prah:** východisko
 v GDN skille je 3–5/deň (prospecting) a max. 5–7/deň (remarketing); pri malých publikách a dlhom nákupnom cykle
 býva vhodnejší konzervatívny strop ~5/týždeň (`references/gdn-tactics.md`). Existujúci strop označ za nález len
 vtedy, ak ho podporujú dáta (klesajúce CTR pri rastúcej frekvencii, sťažnosti) alebo je v rozpore s briefom.

@@ -58,6 +58,17 @@ Keď „dni do prahu“ vyjdú nad 6 týždňov, kampaň ostáva bez cieľa dlh�
 po 6 týždňoch, nie prechod na cieľ. Štart bez cieľa, štart s 15–20 €/deň aj prah 30 (tCPA) / 50 (tROAS) platia ďalej;
 tabuľka len vopred ukáže klientovi a používateľovi, ako ďaleko je rozpočet od toho, s čím Google ráta.
 
+### Frekvencia: Demand Gen limit nemá
+
+Google limit frekvencie v Demand Gen **nepodporuje** a frekvenciu riadi sám ([Use frequency capping](https://support.google.com/google-ads/answer/6034106?hl=en), [Demand Gen FAQ](https://support.google.com/google-ads/answer/14509385?hl=en), overené 31. 12. 2026); API ho
+odmietne na kampani, skupine aj reklame (`OPERATION_NOT_PERMITTED_FOR_CONTEXT`). Prázdny limit preto nie je chyba
+ani nález auditu. Frekvenciu riadiš veľkosťou publika (remarketing: zoznam a doba členstva), rozpočtom a vypnutým
+optimalizovaným cielením; sleduješ ju cez jedinečný zásah kampane a zobrazenia (Google ich na to odporúča). Keď
+kampaň potrebuje pevný strop (malé remarketingové publikum, brand s citlivosťou na únavu), patrí do Video kampane
+(limit na deň, týždeň, mesiac) alebo Display kampane (pri výnimke, skill `google-ads-gdn-campaigns`). Skupina
+video kampaní s cieľovou frekvenciou ([video campaign groups](https://support.google.com/google-ads/answer/17114478?hl=en))
+Demand Gen do súčtu len započíta a jej cieľ je priemer len na YouTube, nie strop.
+
 ### Bidding
 
 > Aktuálne zmeny Smart Biddingu (koniec target overperformance, škálovanie po krokoch, dĺžka učenia ~50 konverzií alebo 3 cykly) sú v `references/bidding-tactics.md` — načítaj pri voľbe cieľa tCPA/tROAS.
@@ -323,7 +334,7 @@ Keď používateľ pýta návrh Demand Gen kampane, doruč vždy:
 
 1. **Zhrnutie kontextu** — segment (E-com / Lead Gen), cieľ, budget, trh.
 2. **Vetva kampane** — jasne označ, či ideš E-com alebo Lead Gen vetvou a prečo.
-3. **Štruktúra kampane** — ad groups, pomenovanie, kanály (channel controls vrátane GDN a Máp). Lokalitu, jazyk a kanály rozpíš **pre každú skupinu** (v Demand Gen sa cez API nastavujú na skupine, nie na kampani), text výzvy vyber zo zoznamu Googlu v jazyku účtu (`references/google-ads-api-updates.md`). Pri remarketingu strop frekvencie (východisko zo skillu `google-ads-gdn-campaigns`, krok 5; prázdny strop je nález auditu). Ktorý zoznam vylúčených umiestnení sa pripojí alebo platí na účte.
+3. **Štruktúra kampane** — ad groups, pomenovanie, kanály (channel controls vrátane GDN a Máp). Lokalitu, jazyk a kanály rozpíš **pre každú skupinu** (v Demand Gen sa cez API nastavujú na skupine, nie na kampani), text výzvy vyber zo zoznamu Googlu v jazyku účtu (`references/google-ads-api-updates.md`). Pri remarketingu, ako sa udrží frekvencia bez limitu (Demand Gen ho nemá, sekcia „Frekvencia“): veľkosť zoznamu, doba členstva, rozpočet a kedy ju skontrolovať. Ktorý zoznam vylúčených umiestnení sa pripojí alebo platí na účte.
 4. **Bidding a budget plán** — vrátane fázy učenia a prechodu na tCPA/tROAS, tabuľky „rozpočet oproti odporúčaniu Googlu“ s dňami do prahu a počtu skupín, ktorý rozpočet unesie (sekcia 1).
 5. **Stratégia publík** — seed list požiadavky, Lookalike setup (signál od 3/2026, prípadná výnimka s tvrdými hranicami), remarketing, vylúčenia.
 6. **Kreatívny brief** — prispôsobený segmentu (UGC vs. produktový feed).
