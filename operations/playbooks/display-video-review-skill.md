@@ -150,7 +150,8 @@ ktorý založí a pripojí). Čo v účte už je, preskočí. Bez `--apply` je t
 
 **Automatika podkladov.** Stav sa číta z API pri každej reklame (carousel nastavenie nemá). Vypnúť odporúčaj, keď
 sa chystá test kreatív alebo keď záleží na tom, ako produkt v reklame vyzerá (plán rozbehu, B1); videá poskladané
-z obrázkov neodporúča ani skill `google-ads-demand-gen-campaigns`. Rozhoduje používateľ, vypína sa v rozhraní pri reklame
+z obrázkov neodporúča ani skill `google-ads-demand-gen-campaigns`. Rozhoduje používateľ; vypína sa zápisom pri reklame
+(`ad_group_ad.ad_group_ad_asset_automation_settings` = `OPTED_OUT`, cez `ads_write.py`) alebo v rozhraní pri reklame
 (Médiá, Optimalizácia podkladov) a rozhodnutie patrí do logu klienta. Video reklama založená cez API od v26 má
 predvolene zapnutý aj text cez video.
 

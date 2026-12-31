@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.94 (31. 12. 2026)
+
+- **Automatika podkladov v Demand Gen sa dá vypnúť cez API pri reklame** (skill Demand Gen, playbooky plánu rozbehu
+  a Display/video, `references/google-ads-api-updates.md`): `ad_group_ad.ad_group_ad_asset_automation_settings`
+  s `OPTED_OUT` po schválení, nie len v rozhraní; schválené reklamy sa znova na posúdenie neposlali.
+
 ## 1.0.93 (31. 12. 2026)
 
 - **Display a obrázkové reklamy Demand Gen cez API** (`references/google-ads-api-updates.md`): čo API pri novej Display

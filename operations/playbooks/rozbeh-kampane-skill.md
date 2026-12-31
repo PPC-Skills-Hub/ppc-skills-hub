@@ -158,9 +158,9 @@ WHERE segments.date BETWEEN 'YYYY-MM-DD' AND 'YYYY-MM-DD'
 
 **Automatika podkladov v Demand Gen (odporúčanie, nie povinný krok):** pri B1 sa pozri v UI pri každej reklame do
 karty Médiá, sekcia Optimalizácia podkladov: adaptívne rozloženia (text cez obrázok), animované obrázky a videá,
-ktoré Google poskladá z obrázkov. Predvolene je všetko zapnuté a kampaň založená cez API ho inak nastaviť nemôže
-(`asset_automation_settings` API pri Demand Gen odmietne). Stav pri každej reklame sa dá prečítať cez API
-(`ad_group_ad.ad_group_ad_asset_automation_settings`); video reklama založená cez API od v26 má
+ktoré Google poskladá z obrázkov. Predvolene je všetko zapnuté a pri kampani to API nastaviť nevie
+(`campaign.asset_automation_settings` pri Demand Gen odmietne). Stav pri každej reklame sa dá prečítať aj zapísať cez API
+(`ad_group_ad.ad_group_ad_asset_automation_settings`, vypnutie `OPTED_OUT`; reklamy sa znova na schválenie neposlali); video reklama založená cez API od v26 má
 predvolene zapnutý aj text cez video (`OVERLAY_TEXT_ON_VIDEOS`, `references/google-ads-api-updates.md`, v26.2). Vypnúť odporúčame, keď sa chystá test kreatív (porovnanie
 vizuálov) alebo keď záleží na tom, ako produkt v reklame vyzerá. Videá generované z obrázkov neodporúča ani skill
 `google-ads-demand-gen-campaigns`. Rozhodnutie je na používateľovi, zapíš ho do logu klienta. Po vypnutí

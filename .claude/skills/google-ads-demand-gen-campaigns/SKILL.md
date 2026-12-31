@@ -235,7 +235,7 @@ Tu nepredávaš impulzívny produkt, ale **riešenie problému**. Kreatíva mus�
 
 - **Autentické UGC videá natočené na mobil porážajú štúdiové videá** v Demand Gen — pôsobia dôveryhodnejšie a majú lepší engagement.
 - **Žiadne AI generované videá** — pôsobia genericky a nebudujú dôveru.
-- **Automatika podkladov je predvolene zapnutá** (videá poskladané z obrázkov, úpravy videa, text cez video) a kampaň založená cez API ju inak nastaviť nemôže (`asset_automation_settings` API pri Demand Gen odmietne). V návrhu pri každej reklame rozhodni, či ostane: vypni ju pri teste kreatív a keď záleží na vzhľade produktu. Vypína človek v rozhraní, rozhodnutie zapíš do logu (`operations/playbooks/rozbeh-kampane-skill.md`).
+- **Automatika podkladov je predvolene zapnutá** (videá poskladané z obrázkov, úpravy videa, text cez video) a pri kampani ju API nastaviť nevie (`campaign.asset_automation_settings` pri Demand Gen odmietne). V návrhu pri každej reklame rozhodni, či ostane: vypni ju pri teste kreatív a keď záleží na vzhľade produktu. Po schválení ju vypne zápis pri reklame (`ad_group_ad.ad_group_ad_asset_automation_settings`, `OPTED_OUT`, cez `ads_write.py`) alebo človek v rozhraní; rozhodnutie zapíš do logu (`operations/playbooks/rozbeh-kampane-skill.md`).
 - **Dĺžka a viditeľnosť videa (kontrola každého videa pred návrhom):** najmenej **5 sekúnd**, kratšie Demand Gen
   neprijme; video **pod 10 sekúnd nebeží v in-streame** na YouTube; Google odporúča videá dlhšie než 15 sekúnd
   ([asset specifications](https://support.google.com/google-ads/answer/13704860?hl=en),
