@@ -104,6 +104,14 @@ zásah za účet v `monthly_report.py` (časť 6), automatika podkladov po rekla
   a Mapy, **na Discover nemá účinok**. `bidding_events.eligible_for_adjustment` Demand Gen s cieľom CPA/ROAS medzi
   spôsobilé rátal už predtým (API by ho pred v26.2 odmietlo); teraz to sedí; výhradu o Discover
   a „beta“ uvádza výstup `bidding_events.py season` a `promo_readiness.py`. Zápis neoverený (ani `validate_only`).
+- **Vhodnosť obsahu účtu cez API (overené 2026-12-31, v26):** typ inventára je `customer.video_brand_safety_suitability`
+  (`EXPANDED_INVENTORY` = v rozhraní Maximálny, `STANDARD_INVENTORY` = Stredný, `LIMITED_INVENTORY` = Obmedzený;
+  `UNSPECIFIED` = nenastavené, Google také účty presúva na Maximálny) a zapíše sa cez `CustomerService.MutateCustomer`
+  (`ads_write.py` úroveň účtu nepodporuje, `CustomerOperation` nemá oneof). Riadky „Vylúčené typy a štítky“
+  a „Vylúčené témy obsahu“ sú `customer_negative_criterion` s `content_label`: `EMBEDDED_VIDEO`,
+  `LIVE_STREAMING_VIDEO`, `VIDEO_RATING_DV_*`, `PARKED_DOMAIN` a témy Googlu `BRAND_SUITABILITY_*` (napr.
+  `GAMES_FIGHTING`, `GAMES_MATURE`, `POLITICS`, `HEALTH_SENSITIVE`, `HEALTH_SOURCE_UNDETERMINED`, `NEWS_SENSITIVE`).
+  Vlastné témy (`topicConstants`, napr. Hry, Hračky) sa pre Video na účte vylúčiť nedajú.
 - **Automatika podkladov na úrovni reklamy Demand Gen sa dá čítať aj vypnúť** (zápis overený 2026-12-31, v26: update
   `ad_group_ad` s celým zoznamom `ad_group_ad_asset_automation_settings` a cestou v maske, všetky typy `OPTED_OUT`;
   schválené reklamy ostali `APPROVED`; video reklama v kampani Video Target Frequency automatiku nemá, zoznam je prázdny

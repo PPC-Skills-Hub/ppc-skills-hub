@@ -474,7 +474,9 @@ Kontroluj dve veci:
   `pmax-asset-group-analyzer-skill.md`, sekcia „7. Umiestnenia“.
 - **Obsahové štítky (brand safety)** — reálne enum hodnoty sú `SEXUALLY_SUGGESTIVE`, `PROFANITY`, `TRAGEDY`,
   `SOCIAL_ISSUES`, `JUVENILE`, `PARKED_DOMAIN`, `BELOW_THE_FOLD`, `EMBEDDED_VIDEO`, `LIVE_STREAMING_VIDEO`
-  a video ratingy `VIDEO_RATING_DV_G/PG/T/MA`. Odporúčaný rozsah vylúčení navrhni podľa vertikály klienta,
+  a video ratingy `VIDEO_RATING_DV_G/PG/T/MA`, témy Googlu `BRAND_SUITABILITY_*` (v rozhraní „Vylúčené témy obsahu“).
+  Typ inventára `customer.video_brand_safety_suitability`: `UNSPECIFIED` (nenastavené) je nález, Google také účty
+  presúva na Maximálny inventár. Odporúčaný rozsah vylúčení navrhni podľa vertikály klienta,
   neplošne. Pri videu pozor: brand suitability sa od v24 nastavuje na účte
   (`customer.video_brand_safety_suitability`), nie na kampani.
 

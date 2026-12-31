@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.98 (31. 12. 2026)
+
+- **Vhodnosť obsahu účtu** (`references/google-ads-api-updates.md`, audit 8.4): ako sa čítajú a zapisujú typ
+  inventára a vylúčené typy, štítky a témy obsahu; nenastavený typ inventára je nález auditu (Google také účty
+  presúva na Maximálny inventár).
+
 ## 1.0.97 (31. 12. 2026)
 
 - **Demand Gen nemá limit frekvencie** (skill Demand Gen, nová sekcia „Frekvencia“; skill GDN, audit 8.5,
