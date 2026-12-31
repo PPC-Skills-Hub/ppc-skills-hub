@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.93 (31. 12. 2026)
+
+- **Display a obrázkové reklamy Demand Gen cez API** (`references/google-ads-api-updates.md`): čo API pri novej Display
+  kampani prijme a odmietne (rozpočet len denný, `display_url` pri nahranom banneri, dvojnásobné rozlíšenie áno,
+  trojnásobné nie) a ktoré výzvy prejdú v obrázkovej reklame Demand Gen.
+
 ## 1.0.92 (30. 12. 2026)
 
 - **Bannery, nová šablóna 7 `popisky`** (`/bannery`, `scripts/banner_maker.py`): vyrezaný produkt na čistej farbe a okolo
