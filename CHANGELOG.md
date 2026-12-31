@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.95 (31. 12. 2026)
+
+- **Responzívna reklama Display bez generovaných videí a vylepšení** (`references/google-ads-api-updates.md`): obe
+  voľby sú predvolene zapnuté a vypínajú sa zápisom do `responsive_display_ad.control_spec`.
+
 ## 1.0.94 (31. 12. 2026)
 
 - **Automatika podkladov v Demand Gen sa dá vypnúť cez API pri reklame** (skill Demand Gen, playbooky plánu rozbehu
