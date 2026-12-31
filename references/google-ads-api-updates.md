@@ -104,6 +104,13 @@ zásah za účet v `monthly_report.py` (časť 6), automatika podkladov po rekla
   a Mapy, **na Discover nemá účinok**. `bidding_events.eligible_for_adjustment` Demand Gen s cieľom CPA/ROAS medzi
   spôsobilé rátal už predtým (API by ho pred v26.2 odmietlo); teraz to sedí; výhradu o Discover
   a „beta“ uvádza výstup `bidding_events.py season` a `promo_readiness.py`. Zápis neoverený (ani `validate_only`).
+- **Zoznam vylúčení umiestnení cez API (overené 2026-12-31, v26):** `shared_set` typu `NEGATIVE_PLACEMENTS` so
+  `shared_criterion` (`placement.url`, `youtube_channel.channel_id`) prejde jednou požiadavkou s dočasným ID.
+  Pripojenie na účet (`customer_negative_criterion.placement_list`) s dočasným ID v tej istej požiadavke neprejde
+  a vlastný zoznam účtu ho raz neprijal ani so skutočným ID (`request_error: UNKNOWN`, trigger = ID zoznamu;
+  zoznam manažéra pri inom účte prešiel). Ku kampaniam (`campaign_shared_set`) prejde pri Display a Demand Gen,
+  pri Video kampani nie („Mutates are not allowed“), tú pripája človek v rozhraní. Zoznam manažéra sa dá čítať
+  (`shared_criterion`) aj z účtu klienta.
 - **Vhodnosť obsahu účtu cez API (overené 2026-12-31, v26):** typ inventára je `customer.video_brand_safety_suitability`
   (`EXPANDED_INVENTORY` = v rozhraní Maximálny, `STANDARD_INVENTORY` = Stredný, `LIMITED_INVENTORY` = Obmedzený;
   `UNSPECIFIED` = nenastavené, Google také účty presúva na Maximálny) a zapíše sa cez `CustomerService.MutateCustomer`

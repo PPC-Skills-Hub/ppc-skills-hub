@@ -35,6 +35,11 @@ Diagnostika účtu: rýchla kontrola stavby účtu na jednom mieste (Google Ads)
          CPA na tom zariadení (+40 % pri cieli 10 € = 14 €), čo v účte nie je vidno; pri Max. konverziách,
          Max. hodnote, tROAS a cieľovom podiele zobrazení platí zo zariadení len −100 % a úpravy pre polohu
          a čas sa nepoužijú vôbec. Zariadenia vylúčené na −100 % sa vypíšu ako stav, nie ako nález.
+     11. Konšpiračné a dezinformačné weby (SK/CZ, skill google-ads-gdn-campaigns, krok 4): bežiaca Display,
+         Demand Gen alebo PMax kampaň s cielením na Slovensko či Česko, ktorá nemá vylúčené weby zo zoznamu
+         konspiratori.sk (na účte, zoznamom pripojeným na účet alebo ku kampani, ani priamo na kampani). Pokrytie
+         sa meria na DISINFO_REFERENCE (12 webov zo zoznamu, ktoré sa v účtoch zobrazovali); kampaň s menej než
+         DISINFO_MIN_COVERED z nich je nález VYSOKÉ. Zoznam vylúčení patriaci manažérovi sa číta aj z účtu klienta.
 
     Navrchu je súhrn: kontrola, stav, počet nálezov a kam ísť ďalej. Kontrola, ktorá zlyhá (napr. výpadok API),
     ostatné nezastaví; v súhrne je „NEPREBEHLA“ a beh skončí kódom 2. Bez nálezu nie je to isté ako
@@ -109,6 +114,15 @@ STRATEGY_SK = {"MAXIMIZE_CONVERSIONS": "Max. konverzie", "MAXIMIZE_CONVERSION_VA
                "TARGET_ROAS": "tROAS", "TARGET_CPA": "tCPA", "TARGET_IMPRESSION_SHARE": "cieľový podiel zobrazení"}
 DEVICE_SK = {"MOBILE": "mobil", "DESKTOP": "počítač", "TABLET": "tablet", "CONNECTED_TV": "TV"}
 ADJ_KIND_SK = {"LOCATION": "poloha", "PROXIMITY": "okolie bodu", "AD_SCHEDULE": "čas"}
+# Kontrola 11: kontrolné weby zo zoznamu konspiratori.sk (stiahnutý 31. 12. 2026, 377 webov); zoznam sa mení,
+# preto sa pokrytie meria na vzorke, nie na zhode celého zoznamu.
+DISINFO_REFERENCE = {"hlavnespravy.sk", "hlavnydennik.sk", "infovojna.com", "zemavek.sk", "armadnymagazin.sk",
+                     "cz24.news", "aeronet.cz", "protiprudu.org", "ac24.cz", "slobodnyvysielac.sk", "prvnizpravy.cz",
+                     "badatel.net"}
+DISINFO_MIN_COVERED = 6
+DISINFO_CHANNELS = {"DISPLAY", "DEMAND_GEN", "PERFORMANCE_MAX"}
+DISINFO_COUNTRIES = {"SK", "CZ"}
+CHANNEL_SK = {"DISPLAY": "Display", "DEMAND_GEN": "Demand Gen", "PERFORMANCE_MAX": "PMax"}
 
 
 # ---------- výpočty (bez API, testované v tests/test_account_diagnostics.py) ----------
@@ -331,6 +345,28 @@ def adjustment_findings(rows: list[dict]) -> tuple[list[dict], list[str]]:
     return sorted(found, key=lambda f: (order[f["severity"]], f["campaign"])), excluded
 
 
+def norm_domain(url: str) -> str:
+    """https://www.web.sk/cesta → web.sk (vylúčenie umiestnenia aj položka zoznamu)."""
+    u = url.strip().lower().split("://")[-1].split("/")[0]
+    return u[4:] if u.startswith("www.") else u
+
+
+def disinfo_findings(campaigns: list[dict], account_domains: set[str], campaign_domains: dict[str, set[str]]) -> list[dict]:
+    """Kontrola 11. campaigns: [{"name", "channel", "countries"}]; domény vylúčené na účte a pri kampani."""
+    out = []
+    for c in campaigns:
+        if c["channel"] not in DISINFO_CHANNELS or not (set(c["countries"]) & DISINFO_COUNTRIES):
+            continue
+        covered = DISINFO_REFERENCE & (account_domains | campaign_domains.get(c["name"], set()))
+        if len(covered) < DISINFO_MIN_COVERED:
+            out.append({"severity": "VYSOKÉ", "campaign": c["name"],
+                        "text": f"{CHANNEL_SK[c['channel']]} na {'/'.join(sorted(set(c['countries']) & DISINFO_COUNTRIES))} "
+                                f"bez vylúčených konšpiračných webov (z {len(DISINFO_REFERENCE)} kontrolných vylúčených "
+                                f"{len(covered)}). Založ zoznam vylúčení umiestnení zo zoznamu konspiratori.sk a pripoj "
+                                f"ho na účet (skill `google-ads-gdn-campaigns`, krok 4)"})
+    return out
+
+
 def summary_row(name: str, findings: list[str] | None, next_step: str, error: str = "") -> dict:
     """Riadok súhrnu. `findings` = závažnosti nálezov kontroly; None = kontrola sa vynechala na želanie."""
     if error:
@@ -438,6 +474,62 @@ def fetch_settings(ga, customer_id: str, prefix: str | None) -> list[dict]:
                     "content_network": bool(c.network_settings.target_content_network),
                     "partners": bool(c.network_settings.target_partner_search_network)})
     return out
+
+
+def fetch_disinfo(ga, customer_id: str, prefix: str | None):
+    """Kampane typov z DISINFO_CHANNELS s krajinami cielenia a vylúčené domény na účte a pri kampaniach."""
+    campaigns, geo = {}, defaultdict(set)
+    types = ", ".join(f"'{t}'" for t in sorted(DISINFO_CHANNELS))
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, campaign.advertising_channel_type FROM campaign
+            WHERE {LIVE} AND campaign.advertising_channel_type IN ({types})"""):
+        if prefix and not row.campaign.name.startswith(prefix):
+            continue
+        campaigns[row.campaign.name] = row.campaign.advertising_channel_type.name
+    if not campaigns:
+        return [], set(), {}
+    for res in ("campaign_criterion", "ad_group_criterion"):
+        for row in ga.search(customer_id=customer_id, query=f"""
+                SELECT campaign.name, {res}.location.geo_target_constant FROM {res}
+                WHERE {LIVE} AND campaign.advertising_channel_type IN ({types}) AND {res}.type = 'LOCATION'
+                  AND {res}.negative = FALSE"""):
+            if row.campaign.name in campaigns:
+                geo[row.campaign.name].add(getattr(row, res).location.geo_target_constant)
+    constants = sorted({g for gs in geo.values() for g in gs})
+    country = {}
+    for i in range(0, len(constants), 500):
+        names = ", ".join(f"'{g}'" for g in constants[i:i + 500])
+        for row in ga.search(customer_id=customer_id, query=f"SELECT geo_target_constant.resource_name, "
+                             f"geo_target_constant.country_code FROM geo_target_constant "
+                             f"WHERE geo_target_constant.resource_name IN ({names})"):
+            country[row.geo_target_constant.resource_name] = row.geo_target_constant.country_code
+
+    def list_domains(shared_set: str) -> set[str]:
+        return {norm_domain(r.shared_criterion.placement.url) for r in ga.search(customer_id=customer_id, query=
+                f"SELECT shared_criterion.placement.url FROM shared_criterion WHERE shared_set.resource_name = "
+                f"'{shared_set}' AND shared_criterion.type = 'PLACEMENT'")}
+
+    account = set()
+    for row in ga.search(customer_id=customer_id, query="SELECT customer_negative_criterion.type, "
+                         "customer_negative_criterion.placement.url, customer_negative_criterion.placement_list.shared_set "
+                         "FROM customer_negative_criterion WHERE customer_negative_criterion.type IN ('PLACEMENT', 'PLACEMENT_LIST')"):
+        n = row.customer_negative_criterion
+        account |= {norm_domain(n.placement.url)} if n.type_.name == "PLACEMENT" else list_domains(n.placement_list.shared_set)
+    per_campaign: dict[str, set[str]] = defaultdict(set)
+    cache: dict[str, set[str]] = {}
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, shared_set.resource_name FROM campaign_shared_set
+            WHERE {LIVE} AND shared_set.type = 'NEGATIVE_PLACEMENTS' AND campaign_shared_set.status = 'ENABLED'"""):
+        ss = row.shared_set.resource_name
+        cache.setdefault(ss, list_domains(ss))
+        per_campaign[row.campaign.name] |= cache[ss]
+    for row in ga.search(customer_id=customer_id, query=f"""
+            SELECT campaign.name, campaign_criterion.placement.url FROM campaign_criterion
+            WHERE {LIVE} AND campaign_criterion.type = 'PLACEMENT' AND campaign_criterion.negative = TRUE"""):
+        per_campaign[row.campaign.name].add(norm_domain(row.campaign_criterion.placement.url))
+    rows = [{"name": n, "channel": ch, "countries": sorted({country.get(g, "") for g in geo[n]} - {""})}
+            for n, ch in campaigns.items()]
+    return rows, account, dict(per_campaign)
 
 
 def fetch_call_setup(ga, customer_id: str) -> tuple[dict, list[dict], list[str]]:
@@ -694,6 +786,19 @@ def check_adjustments(ga, customer_id, prefix, top):
     return [f["severity"] for f in found], lines
 
 
+def check_disinfo(ga, customer_id, prefix, top):
+    campaigns, account, per_campaign = fetch_disinfo(ga, customer_id, prefix)
+    found = disinfo_findings(campaigns, account, per_campaign)
+    lines = [f"- **{f['severity']}** · {f['campaign']}: {f['text']}" for f in found[:top]]
+    if len(found) > top:
+        lines.append(f"- … a ďalších {len(found) - top}")
+    relevant = [c for c in campaigns if set(c["countries"]) & DISINFO_COUNTRIES]
+    lines.append(f"\nBežiace Display, Demand Gen a PMax kampane na SK/CZ: {len(relevant)} z {len(campaigns)}. "
+                 f"Na účte vylúčených {len(DISINFO_REFERENCE & account)} z {len(DISINFO_REFERENCE)} kontrolných webov. "
+                 f"Zoznam sa mení: pri práci na klientovi ho raz za čas obnov z konspiratori.sk/osetrenie-kampane.")
+    return [f["severity"] for f in found], lines
+
+
 # ---------- výpis ----------
 
 def main() -> int:
@@ -750,6 +855,8 @@ def main() -> int:
          lambda: check_count_bidding(ga, customer_id, prefix, args.top, today)),
         ("10. Úpravy ponúk a stratégia", "audit 8.13; odstránenie úpravy po schválení",
          lambda: check_adjustments(ga, customer_id, prefix, args.top)),
+        ("11. Konšpiračné weby (SK/CZ)", "GDN skill, krok 4: zoznam z konspiratori.sk na účet, po schválení",
+         lambda: check_disinfo(ga, customer_id, prefix, args.top)),
     ]
     summary, sections, failed = [], [], 0
     for name, next_step, run in checks:

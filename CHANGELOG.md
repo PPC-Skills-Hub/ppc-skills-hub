@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.99 (31. 12. 2026)
+
+- **Kontrola konšpiračných webov** (`scripts/account_diagnostics.py`, kontrola 11): bežiaca Display, Demand Gen
+  alebo PMax kampaň na SK/CZ bez vylúčených webov zo zoznamu konspiratori.sk (na účte, zoznamom na účte alebo pri
+  kampani) je nález VYSOKÉ. Pokrytie sa meria na 12 kontrolných weboch zo zoznamu. Pribudla aj do brány B0 plánu
+  rozbehu a do skillu GDN, kde je postup založenia zoznamu cez API.
+- **Zoznam vylúčení umiestnení cez API** (`references/google-ads-api-updates.md`): čo prejde a čo nie pri pripájaní
+  na účet a ku kampaniam (Video kampane len v rozhraní).
+
 ## 1.0.98 (31. 12. 2026)
 
 - **Vhodnosť obsahu účtu** (`references/google-ads-api-updates.md`, audit 8.4): ako sa čítajú a zapisujú typ

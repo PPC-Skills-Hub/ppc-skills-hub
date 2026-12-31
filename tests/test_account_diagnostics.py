@@ -212,3 +212,28 @@ class VynimkaHovorov(unittest.TestCase):
         self.assertEqual(ad.brief_call_exception("- **Meranie hovorov:** [hovory z reklám od X s / nedá sa nastaviť: <dôvod>]"), "")
         self.assertEqual(ad.brief_call_exception("- **Meranie hovorov:** hovory z reklám od 60 s"), "")
         self.assertEqual(ad.brief_call_exception("bez riadku"), "")
+
+
+class KonspiracneWeby(unittest.TestCase):
+    REF = sorted(ad.DISINFO_REFERENCE)
+
+    def test_display_na_sk_bez_zoznamu_je_nalez(self):
+        found = ad.disinfo_findings([{"name": "d_aware", "channel": "DISPLAY", "countries": ["SK"]}], set(), {})
+        self.assertEqual([f["severity"] for f in found], ["VYSOKÉ"])
+
+    def test_zoznam_na_ucte_alebo_pri_kampani_staci(self):
+        camps = [{"name": "dg", "channel": "DEMAND_GEN", "countries": ["CZ"]},
+                 {"name": "pmax", "channel": "PERFORMANCE_MAX", "countries": ["SK"]}]
+        self.assertEqual(ad.disinfo_findings(camps, set(self.REF), {}), [])
+        self.assertEqual(ad.disinfo_findings(camps, set(), {"dg": set(self.REF), "pmax": set(self.REF[:6])}), [])
+        self.assertEqual(len(ad.disinfo_findings(camps, set(self.REF[:5]), {})), 2)    # pod prahom 6
+
+    def test_iny_trh_a_video_nie_su_nalez(self):
+        camps = [{"name": "hu", "channel": "DISPLAY", "countries": ["HU"]},
+                 {"name": "v", "channel": "VIDEO", "countries": ["SK"]},
+                 {"name": "s", "channel": "SEARCH", "countries": ["SK"]}]
+        self.assertEqual(ad.disinfo_findings(camps, set(), {}), [])
+
+    def test_normalizacia_domeny(self):
+        self.assertEqual(ad.norm_domain("https://www.Hlavnespravy.sk/clanok/1"), "hlavnespravy.sk")
+        self.assertEqual(ad.norm_domain("voiceofeurope.com/cs/"), "voiceofeurope.com")
