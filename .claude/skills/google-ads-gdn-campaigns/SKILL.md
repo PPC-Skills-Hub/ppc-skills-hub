@@ -305,7 +305,7 @@ mobileappcategory::60500
 mobileappcategory::69500
 ```
 
-Zadaj ich do vylúčenia umiestnení na úrovni kampane, alebo lepšie ako zdieľaný zoznam na úrovni účtu (aplikuje sa na všetky kampane naraz). Alternatíva: v Content Suitability zruš výber kategórií aplikácií — ale manuálne odklikať 140 kategórií je zbytočne zdĺhavé, tri kódy sú rýchlejšie.
+Zadaj ich do vylúčenia umiestnení na úrovni kampane, alebo v rozhraní ako zdieľaný zoznam na úrovni účtu (aplikuje sa na všetky kampane naraz). **Cez API ide len úroveň kampane** (`campaign_criterion`, `negative = true`, `mobile_app_category` = `mobileAppCategoryConstants/60000`, `/60500`, `/69500`; overené pri Display a Demand Gen 31. 12. 2026). Na úrovni účtu (`customer_negative_criterion`) API všetky tri kódy odmietne a prijme len podkategórie (`references/google-ads-api-updates.md`); Video kampane API neupraví, tam kódy zadá človek v rozhraní (potrebné len pri partneroch videa). Či zdieľaný zoznam v rozhraní kódy na úrovni účtu prijme, je neoverené. Alternatíva: v Content Suitability zruš výber kategórií aplikácií — ale manuálne odklikať 140 kategórií je zbytočne zdĺhavé, tri kódy sú rýchlejšie.
 
 **Vylúčenie nevhodného obsahu:**
 Content exclusions — vulgarizmy, tragédie, citlivé témy, sexuálne narážky. Chráni značku pred negatívnou asociáciou (banner vedľa toxického obsahu škodí brandu viac, než pomáha).

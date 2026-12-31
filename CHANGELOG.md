@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.100 (31. 12. 2026)
+
+- **Vylúčenie aplikácií cez API** (skill GDN, krok 4): tri kódy (`60000`, `60500`, `69500`) sa cez API zadajú len na
+  úrovni kampane; na úrovni účtu ich API odmietne a Video kampane sa nastavujú v rozhraní.
+
 ## 1.0.99 (31. 12. 2026)
 
 - **Kontrola konšpiračných webov** (`scripts/account_diagnostics.py`, kontrola 11): bežiaca Display, Demand Gen
